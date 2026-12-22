@@ -124,7 +124,7 @@ Top speeds follow from the settings in the robot file (longest step 70 mm). They
 | Any error inside the control loop | servo power off, "Fault" on screen | the same update |
 | The control loop hangs | systemd ends the program, then runs `python3 -m crab release` | 5 s |
 | The program is stopped (`systemctl stop`, Ctrl+C, the Pi shutting down) | sits down, then servos off. Pressing Ctrl+C again does not cut this short: use S2 | a few seconds |
-| The program or `pose` was started by hand over ssh, and the connection drops | the same as Ctrl+C | at once if the ssh window is closed. **If the Wi-Fi just goes away, the Pi may not notice for hours: use S2** |
+| The program or `pose` was started by hand over ssh, and the connection drops | the same as Ctrl+C | at once if the ssh window is closed; about 16 s if the Wi-Fi goes, once `setup_pi.sh` has set that up and the Pi has restarted (before that, hours). **S2 is quicker.** A command given as `ssh <pi> '<command>'` has no terminal and is not ended at all: use `ssh -t` |
 
 - **The pad-quiet rule is a guess.** A pad that walks out of radio range keeps its last stick position for some seconds before Linux or the phone declares the link lost, so the usual "no messages" rule doesn't catch it. The guess is that a thumb holding a stick is never perfectly still, so a real pad always has something new to report. If walking stutters while you hold a stick steady, raise `pad_quiet_s`, or set it to 0 to switch the rule off. Bench step 12 checks it.
 - **Last resort:** if the program and the I2C bus are both dead, nothing in software can stop the servo boards sending their last pulses. Switch S2 (LOAD) cuts servo power whatever the software is doing.

@@ -304,6 +304,14 @@ def test_setup_installs_everything_the_program_and_its_tests_import():
     assert "python3-lgpio" in installed, "gpiozero needs it to reach the pins on a Pi 5"
 
 
+def test_setup_makes_the_pi_notice_a_lost_ssh_connection_within_seconds():
+    # Else a bench command holding the servos goes on for hours after the Wi-Fi has gone.
+    settings = dict(re.findall(r"^(ClientAlive\w+) (\d+)$", SETUP, re.M))
+    assert "/etc/ssh/sshd_config.d/" in SETUP, "a file of its own there wins over Debian's sshd_config"
+    assert 10 <= int(settings["ClientAliveInterval"]) * (int(settings["ClientAliveCountMax"]) + 1) <= 20
+    assert SETUP.index("ClientAliveInterval") < SETUP.index("Reboot"), "it counts from the next reboot"
+
+
 def test_setup_gives_the_user_the_groups_the_program_needs():
     (groups,) = re.findall(r"usermod -aG (\S+) ", SETUP)
     assert set(groups.split(",")) >= {"i2c", "gpio", "input", "video"}     # servo boards, pins, pad, camera
