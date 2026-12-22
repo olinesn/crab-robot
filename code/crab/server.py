@@ -22,9 +22,11 @@ import hashlib
 import hmac
 import json
 import logging
+import queue
 import socket
+import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -63,9 +65,9 @@ class Server:
         self._clients = 0
         self._sockets = set()
         self._closing = False
-        # Starting or stopping the camera can take seconds, and every screen's STOP comes through this
-        # server's one loop. So the camera is switched in a thread, one viewer at a time and in order.
-        self._camera_switch = ThreadPoolExecutor(max_workers=1, thread_name_prefix="camera-switch")
+        # Switching the camera on or off takes up to 0.4 s, and one with a loose cable can hang. Every screen's
+        # STOP comes through this server's one loop, so the camera is switched in a thread of its own.
+        self._camera_switch = _InTurn("camera-switch")
 
     def app(self):
         app = web.Application()
@@ -241,6 +243,32 @@ class Server:
 def _same(given, secret):
     """Compare without giving away, by the time it takes, how much of it was right."""
     return hmac.compare_digest(given.encode(errors="surrogatepass"), secret.encode())
+
+
+class _InTurn:
+    """Runs what it is given in one thread, in order. A ThreadPoolExecutor does that too, but Python
+    waits for its threads before it exits: a camera that hangs would keep the program from ending."""
+
+    def __init__(self, name):
+        self._name = name
+        self._todo = queue.SimpleQueue()
+        self._thread = None
+
+    def submit(self, work):
+        if self._thread is None:
+            self._thread = threading.Thread(target=self._run, name=self._name, daemon=True)
+            self._thread.start()
+        done = Future()
+        self._todo.put((work, done))
+        return done
+
+    def _run(self):
+        while True:
+            work, done = self._todo.get()
+            try:
+                done.set_result(work())
+            except Exception as e:
+                done.set_exception(e)
 
 
 def _connected(request):
