@@ -270,7 +270,7 @@ function render() {
     warn = s.unread === "warn";
     banner = "Can't read the cells' voltage" + (warn ? ", so nothing warns you when they run low."
       : s.mode === "off" || s.mode === "sitting_down" ? ". The robot won't stand up until it can."
-      : ". The robot sits down if this goes on.");
+      : ", or LOAD is off. The robot sits down if this goes on.");
   } else if (s.battery?.servo_state === "flat") {
     banner = "Servo cells are flat. Charge them before driving on.";
   } else if (s.battery?.pi_state === "flat") {

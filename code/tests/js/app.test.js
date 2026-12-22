@@ -337,7 +337,7 @@ test("cells that can't be read get a banner that says what the robot will do abo
   assert.deepEqual(chipNow(), ["battery unread", "chip off"]);
 
   page.socket.say(stateMessage({ mode: "active", battery: null, unread: "sit" }));
-  assert.equal(banner.textContent, "Can't read the cells' voltage. The robot sits down if this goes on.");
+  assert.equal(banner.textContent, "Can't read the cells' voltage, or LOAD is off. The robot sits down if this goes on.");
   assert.equal(banner.classList.contains("warn"), false, "red, not amber");
   assert.deepEqual(chipNow(), ["battery unread", "chip bad"]);
 

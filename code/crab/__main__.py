@@ -223,10 +223,10 @@ def check(a, model):
     if found.get(f"battery reader 0x{hw['adc_address']:02x}"):
         bus = pi.LinuxI2C(hw["i2c_bus"])
         adc = pi.ADS7830(bus, hw["adc_address"], hw["adc_volts_per_count"])
-        for label, channel in (("servo cells", model.battery["servo_adc_channel"]),
-                               ("Pi cells   ", model.battery["pi_adc_channel"])):
+        for label, channel, is_pi in (("servo cells", model.battery["servo_adc_channel"], False),
+                                      ("Pi cells   ", model.battery["pi_adc_channel"], True)):
             volts = adc.read(channel)
-            print(f"  {label} {volts:4.1f} V  ({model.battery_state(volts)})")
+            print(f"  {label} {volts:4.1f} V  ({model.battery_state(volts, pi=is_pi)})")
         bus.close()
 
     try:

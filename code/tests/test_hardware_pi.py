@@ -7,7 +7,9 @@ out of those registers as pulse widths.
 """
 import pytest
 
+from crab import __main__ as cli
 from crab.controller import Controller
+from crab.hardware import pi
 from crab.hardware.pi import ADS7830, PCA9685, REFRESH_EVERY, BoardReset, PiHardware
 from crab.intent import Intent
 from helpers import DT, Bench, Loop
@@ -490,6 +492,35 @@ def test_a_battery_reader_that_dies_alone_sits_the_robot_down(model):
     bus.dead = set()
     bench.run(1.0)
     bench.stand()
+
+
+@pytest.mark.parametrize("counts, servo, pi_set", [
+    ((2, 68), "0.1 V  (absent)", "4.0 V  (absent)"),            # no cells, USB power: this robot, 22 December 2026
+    ((72, 72), "4.2 V  (flat)", "4.2 V  (absent)")])            # each pair by its own limit
+def test_check_grades_each_pair_of_cells(model, monkeypatch, capsys, counts, servo, pi_set):
+    bus = FakeBus()
+    bus.chips[0x48].counts = {model.battery["servo_adc_channel"]: counts[0], model.battery["pi_adc_channel"]: counts[1]}
+    there = cli.Path.exists
+    monkeypatch.setattr(cli.Path, "exists", lambda self: str(self).startswith("/dev/i2c-") or there(self))
+    monkeypatch.setattr(pi, "LinuxI2C", lambda number: bus)
+    monkeypatch.setattr(pi, "probe", lambda model: {"battery reader 0x48": True})
+    assert cli.main(["check"]) == 0
+    out = capsys.readouterr().out
+    assert f"servo cells  {servo}" in out and f"Pi cells     {pi_set}" in out
+    assert bus.closed
+
+
+def test_a_servo_pair_that_reads_nothing_on_a_live_reader_sits_the_robot_down(model):
+    """The reader still answers, with next to nothing for the servo pair: a wire off, or LOAD switched off."""
+    hw, bus, pins = pi_rig(model)
+    bench = Bench(model, hw)
+    bench.stand()
+    bench.run(1.0, Intent(forward=1.0))
+    bus.chips[0x48].counts[model.battery["servo_adc_channel"]] = 2
+    bench.until(lambda: "battery_unread" in bench.events(), limit_s=5, intent=Intent(forward=1.0))
+    assert pins["buzzer"].high is True and bench.c.mode == "active"
+    bench.until(lambda: bench.c.mode == "off", limit_s=20, intent=Intent(forward=1.0))
+    assert bench.events()[-2:] == ["battery_lost", "sat"] and pins["power"].high is True
 
 
 def test_a_pi_on_usb_power_with_no_cells_raises_no_alarm(model):
