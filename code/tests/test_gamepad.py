@@ -82,6 +82,14 @@ def test_triggers_turn_the_body(pad):
     assert pad_map.intent().forward == 0 and pad_map.intent().pan == 0, "a trigger is not a stick"
 
 
+def test_a_worn_trigger_neither_turns_the_robot_by_itself_nor_turns_it_too_fast(pad):
+    pad_map, axes, names = pad
+    push(pad_map, axes, names["lt"], 0.04)                  # rests a little off zero
+    assert pad_map.intent().turn == 0 and not pad_map.intent().active
+    push(pad_map, axes, names["lt"], 1.1)                   # reads past its own highest value
+    assert pad_map.intent().turn == 1.0
+
+
 def test_slack_around_the_middle_is_ignored(pad):
     pad_map, axes, names = pad
     push(pad_map, axes, ABS_X, 0.5 + 0.9 * DEADZONE / 2)
@@ -168,15 +176,17 @@ class FakePad:
     name = "Xbox Wireless Controller"
     fd = 99
 
-    def __init__(self, script, keys=(BTN_SOUTH, BTN_EAST), axes=KERNEL):
+    def __init__(self, script, keys=(BTN_SOUTH, BTN_EAST), axes=KERNEL, held=None):
         self.script, self.keys, self.axes = list(script), list(keys), axes
+        self.held = held or {}          # {axis: where it is as the pad connects}, the rest being at rest
         self.closed = False
         self.fuzz_cleared = []
         self.pending = None
+        self.shaken, self.erased, self.played = [], [], []       # rumble effects: loaded, removed, started
 
     def capabilities(self):
         return {EV_KEY: self.keys,
-                EV_ABS: [(code, Info(lo, hi, lo if code in (ABS_GAS, ABS_BRAKE) else (lo + hi) // 2))
+                EV_ABS: [(code, Info(lo, hi, self.held.get(code, lo if code in (ABS_GAS, ABS_BRAKE) else (lo + hi) // 2)))
                          for code, (lo, hi) in self.axes.items()]}
 
     def set_absinfo(self, code, fuzz=None):
@@ -187,6 +197,16 @@ class FakePad:
         if self.pending == GONE:
             raise OSError(19, "No such device")
         return self.pending
+
+    def upload_effect(self, effect):
+        self.shaken.append((effect.magnitude, effect.ms))
+        return len(self.shaken)
+
+    def erase_effect(self, number):
+        self.erased.append(number)
+
+    def write(self, kind, code, value):
+        self.played.append((kind, code, value))
 
     def close(self):
         self.closed = True
@@ -253,7 +273,15 @@ class ReaderRig:
         self.answers = answers
         self.reader._quit = Quit()
         monkeypatch.setattr(gamepad.select, "select", self.select)
-        self.evdev = types.SimpleNamespace(list_devices=self.list_devices, InputDevice=self.open)
+        self.evdev = types.SimpleNamespace(
+            list_devices=self.list_devices, InputDevice=self.open,
+            ecodes=types.SimpleNamespace(FF_RUMBLE=0x50, EV_FF=0x15),
+            ff=types.SimpleNamespace(
+                Trigger=lambda button, interval: None, Replay=lambda length, delay: length,
+                Rumble=lambda strong_magnitude, weak_magnitude: strong_magnitude,
+                EffectType=lambda ff_rumble_effect: ff_rumble_effect,
+                Effect=lambda kind, number, direction, trigger, replay, effect:
+                    types.SimpleNamespace(magnitude=effect, ms=replay)))
 
     def link_to(self, dev, clock):
         self.links.append(FakeLink(clock, self.answers))
@@ -370,9 +398,27 @@ def test_a_thumb_that_keeps_moving_never_trips_it(model, monkeypatch):
     assert all(i.forward == pytest.approx(1.0, abs=1e-3) for _, i in rig.sent)
 
 
-def test_a_pad_at_rest_can_stay_silent_for_ever(model, monkeypatch):
+def test_a_stick_already_held_as_the_pad_connects_counts(model, monkeypatch):
+    rig = ReaderRig(model, monkeypatch, [None, None])
+    rig.pads[0].held = {ABS_Y: 0}                                   # pushed forward before Linux saw the pad
+    rig.run(monkeypatch)
+    assert [i.forward for _, i in rig.sent] == pytest.approx([1.0] * len(rig.sent), abs=1e-3) and rig.sent
+
+
+def test_with_two_pads_connected_the_second_is_let_go(model, monkeypatch):
+    rig = ReaderRig(model, monkeypatch, [None, FORWARD_PUSH, None])
+    spare = FakePad([])
+    rig.offered.append(spare)
+    rig.evdev.list_devices = lambda: [f"/dev/input/event{n}" for n in range(len(rig.offered))]
+    rig.run(monkeypatch)
+    assert spare.closed, "or it stays taken for as long as the program runs"
+    assert rig.sent[-1][1].forward == pytest.approx(1.0, abs=1e-3)
+
+
+def test_a_pad_at_rest_can_stay_silent_for_ever(model, monkeypatch, caplog):
     rig = ReaderRig(model, monkeypatch, [None] * 100 + [FORWARD_PUSH, None]).run(monkeypatch)
     assert [i.active for _, i in rig.sent[-2:]] == [True, True], "and still answers the moment it is used"
+    assert "nothing from the pad" not in caplog.text, "bench step 12 looks for this line to see whether the rule misfires"
 
 
 def test_the_quiet_rule_can_be_switched_off(model, monkeypatch):
@@ -422,6 +468,40 @@ def test_a_lost_battery_reading_shakes_the_pad_when_it_warns_and_harder_when_it_
     (sitting,) = shaken("battery_lost")
     assert warned[0] >= 0.5 and warned[1] >= 200
     assert sitting[0] > warned[0] and sitting[1] > warned[1]
+
+
+def with_events(rig, *batches):
+    """The controller reports these events, one more batch each time it is asked."""
+    said, batches = [], list(batches)
+
+    def telemetry():
+        if batches:
+            said.extend(batches.pop(0))
+        return {"events": list(said)}
+
+    rig.controller.telemetry = telemetry
+    return rig
+
+
+def test_the_pad_shakes_once_for_each_thing_that_happened(model, monkeypatch):
+    rig = with_events(ReaderRig(model, monkeypatch, [None] * 6), [], [[1, "stood"]], [],
+                      [[2, "battery_flat"], [3, "idle"]]).run(monkeypatch)
+    pad = rig.pads[0]
+    assert pad.shaken == [(int(0xFFFF * 0.3), 120), (0xFFFF, 800)], "once each, and nothing for \"idle\""
+    assert pad.played == [(0x15, 1, 1), (0x15, 2, 1)]
+    assert pad.erased == [1], "the old effect makes room for the new one"
+
+
+def test_a_pad_that_cannot_rumble_still_drives(model, monkeypatch):
+    rig = with_events(ReaderRig(model, monkeypatch, [None, FORWARD_PUSH, None, None]), [[1, "stood"]], [[2, "fault"]])
+
+    def refuse(effect):
+        raise OSError(28, "No space left on device")
+
+    rig.pads[0].upload_effect = refuse
+    rig.run(monkeypatch)
+    assert rig.reader._quit.waits == [], "it never let go of the pad to look for another"
+    assert [i.forward for _, i in rig.sent[-3:]] == pytest.approx([1, 1, 1], abs=1e-3)
 
 
 def test_finding_a_pad_skips_things_that_are_not_pads():
