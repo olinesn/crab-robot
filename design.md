@@ -133,7 +133,7 @@ Top speeds follow from the settings in the robot file (longest step 70 mm). They
 The cells are **unprotected**, so nothing but this software stops them being run flat. A cell taken below about 3 V is damaged, and can be dangerous to recharge.
 
 - Warn at 6.8 V (3.4 V a cell). Stop at 6.4 V (3.2 V a cell): the robot sits down, cuts servo power and refuses to stand. The kit's own server only beeps, and only below 5.5 to 6 V.
-- Below 4.0 V a pair is taken as switched off or missing, not flat: the screen says "servos off".
+- Below 4.6 V a pair is taken as switched off or missing, not flat: the screen says "servos off" or "Pi: no cells". (With no cells in and the Pi on USB power, the Pi's pair reads 4.0 V.)
 - The Pi's pair is shown and warned about, but never stops the walk: the Pi can't switch itself off.
 - If the cells can't be read at all, nothing would notice them running flat. So the robot warns, then sits down, and stands again only once a reading is back. One missed reading is no alarm: the last one counts for about 2 s.
 - All thresholds and times are in `[battery]` in the robot file. `enforce = false` shows the readings, and warns when there are none, but never refuses to move.

@@ -310,6 +310,10 @@ test("battery trouble, faults and a leg at its limit each get a banner", async (
   page.socket.say(stateMessage({ battery: battery("absent") }));
   assert.equal(page.el("servoV").textContent, "servos off");
 
+  page.socket.say(stateMessage({ battery: battery("absent", "absent") }));       // a Pi on USB power
+  assert.equal(page.el("piV").textContent, "Pi: no cells", "not \"Pi off\": it is what sent this message");
+  assert.equal(banner.hidden, true);
+
   page.socket.say(stateMessage({ battery: null }));
   assert.equal(page.el("servoV").textContent, "battery unread");
 

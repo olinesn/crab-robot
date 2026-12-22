@@ -492,6 +492,24 @@ def test_a_battery_reader_that_dies_alone_sits_the_robot_down(model):
     bench.stand()
 
 
+def test_a_pi_on_usb_power_with_no_cells_raises_no_alarm(model):
+    """The counts behind the readings of the real board: 2 and 68, through the real driver."""
+    hw, bus, pins = pi_rig(model)
+    bus.chips[0x48].counts = {model.battery["servo_adc_channel"]: 2, model.battery["pi_adc_channel"]: 68}
+    bench = Bench(model, hw)
+    buzzed = False
+    for _ in range(round(16 / DT)):
+        bench.run(DT)
+        buzzed = buzzed or pins["buzzer"].high
+    battery = bench.c.telemetry()["battery"]
+    assert (battery["servo"], battery["pi"]) == (0.12, 4.0), "what `check` showed on the robot"
+    assert (battery["servo_state"], battery["pi_state"]) == ("absent", "absent")
+    assert not buzzed and bench.events() == []
+    bench.c.command("stand")
+    bench.run(0.5)
+    assert bench.c.mode == "off" and bench.events() == ["servo_power_off"], "and it still won't stand without cells"
+
+
 def test_one_lost_message_while_standing_still_is_put_right_on_the_next_update(rig):
     hw, bus, pins = rig
     hw.set_servo_power(True)

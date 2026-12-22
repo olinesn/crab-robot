@@ -66,6 +66,13 @@ def test_battery_grades(model):
     assert b["stop_v"] / 2 >= 3.0, "never run a lithium cell below 3.0 V"
 
 
+def test_no_cells_and_usb_power_reads_as_absent_not_flat(model):
+    """What the robot's own reader gave on 22 December 2026 with no cells fitted and the Pi on USB power:
+    0.1 V for the servo pair, 4.0 V for the Pi's. A supply a little stronger must not look flat either."""
+    assert [model.battery_state(v) for v in (0.1, 4.0, 4.3)] == ["absent"] * 3
+    assert model.battery_state(5.0) == "flat", "2.5 V a cell: a real pair, run right down"
+
+
 # ---------------------------------------------------------------- this robot's own files
 
 def test_local_toml_is_laid_over_the_robot_file(tmp_path, model):

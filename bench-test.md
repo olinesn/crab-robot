@@ -20,7 +20,7 @@ This needs only the Pi 5, the Xbox pad and your phones. Do it first. It tries th
 - [ ] **1b. The Pi drives a pretend robot:**
   - Copy the code to the Pi and run `bash setup_pi.sh` there, then reboot. Write down the PIN it shows at the end.
   - `python3 -m pytest -q`: the program's own tests, with the web library the Pi really has. They move nothing and leave the PIN and settings alone. Pass: "passed", none "failed". About ten are skipped, which is right: the phone app's tests need Node.js, and two tests read this checklist; neither is on the Pi.
-  - `python3 -m crab check`. Pass for now: I2C speed 400 kHz. The servo boards and the battery reader read MISSING while the Pi is not on the robot's board. If it already is, they read found, also with no cells in: that is fine too. The camera may read "none found" even when plugged in: Freenove's own setup, done when you build the kit, sets it up.
+  - `python3 -m crab check`. Pass for now: I2C speed 400 kHz. The servo boards and the battery reader read MISSING while the Pi is not on the robot's board. If it already is, they read found, also with no cells in: that is fine too. Both pairs of cells then read "absent": about 0.1 V for the servos and 4.0 V for the Pi, which is its USB supply. The camera may read "none found" even when plugged in: Freenove's own setup, done when you build the kit, sets it up.
   - Pair the pad with the Pi ([software.md](software.md)). `check` then lists it.
   - `python3 -m crab --sim`, then open `http://<the Pi's name>.local:8080` on each phone, on the Wi-Fi the robot will use. Give the PIN.
   - Pass: A on the pad stands the drawn robot up and the pad rumbles; the left stick walks it and the right stick turns the test card; the screen says "the robot's pad is driving".
@@ -39,7 +39,7 @@ The kit is built, tested and calibrated with Freenove's tutorial. `setup_pi.sh` 
   - Note which connection board the kit has, V1.0 or V2.0 (Freenove's README shows a picture of each). Their code treats both the same for the servos, the cells, servo power and the buzzer. Only the LED strip differs, and this program doesn't use it.
 - [ ] **3. Which battery reading is which:**
   - `check` shows both pairs, each 7 to 8.4 V on charged cells.
-  - Switch S2 (LOAD) off and run it again. Pass: "servo cells" now reads under 4 V, "Pi cells" is unchanged.
+  - Switch S2 (LOAD) off and run it again. Pass: "servo cells" now reads "absent", "Pi cells" is unchanged.
   - If neither changed, the board measures the cells ahead of the switch: take the servo pair's two cells out instead.
   - If the wrong one dropped, swap `servo_adc_channel` and `pi_adc_channel` under `[battery]` in `local.toml`.
   - With a multimeter: if a reading is off by more than 0.2 V, scale `adc_volts_per_count` under `[hardware]`.
