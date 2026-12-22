@@ -1,0 +1,103 @@
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  # What Raspberry Pi OS gives the robot's Pi: Debian's own Python and packages, not PyPI's.
+  debian:
+    name: ${{ matrix.release }}
+    strategy:
+      fail-fast: false              # each release answers for itself
+      matrix:
+        release: [bookworm, trixie]
+    runs-on: ubuntu-latest
+    container: debian:${{ matrix.release }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: code
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Debian's packages
+        run: |
+          apt-get update
+          apt-get install -y python3 python3-aiohttp python3-pytest python3-pil rsync
+
+      - name: Versions
+        run: python3 -c 'import platform, aiohttp, pytest; print("Python", platform.python_version()); print("aiohttp", aiohttp.__version__); print("pytest", pytest.__version__)'
+
+      - name: Python tests
+        run: python3 -m pytest -q -rs --junitxml=/tmp/pytest.xml
+
+      # Node.js is not installed here, so the phone app's tests skip. Nothing else may.
+      - name: Only the phone app's tests were skipped
+        if: ${{ !cancelled() }}
+        run: |
+          python3 - <<'EOF'
+          import sys
+          import xml.etree.ElementTree as ET
+
+          cases = list(ET.parse("/tmp/pytest.xml").iter("testcase"))
+          skipped = [c for c in cases if c.find("skipped") is not None]
+          others = [c for c in skipped if c.get("classname") != "tests.test_app_js"]
+          print(f"{len(cases)} tests, {len(skipped)} skipped, {len(others)} of them outside tests/test_app_js.py")
+          for c in others:
+              print("::error::skipped:", c.get("classname"), c.get("name"), c.find("skipped").get("message"))
+          sys.exit(1 if others or not cases else 0)
+          EOF
+
+  # The newest of everything, and Node.js, so that the phone app's tests run too.
+  current:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: code
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.x"
+          check-latest: true
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "lts/*"
+          check-latest: true
+
+      - name: Install the newest packages from PyPI
+        run: python -m pip install --upgrade pytest aiohttp pillow
+
+      - name: Versions
+        run: |
+          python -c 'import platform, aiohttp, pytest; print("Python", platform.python_version()); print("aiohttp", aiohttp.__version__); print("pytest", pytest.__version__)'
+          echo "Node.js $(node --version)"
+
+      - name: Phone app tests
+        run: node --test tests/js/
+
+      - name: Python tests
+        run: python -m pytest -q -rs --junitxml="$RUNNER_TEMP/pytest.xml"
+
+      - name: Nothing was skipped
+        if: ${{ !cancelled() }}
+        run: |
+          python - "$RUNNER_TEMP/pytest.xml" <<'EOF'
+          import sys
+          import xml.etree.ElementTree as ET
+
+          cases = list(ET.parse(sys.argv[1]).iter("testcase"))
+          skipped = [c for c in cases if c.find("skipped") is not None]
+          print(f"{len(cases)} tests, {len(skipped)} skipped")
+          for c in skipped:
+              print("::error::skipped:", c.get("classname"), c.get("name"), c.find("skipped").get("message"))
+          sys.exit(1 if skipped or not cases else 0)
+          EOF

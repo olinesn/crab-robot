@@ -72,7 +72,7 @@ class Server:
         """The program is stopping: end every open connection, or stopping waits a minute for them."""
         self._closing = True
         for ws in list(self._sockets):
-            await ws.close(code=1001, message=b"robot shutting down")
+            await _go_away(ws)
 
     # ---------------------------------------------------------------- who may connect
 
@@ -146,6 +146,10 @@ class Server:
             self._sockets.discard(ws)
             self.controller.drop(source)
             log.info("%s disconnected", source)
+        if self._closing:
+            # _hang_up woke this handler, and returning now would let aiohttp close the socket
+            # itself. 3.8 (Debian Bookworm) does that before _hang_up can say why.
+            await _go_away(ws)
         return ws
 
     async def _send_state(self, ws):
@@ -187,6 +191,11 @@ class Server:
         finally:
             self.camera.remove_viewer()
         return response
+
+
+async def _go_away(ws):
+    """Close a screen's socket, saying that the robot is shutting down."""
+    await ws.close(code=1001, message=b"robot shutting down")
 
 
 async def _no_store(request, response):

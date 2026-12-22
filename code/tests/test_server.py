@@ -15,6 +15,7 @@ from crab.controller import Controller
 from crab.hardware import SimHardware
 from crab.intent import NEUTRAL
 from crab.server import COMMANDS, WEB_DIR, Server
+from helpers import read_head
 
 NOW = 50.0      # the server's clock in these tests: it never moves
 
@@ -324,7 +325,7 @@ class HandFed(Camera):
 
 async def read_part(stream):
     """One picture out of the stream, checking the framing a browser's <img> relies on."""
-    head = await asyncio.wait_for(stream.readuntil(b"\r\n\r\n"), 5)
+    head = await asyncio.wait_for(read_head(stream), 5)
     assert head.startswith(b"--frame\r\nContent-Type: image/jpeg\r\n"), head
     length = int(re.search(rb"Content-Length: (\d+)", head).group(1))
     body = await asyncio.wait_for(stream.readexactly(length), 5)
