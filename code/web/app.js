@@ -172,6 +172,8 @@ const EVENTS = {
   fault: { text: "Fault. Servos are off.", buzz: [300, 100, 300] },
   battery_low: { text: "Servo cells are getting low.", buzz: [100, 80, 100] },
   battery_flat: { text: "Servo cells are flat. Sitting down.", buzz: [300, 100, 300] },
+  battery_unread: { text: "Can't read the cells' voltage.", buzz: [100, 80, 100] },
+  battery_lost: { text: "Still can't read the cells' voltage. Sitting down.", buzz: [300, 100, 300] },
   servo_power_off: { text: "The servo supply reads as off. Is the LOAD switch on?", buzz: [100, 80, 100] },
 };
 
@@ -244,7 +246,7 @@ function render() {
     cells($("servoV"), "servos", s.battery.servo, s.battery.servo_state);
     cells($("piV"), "Pi", s.battery.pi, s.battery.pi_state);
   } else {
-    chip($("servoV"), s ? "battery unread" : "", "off");
+    chip($("servoV"), s ? "battery unread" : "", { warn: "warn", sit: "bad" }[s?.unread] ?? "off");
     chip($("piV"), "");
   }
   chip($("padchip"), pad ? "pad on this phone" : s && s.pad ? "pad on the robot" : "");
@@ -264,6 +266,11 @@ function render() {
     banner = attempts > 1 ? "No link to the robot. It stops walking by itself. Trying again." : "";
   } else if (s.fault) {
     banner = `Fault: ${s.fault}. Servos are off. Stand up to clear it.`;
+  } else if (s.unread) {
+    warn = s.unread === "warn";
+    banner = "Can't read the cells' voltage" + (warn ? ", so nothing warns you when they run low."
+      : s.mode === "off" || s.mode === "sitting_down" ? ". The robot won't stand up until it can."
+      : ". The robot sits down if this goes on.");
   } else if (s.battery?.servo_state === "flat") {
     banner = "Servo cells are flat. Charge them before driving on.";
   } else if (s.battery?.pi_state === "flat") {

@@ -114,17 +114,21 @@ Top speeds follow from the settings in the robot file (longest step 70 mm). They
 | The driver lets go | feet go back to their rest spots, it stands still | within one step |
 | The driver's messages stop: app closed, Wi-Fi gone, pad switched off | counts as let go | 0.5 s (`deadman_s`) |
 | The phone locks, or another app comes to the front | the page sends "let go" | at once |
-| A pad with a stick held reports nothing new at all (out of radio range) | counts as let go | 1.5 s (`pad_quiet_s`) |
+| A pad paired to the Pi is gone (out of radio range, no power) with a stick held: no news from it, and no answer when it is asked | counts as let go | 1.5 s (`pad_quiet_s`); standing still after about 2 s |
+| A pad paired to a phone reports nothing new at all with a stick held | counts as let go | 1.5 s (`pad_quiet_s`) |
 | Nobody touches anything | sits down, servos off | 2 min (`idle_sit_s`) |
 | Servo cells under 6.8 V | warning on screen, rumble, a short beep every 15 s | — |
 | Servo cells under 6.4 V | sits down, refuses to stand, a long beep every 2 s | once the averaged reading is under 6.4 V: a few seconds |
+| The cells can't be read (the battery reader stops answering) | warning on screen, rumble, a beep at once and a short one every 15 s; refuses to stand. If it lasts, it sits down, servos off | warns after about 2 s (`unread_warn_s`), sits after about 10 s (`unread_sit_s`) |
 | A servo board stops answering | servo power off, "Fault" on screen | 0.5 s |
 | A servo board resets itself (its supply dipped) | servo power off, "Fault" on screen | 1 s |
 | Any error inside the control loop | servo power off, "Fault" on screen | the same update |
 | The control loop hangs | systemd ends the program, then runs `python3 -m crab release` | 5 s |
 | The program is stopped (`systemctl stop`, Ctrl+C, the Pi shutting down) | sits down, then servos off | a few seconds |
 
-- **The pad-quiet rule is a guess.** A pad that walks out of radio range keeps its last stick position for some seconds before Linux or the phone declares the link lost, so the usual "no messages" rule doesn't catch it. The guess is that a thumb holding a stick is never perfectly still, so a real pad always has something new to report. If walking stutters while you hold a stick steady, raise `pad_quiet_s`, or set it to 0 to switch the rule off. Bench step 12 checks it.
+- **A silent pad is asked whether it is still there.** A pad that is gone keeps its last stick position until Linux notices, about 3 s later, so the usual "no messages" rule doesn't catch it. Silence alone proves nothing: a real Xbox pad reports only changes, and one held still said nothing for 18 s. So while a stick is held and the pad is silent, the program asks it for its product number over Bluetooth, about four times a second. Neither news nor an answer for `pad_quiet_s` counts as let go. Measured on the pretend robot: it stood still 1.95 s after the pad's batteries were pulled out, and 4.0 s with the rule off.
+- **A pad that can't be asked is left to Linux to notice** (about 3 s): one that never answers, or a Pi without `python3-dbus`. A pad on a cable needs no asking: pulling it out is noticed at once.
+- **A pad paired to a phone can't be asked** by a web page, so there silence still counts as let go. Holding a stick very still probably makes the walk stutter. That is not measured yet (bench step 12).
 - **Last resort:** if the program and the I2C bus are both dead, nothing in software can stop the servo boards sending their last pulses. Switch S2 (LOAD) cuts servo power whatever the software is doing.
 
 ## Batteries
@@ -134,7 +138,8 @@ The cells are **unprotected**, so nothing but this software stops them being run
 - Warn at 6.8 V (3.4 V a cell). Stop at 6.4 V (3.2 V a cell): the robot sits down, cuts servo power and refuses to stand. The kit's own server only beeps, and only below 5.5 to 6 V.
 - Below 4.0 V a pair is taken as switched off or missing, not flat: the screen says "servos off".
 - The Pi's pair is shown and warned about, but never stops the walk: the Pi can't switch itself off.
-- All thresholds are in `[battery]` in the robot file. `enforce = false` shows the readings but never refuses to move.
+- If the cells can't be read at all, nothing would notice them running flat. So the robot warns, then sits down, and stands again only once a reading is back. One missed reading is no alarm: the last one counts for about 2 s.
+- All thresholds and times are in `[battery]` in the robot file. `enforce = false` shows the readings, and warns when there are none, but never refuses to move.
 - Charge the cells in a proper 18650 charger: the robot's USB port doesn't charge them. Don't leave cells in a robot you aren't using: the Pi's pair drains with S1 on.
 
 ## Why a web page instead of an app-store app
@@ -142,7 +147,7 @@ The cells are **unprotected**, so nothing but this software stops them being run
 - **One app for iPhone and Android**, with nothing to install, sign or keep updated: the robot serves the page, so the app always matches the robot's software.
 - **Open source, and small enough to read:** [code/web/](code/web/) is about 1,100 lines of plain JavaScript, HTML and CSS with no build step and no outside packages, under the Apache-2.0 licence ([LICENSE](LICENSE)).
 - **The browser already reads an Xbox pad** paired to the phone (the Gamepad API), on both systems.
-- **"Add to Home Screen"** gives it an icon. On iPhone it then opens full screen. On Android over plain http, expect a plain shortcut that opens in the browser (not checked yet: bench step 1b).
+- **"Add to Home Screen"** gives it an icon. On iPhone it then opens full screen. On Android over plain http, it is a plain shortcut that opens in the browser: Brave on a Galaxy says "This app cannot be installed" and offers "Create shortcut".
 
 What this costs:
 - The page must stay open and on screen while you drive. The screen can dim and lock, because browsers allow "keep the screen awake" only over https. Set the phone's auto-lock longer, or see https below.

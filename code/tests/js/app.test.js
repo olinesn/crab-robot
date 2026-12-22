@@ -323,6 +323,37 @@ test("battery trouble, faults and a leg at its limit each get a banner", async (
   assert.equal(banner.hidden, true);
 });
 
+test("cells that can't be read get a banner that says what the robot will do about it", async () => {
+  page = await connectedApp({}, { mode: "active" });
+  const banner = page.el("banner");
+  const chipNow = () => [page.el("servoV").textContent, page.el("servoV").className];
+
+  page.socket.say(stateMessage({ mode: "active", battery: null }));       // not read yet: no alarm
+  assert.equal(banner.hidden, true);
+  assert.deepEqual(chipNow(), ["battery unread", "chip off"]);
+
+  page.socket.say(stateMessage({ mode: "active", battery: null, unread: "sit" }));
+  assert.equal(banner.textContent, "Can't read the cells' voltage. The robot sits down if this goes on.");
+  assert.equal(banner.classList.contains("warn"), false, "red, not amber");
+  assert.deepEqual(chipNow(), ["battery unread", "chip bad"]);
+
+  for (const mode of ["off", "sitting_down"]) {
+    page.socket.say(stateMessage({ mode, battery: null, unread: "sit" }));
+    assert.equal(banner.textContent, "Can't read the cells' voltage. The robot won't stand up until it can.");
+  }
+
+  page.socket.say(stateMessage({ mode: "active", battery: null, unread: "warn" }));         // enforce = false
+  assert.equal(banner.textContent, "Can't read the cells' voltage, so nothing warns you when they run low.");
+  assert.equal(banner.classList.contains("warn"), true);
+  assert.deepEqual(chipNow(), ["battery unread", "chip warn"]);
+
+  page.socket.say(stateMessage({ battery: null, unread: "sit", fault: "OSError(121, 'Remote I/O error')" }));
+  assert.match(banner.textContent, /^Fault: /, "a fault comes first");
+
+  page.socket.say(stateMessage({ mode: "active" }));
+  assert.equal(banner.hidden, true, "readings are back");
+});
+
 test("camera trouble is said in place of the picture", async () => {
   page = await connectedApp({}, { camera: "none" });
   assert.equal(page.el("novideo").textContent, "No camera on this robot.");
@@ -360,6 +391,18 @@ test("news from the robot is shown and felt once; old news is not", async () => 
 
   page.socket.say(stateMessage({ events: [[5, "stopped"], [6, "something this app has never heard of"]] }));
   assert.equal(page.vibrations.length, 1);
+});
+
+test("losing the battery reading is shown and felt, and sitting down for it more so", async () => {
+  page = await connectedApp({}, { mode: "active" });
+  page.socket.say(stateMessage({ mode: "active", battery: null, unread: "sit", events: [[1, "battery_unread"]] }));
+  assert.equal(page.el("toast").textContent, "Can't read the cells' voltage.");
+  page.socket.say(stateMessage({ mode: "sitting_down", battery: null, unread: "sit",
+    events: [[1, "battery_unread"], [2, "battery_lost"]] }));
+  assert.equal(page.el("toast").textContent, "Still can't read the cells' voltage. Sitting down.");
+  assert.equal(page.vibrations.length, 2);
+  const total = (buzz) => buzz.reduce((a, b) => a + b, 0);
+  assert.ok(total(page.vibrations[1]) > total(page.vibrations[0]));
 });
 
 // ---------------------------------------------------------------- losing the robot

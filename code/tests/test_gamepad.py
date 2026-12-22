@@ -3,8 +3,10 @@
 The two layouts below are how an Xbox Wireless Controller reports itself on Linux, taken from
 the kernel's hid-microsoft driver (Bluetooth) and from xpadneo / USB (see crab/gamepad.py).
 """
+import json
 import sys
 import types
+from pathlib import Path
 
 import pytest
 
@@ -207,10 +209,27 @@ class Quit:
         return self.flag
 
 
-class ReaderRig:
-    """A PadReader fed from scripts, on a clock that moves STEP_S per wake-up."""
+class FakeLink:
+    """Stands where padlink.PadLink would: a pad that answers at once, when it answers."""
 
-    def __init__(self, model, monkeypatch, *scripts, **settings):
+    def __init__(self, clock, answers):
+        self.clock, self.start, self.answers = clock, clock(), answers
+        self.answered, self.asked, self.stopped = None, [], False
+
+    def want(self):
+        self.asked.append(self.clock() - self.start)
+        if self.answers(self.asked[-1]):
+            self.answered = self.clock()
+
+    def stop(self):
+        self.stopped = True
+
+
+class ReaderRig:
+    """A PadReader fed from scripts, on a clock that moves STEP_S per wake-up. answers, if given: a
+    function (seconds since the start) -> does the pad answer when it is asked something then?"""
+
+    def __init__(self, model, monkeypatch, *scripts, answers=None, **settings):
         from crab import gamepad
         from crab.controller import Controller
         from crab.hardware import SimHardware
@@ -228,10 +247,17 @@ class ReaderRig:
             real_submit(source, intent, now)
 
         self.controller.submit = submit
-        self.reader = gamepad.PadReader(self.controller, clock=lambda: self.now)
+        self.links = []
+        self.reader = gamepad.PadReader(self.controller, clock=lambda: self.now,
+                                        **({"link_to": self.link_to} if answers else {}))
+        self.answers = answers
         self.reader._quit = Quit()
         monkeypatch.setattr(gamepad.select, "select", self.select)
         self.evdev = types.SimpleNamespace(list_devices=self.list_devices, InputDevice=self.open)
+
+    def link_to(self, dev, clock):
+        self.links.append(FakeLink(clock, self.answers))
+        return self.links[-1]
 
     def list_devices(self):
         if not self.offered:
@@ -276,16 +302,66 @@ def test_a_pad_that_leaves_is_dropped_at_once(model, monkeypatch):
     assert rig.pads[0].closed and rig.reader.connected is None
 
 
-def test_a_held_stick_with_no_news_is_taken_as_let_go(model, monkeypatch):
-    """Out of radio range, a pad says nothing and Linux keeps its last stick position for seconds."""
+REAL_PAD = json.loads((Path(__file__).parent / "data" / "xbox_pad_on_a_pi.json").read_text())
+
+
+def test_a_real_pad_held_still_for_37_seconds_never_stops_the_walk(model, monkeypatch):
+    """It reports only changes: this one said nothing for 18 s. Taking that as let go stopped the robot
+    for 26 of the 37 seconds (bench step 1b, 22 December 2026)."""
+    events = REAL_PAD["held_forward"]
+    pushed = next(at for at, kind, code, value in events if code == ABS_Y and value == 0)
+    released = next(at for at, kind, code, value in events if at > pushed + 30 and code == ABS_Y and value > 20000)
+    assert released - pushed > 35
+    script = []
+    for wake in range(int(events[-1][0] / STEP_S) + 1):
+        due = [Event(*event) for at, *event in events if wake <= at / STEP_S < wake + 1]
+        script.append(due or None)
+    rig = ReaderRig(model, monkeypatch, script).run(monkeypatch)
+    start = rig.sent[0][0] - STEP_S
+    held = [i for t, i in rig.sent if pushed + 2 * STEP_S < t - start < released - 2 * STEP_S]
+    assert len(held) > 500
+    assert min(i.forward for i in held) > 0.9, "full speed all the way through"
+
+
+def test_a_silent_pad_that_answers_drives_on_and_is_asked_only_while_a_stick_is_held(model, monkeypatch):
+    at_rest, held = [None] * 80, [None] * 160                       # 5 s, then 10 s
+    rig = ReaderRig(model, monkeypatch, at_rest + [FORWARD_PUSH] + held, answers=lambda at: True).run(monkeypatch)
+    assert all(i.forward == pytest.approx(1.0, abs=1e-3) for _, i in rig.sent[80:])
+    (link,) = rig.links
+    pushed_at = 81 * STEP_S
+    assert link.asked[0] == 0.0, "once at the start, to learn whether this pad answers"
+    assert all(at > pushed_at for at in link.asked[1:]) and len(link.asked) > 10
+    assert link.stopped, "nobody asks a pad that is no longer read"
+
+
+def test_a_held_stick_with_no_news_and_no_answer_is_taken_as_let_go(model, monkeypatch):
+    """Out of radio range, a pad says nothing and Linux keeps its last stick position for 3 seconds."""
     silence = [None] * 40                                           # 2.5 s
-    rig = ReaderRig(model, monkeypatch, [FORWARD_PUSH] + silence + [WOBBLE, None, None]).run(monkeypatch)
+    rig = ReaderRig(model, monkeypatch, [FORWARD_PUSH] + silence + [WOBBLE, None, None],
+                    answers=lambda at: at < 0.05).run(monkeypatch)  # it answered once, then it was gone
     pushed_at = rig.sent[0][0]
     walking = [t - pushed_at for t, i in rig.sent[:41] if i.active]
     stopped = [t - pushed_at for t, i in rig.sent[:41] if not i.active]
     assert max(walking) == pytest.approx(1.5, abs=STEP_S), "keeps going for pad_quiet_s"
     assert min(stopped) > max(walking) and len(stopped) > 10, "then stops, and stays stopped"
     assert all(i.active for _, i in rig.sent[41:]), "back in range: the first sign of life and it drives again"
+
+
+def test_a_pad_lost_after_answering_for_a_while_stops_the_walk_just_as_soon(model, monkeypatch):
+    lost_at = 6.0
+    rig = ReaderRig(model, monkeypatch, [FORWARD_PUSH] + [None] * 150, answers=lambda at: at < lost_at)
+    began = rig.now
+    rig.run(monkeypatch)
+    last_walk = max(t - began for t, i in rig.sent if i.active)
+    assert lost_at + 1.0 < last_walk < lost_at + 1.5 + STEP_S
+
+
+def test_a_pad_that_never_answers_is_left_to_linux(model, monkeypatch):
+    """Old firmware has no Bluetooth LE. Its silence can't be told from a held stick, so it isn't judged."""
+    rig = ReaderRig(model, monkeypatch, [FORWARD_PUSH] + [None] * 100 + [GONE],
+                    answers=lambda at: False).run(monkeypatch)
+    assert all(i.active for _, i in rig.sent), "walks on..."
+    assert rig.controller.mux.current(rig.now) == (NEUTRAL, None), "...until Linux says it is gone"
 
 
 def test_a_thumb_that_keeps_moving_never_trips_it(model, monkeypatch):
@@ -300,7 +376,8 @@ def test_a_pad_at_rest_can_stay_silent_for_ever(model, monkeypatch):
 
 
 def test_the_quiet_rule_can_be_switched_off(model, monkeypatch):
-    rig = ReaderRig(model, monkeypatch, [FORWARD_PUSH] + [None] * 60, pad_quiet_s=0).run(monkeypatch)
+    rig = ReaderRig(model, monkeypatch, [FORWARD_PUSH] + [None] * 60, answers=lambda at: at < 0.05,
+                    pad_quiet_s=0).run(monkeypatch)
     assert all(i.active for _, i in rig.sent)
     assert rig.pads[0].fuzz_cleared == []
 
@@ -311,6 +388,40 @@ def test_reader_survives_a_pad_it_cannot_make_sense_of(model, monkeypatch):
     assert rig.pads[0].closed, "the confusing pad is let go of"
     assert rig.sent[-1][1].forward == pytest.approx(1.0, abs=1e-3), "and the next one works"
     assert 2.0 in rig.reader._quit.waits, "after a pause, not in a tight loop"
+
+
+def test_a_lost_battery_reading_shakes_the_pad_when_it_warns_and_harder_when_it_sits(model):
+    from types import SimpleNamespace
+
+    from crab.gamepad import PadReader
+    from helpers import Bench
+    shakes = []
+    evdev = SimpleNamespace(
+        ecodes=SimpleNamespace(FF_RUMBLE=80, EV_FF=21),
+        ff=SimpleNamespace(Trigger=lambda button, interval: None, Replay=lambda ms, delay: ms,
+                           Rumble=lambda strong_magnitude, weak_magnitude: strong_magnitude / 0xFFFF,
+                           EffectType=lambda ff_rumble_effect: ff_rumble_effect,
+                           Effect=lambda kind, number, direction, trigger, ms, strength: (strength, ms)))
+    pad = SimpleNamespace(erase_effect=lambda number: None, write=lambda *event: None,
+                          upload_effect=lambda effect: shakes.append(effect) or 1)
+    bench = Bench(model)
+    bench.stand()
+    reader = PadReader(bench.c)
+
+    def shaken(until):
+        """Run on until this event, let the pad hear of it, and -> how it was shaken meanwhile."""
+        shakes.clear()
+        bench.until(lambda: until in bench.events())
+        bench.run(0.2)
+        reader._rumble(evdev, pad)              # reads the events out of the robot's real state message
+        return list(shakes)
+
+    shaken("stood")
+    bench.hw.volts = None
+    (warned,) = shaken("battery_unread")
+    (sitting,) = shaken("battery_lost")
+    assert warned[0] >= 0.5 and warned[1] >= 200
+    assert sitting[0] > warned[0] and sitting[1] > warned[1]
 
 
 def test_finding_a_pad_skips_things_that_are_not_pads():

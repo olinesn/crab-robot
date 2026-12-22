@@ -17,9 +17,10 @@ Keep a hand near switch **S2 (LOAD)**: it cuts servo power whatever the software
 
 This needs only the Pi 5, the Xbox pad and your phones. Do it first. It tries the parts most likely to go wrong (the pad on a Pi 5, the setup script, real phones) while a problem costs minutes.
 
-- [ ] **1b. The Pi drives a pretend robot:**
+- [ ] **1b. The Pi drives a pretend robot:** (done on 22 December 2026, except the second phone, an iPhone: its delay, reconnecting, and the Home Screen)
   - Copy the code to the Pi and run `bash setup_pi.sh` there, then reboot. Write down the PIN it shows at the end.
-  - `python3 -m crab check`. Pass for now: I2C speed 400 kHz. The servo boards and the battery reader read MISSING, because they are on the robot. The camera may read "none found" even when plugged in: Freenove's own setup, done when you build the kit, sets it up.
+  - `python3 -m pytest -q`: the program's own tests, with the web library the Pi really has. They move nothing and leave the PIN and settings alone. Pass: "passed", none "failed". About ten are skipped, which is right: the phone app's tests need Node.js, and two tests read this checklist; neither is on the Pi.
+  - `python3 -m crab check`. Pass for now: I2C speed 400 kHz. The servo boards and the battery reader read MISSING while the Pi is not on the robot's board. If it already is, they read found, also with no cells in: that is fine too. The camera reads "ov5647". If it reads "none found" though it is plugged in: shut the Pi down, unplug it, seat the ribbon cable again, and start the Pi. It only looks for a camera when it starts.
   - Pair the pad with the Pi ([software.md](software.md)). `check` then lists it.
   - `python3 -m crab --sim`, then open `http://<the Pi's name>.local:8080` on each phone, on the Wi-Fi the robot will use. Give the PIN.
   - Pass: A on the pad stands the drawn robot up and the pad rumbles; the left stick walks it and the right stick turns the test card; the screen says "the robot's pad is driving".
@@ -65,7 +66,7 @@ The kit is built, tested and calibrated with Freenove's tutorial. `setup_pi.sh` 
   - These follow from a hand copy of the kit's formulas, made for this program's tests. A failure here means that copy is wrong or this robot differs from the kit: tell the session which joint, and which way it moved.
 - [ ] **9. Letting go:**
   - `python3 -m crab pose stand`, then Ctrl+C. Pass: every servo limp at once.
-  - Switch the robot program on: `sudo systemctl enable --now crab-robot`. From here on it starts at every boot. Open the app at `http://<the Pi's name>.local` (no `:8080` now, same PIN).
+  - Switch the robot program on: `sudo systemctl enable --now crab-robot`. From here on it starts at every boot, and `deploy.sh` leaves it running on the old code until you restart it: with the robot resting, `bash code/deploy.sh --restart <user>@<the Pi's name>.local` on your computer. Open the app at `http://<the Pi's name>.local` (no `:8080` now, same PIN).
   - Stand it up from the app, then `sudo systemctl stop crab-robot`. Pass: the legs lower, then go limp.
   - `sudo systemctl start crab-robot`, stand it up again, then `sudo systemctl kill -s KILL crab-robot`. Pass: limp within about a second, and the app is back within ten.
   - After each, push a leg gently. Note whether it is fully free or still powered (open question 7).
@@ -87,11 +88,12 @@ Clear two metres of floor. Start at speed 1.
     - **Legs not keeping up at speed 3** (short, hurried steps, the body sagging, a much lower speed than calculated) → the servos are too slow for it: lengthen the last `swing_s` entry.
     - **A banner "A leg is at the end of its reach"** → note what you were doing.
   - Note the lowest "servos" voltage shown while walking on fresh cells. A low-cells warning on fresh cells means the reading or the thresholds are off.
-- [ ] **12. Pad out of range** (the pad-quiet rule), with the pad paired to the Pi. Step 1b did this on the pretend robot; now the real one walks:
-  - Hold the left stick fully forward, as still as you can, for 30 s. Pass: the walk never hesitates, and the log has no "nothing from the pad" line.
-  - While walking with the stick held, switch the pad off (hold the Xbox button about 6 s) or pull its batteries. Pass: the robot stops within 2 s. Note the time.
-  - Repeat both with the pad paired to the phone and the page open.
-  - Hesitations → raise `pad_quiet_s` under `[safety]`. Never stops → tell the session: the rule's guess is wrong for this pad.
+- [ ] **12. Pad lost** (it is asked whether it is still there), with the pad paired to the Pi. Step 1b did this on the pretend robot; now the real one walks:
+  - Hold the left stick fully forward, as still as you can, for 30 s. Pass: the walk never hesitates, and the log has no "no news and no answer from the pad" line.
+  - While walking, keep rolling the stick in circles and pull the pad's batteries out. Pass: the robot stands still within about 2 s. Note the time. Also try it by walking away with the pad until it is out of range.
+  - While walking with the stick held, switch the pad off (hold the Xbox button about 6 s). Pass: it stops at once when the pad's light goes out.
+  - Repeat these with the pad paired to the phone and the page open. Expect the walk to stutter when the stick is held very still: a page can't ask the pad.
+  - Hesitations with the pad paired to the Pi, or no stop → tell the session, with the last lines of the log.
 - [ ] **13. Losing the driver:**
   - Walk with a touch stick held, then lock the phone. Pass: stops at once.
   - Walk again from a laptop's browser with W held, then switch the laptop's Wi-Fi off with the mouse. Pass: stops within about half a second.
@@ -102,7 +104,8 @@ Clear two metres of floor. Start at speed 1.
   - Add it to the Home Screen and open it from there.
 - [ ] **15. Cells:**
   - Walk until the low-cells warning (6.8 V) and note the minutes. Stop there and charge.
-  - To see the stop rule without draining cells: under `[battery]` in `local.toml`, set `stop_v` to 0.2 V above the "servos" reading on screen, then `sudo systemctl restart crab-robot`. Pass: the screen says the cells are flat, it refuses to stand, and the buzzer sounds every 2 seconds. Remove the line afterwards and restart again.
+  - To see the stop rule without draining cells: under `[battery]` in `local.toml`, set `stop_v` to 0.2 V above the "servos" reading on screen, then, with the robot resting, `sudo systemctl restart crab-robot`. Pass: the screen says the cells are flat, it refuses to stand, and the buzzer sounds every 2 seconds. Remove the line afterwards and restart again.
+  - To see what a lost reading does: under `[hardware]` in `local.toml`, set `adc_address = 0x49`, where no chip answers, then, with the robot resting, `sudo systemctl restart crab-robot`. Pass: within about 3 seconds the screen says it can't read the cells' voltage, the buzzer beeps, and it refuses to stand. Remove the line afterwards and restart again. (Sitting down after 10 seconds without a reading can't be tried this way: only a simulated robot has done it.)
 - [ ] **16. Heat, after 10 minutes of walking:**
   - Touch the lift and knee servos: warm is fine, too hot to hold means shorter runs or a lower stance.
   - `vcgencmd measure_temp`: well under 80 °C, where a Pi 5 starts to slow itself down.
@@ -111,10 +114,11 @@ Clear two metres of floor. Start at speed 1.
 
 | Step | What | Value |
 |---|---|---|
-| 1b | Did the pad pair with the Pi and stay connected? | |
-| 1b | Seconds to stop after the pad is switched off; any hesitation in 30 s of steady stick? | |
-| 1b | Delay shown on each phone (ms); reconnect after switching apps? | |
-| 1b | Does the phone lock while you drive by pad? | |
+| 1b | The last line of `python3 -m pytest -q` on the Pi (passed, skipped, failed, seconds) | 331 passed, 10 skipped, none failed, 18.56 s |
+| 1b | Did the pad pair with the Pi and stay connected? | Yes, on the second try: the first said connected, but `check` didn't list the pad ([software.md](software.md) says what to do). Then no drop in 40 minutes, except when its batteries were pulled or it was switched off. |
+| 1b | Seconds to stop after the pad is switched off; any hesitation in 30 s of steady stick? | Switched off: Linux noticed at once. Batteries pulled out: standing still after 1.95 s. Hesitation: yes at first (it walked for only 28% of a 37 s push). None since the program asks the pad: a 16 s push, then 175 s of driving without a break. |
+| 1b | Delay shown on each phone (ms); reconnect after switching apps? | Galaxy Z Fold 7 with Brave: 5 to 14 ms; reconnects by itself, also after the screen went dark. iPhone: not tried yet. |
+| 1b | Does the phone lock while you drive by pad? | Yes: the Galaxy dimmed, then went dark after about 3 minutes. Set its screen timeout to 10 minutes. |
 | 2 | Connection board V1.0 or V2.0 | |
 | 3 | Battery channels as in the robot file, or swapped? | |
 | 6 | Rest height (mm) | |

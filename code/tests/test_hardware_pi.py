@@ -471,7 +471,25 @@ def test_a_dead_bus_mid_walk_cuts_the_servo_supply(model):
     loop.run(1.0)
     assert controller.mode == "off" and "OSError" in controller.fault
     assert pins["power"].high is True, "the one thing still within reach"
+    loop.run(1.0)
     assert controller.telemetry()["battery"] is None
+
+
+def test_a_battery_reader_that_dies_alone_sits_the_robot_down(model):
+    """The servo boards still answer, so nothing else notices: the real driver only says "unknown"."""
+    hw, bus, pins = pi_rig(model)
+    bench = Bench(model, hw)
+    bench.stand()
+    bench.run(1.0, Intent(forward=1.0))
+    bus.dead = {0x48}
+    bench.until(lambda: "battery_unread" in bench.events(), limit_s=5, intent=Intent(forward=1.0))
+    assert pins["buzzer"].high is True and bench.c.mode == "active"
+    bench.until(lambda: bench.c.mode == "off", limit_s=20, intent=Intent(forward=1.0))
+    assert bench.events()[-2:] == ["battery_lost", "sat"] and bench.c.fault is None, "it sat down, it did not drop"
+    assert pins["power"].high is True
+    bus.dead = set()
+    bench.run(1.0)
+    bench.stand()
 
 
 def test_one_lost_message_while_standing_still_is_put_right_on_the_next_update(rig):

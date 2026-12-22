@@ -126,9 +126,10 @@ export function padCommands(pad, before) {
 
 /**
  * A pad that goes out of radio range says nothing more, and the phone keeps showing its last
- * stick position for seconds before it notices the link is gone. A thumb never holds a stick
- * perfectly still, so a held stick whose pad reports no change at all for quietMs is taken as
- * let go. (The robot applies the same rule to a pad paired with it: crab/gamepad.py.)
+ * stick position for seconds before it notices the link is gone. So a held stick whose pad
+ * reports no change at all for quietMs is taken as let go. That can be wrong: a real pad held
+ * very still says nothing either (18 s of it, paired to the robot, 22 December 2026). The robot
+ * asks a pad paired with it whether it is still there (crab/padlink.py); a page can't.
  *
  * -> a function (pad, intent, now in ms) -> the intent to use. quietMs of 0 turns the rule off.
  */

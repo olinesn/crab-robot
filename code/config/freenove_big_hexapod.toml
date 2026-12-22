@@ -161,16 +161,23 @@ warn_v = 6.8               # 3.4 V a cell: beep, show a warning
 stop_v = 6.4               # 3.2 V a cell: sit down, switch the servos off, refuse to stand
 absent_v = 4.0             # below this the set is switched off or missing, not flat
 smooth_s = 3.0             # readings are averaged over about this long (servo load makes them dip)
-enforce = true             # false = show the readings but never refuse to move
+unread_warn_s = 2          # no reading of the cells for this long: warn (banner, beep, rumble) and
+                           # don't stand up. Until then the last reading counts, so that one missed
+                           # reading is no alarm
+unread_sit_s = 10          # ...and for this long: sit down
+enforce = true             # false = show the readings, and warn when there are none, but never
+                           # refuse to move
 
 [safety]
 deadman_s = 0.5            # no message from whoever is driving for this long = sticks released
 idle_sit_s = 120           # nobody touching anything for this long = sit down and relax the servos
-pad_quiet_s = 1.5          # a game pad with a stick held that reports no change at all for this
-                           # long = sticks released. A pad that goes out of radio range keeps its
-                           # last stick position for seconds before the link is declared lost; a
-                           # thumb is never that still. If walking stutters while you hold a stick
-                           # steady, raise this; 0 turns the rule off. (A guess: bench-test.md step 12.)
+pad_quiet_s = 1.5          # a game pad that is gone (out of radio range, no power) keeps its last stick
+                           # position for about 3 s, until Linux notices. So, with a stick held:
+                           # - pad paired to the Pi: no news from it and no answer when it is asked
+                           #   for this long = sticks released (crab/padlink.py)
+                           # - pad paired to a phone: no news for this long = sticks released. A pad
+                           #   held very still sends no news either, so the walk may stutter there.
+                           # 0 turns both off.
 
 [control]
 rate_hz = 50
