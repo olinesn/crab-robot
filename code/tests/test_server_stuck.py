@@ -77,9 +77,14 @@ def running(model, monkeypatch):
 
 async def connect(port):
     for _ in range(200):
+        phone = socket.socket()
+        phone.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 64 * 1024)     # so little gets lost to sight in it
+        phone.setblocking(False)
         try:
-            return await asyncio.open_connection("127.0.0.1", port, limit=1024)
+            await asyncio.get_running_loop().sock_connect(phone, ("127.0.0.1", port))
+            return await asyncio.open_connection(sock=phone, limit=1024)
         except OSError:
+            phone.close()
             await asyncio.sleep(0.01 * SPEED)
     raise AssertionError("the server did not come up")
 
@@ -95,8 +100,11 @@ async def until(done, what, limit_s=60.0):
 
 
 async def film(camera, size):
+    """Twenty pictures a second, each with its number in it."""
+    number = 0
     while True:
-        camera.hub.publish(b"\xff\xd8" + bytes(size) + b"\xff\xd9")
+        camera.hub.publish(b"\xff\xd8 picture %08d " % number + bytes(size) + b"\xff\xd9")
+        number += 1
         await asyncio.sleep(0.05)
 
 
@@ -107,6 +115,14 @@ async def frozen_viewer(port, camera):
     phone.write(b"GET /video.mjpg HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
     await until(lambda: camera.viewers, "the video request")
     return phone
+
+
+async def next_number(reader):
+    """The number in the next picture the viewer gets."""
+    await reader.readuntil(b" picture ")
+    number = int(await reader.readexactly(8))
+    await reader.readexactly(20_000)
+    return number
 
 
 async def time_to_stop(stop, serving):
@@ -183,7 +199,7 @@ def test_a_viewer_who_takes_no_more_pictures_is_given_up(running):
     running(scenario, camera)
 
 
-def test_a_slow_viewer_keeps_the_video(running):
+def test_a_slow_viewer_keeps_the_video_and_sees_what_is_there_now(running):
     camera = Pictures()
 
     async def scenario(port, *_):
@@ -192,9 +208,12 @@ def test_a_slow_viewer_keeps_the_video(running):
         filming = asyncio.ensure_future(film(camera, 20_000))
         for _ in range(8):
             phone.transport.pause_reading()          # nothing gets through for a good while, then it does
-            await asyncio.sleep(5.0)
+            await asyncio.sleep(5.0)                 # 100 pictures, 2 MB
+            now, late = int(camera.hub.wait(0)[1].split()[2]), 0
             phone.transport.resume_reading()
-            assert len(await reader.readexactly(400_000)) == 400_000
+            while await next_number(reader) < now:
+                late += 1
+            assert late <= 50, "old pictures it had to sit through first: 88 without a limit on what may queue up"
         assert camera.viewers == 1
         filming.cancel()
         phone.transport.abort()
