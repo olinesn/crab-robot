@@ -18,9 +18,9 @@ A Freenove Big Hexapod kit (FNK0052) on a Raspberry Pi 5, driven with an Xbox pa
 - **Over ssh to the Pi** (the owner agreed on 22 December 2026, and gives the address): a session may copy files and read logs on its own. Everything under the first rule still waits for the go.
 - **Add nothing that only a simulator can check** until bench steps 1b to 11 have reported back.
 - **Before building anything new:** ask what is assembled and powered, test first what needs no robot, show the design in a few lines, and offer `/architect:review` before the first file.
-- **Tests** take about 15 seconds and need no robot. From `code/`:
-  `uv run --no-project --python 3.11 --with pytest --with aiohttp --with pillow python -m pytest -q`
-  On the owner's Mac a hook refuses that command unless it ends with `# rig: skip quick unit tests, about 15 s, not LUCID`.
+- **Tests** take under a minute and need no robot. From `code/`:
+  `uv run --no-project --python 3.11 --with pytest --with aiohttp --with pillow --with hypothesis python -m pytest -q`
+  Without `--with hypothesis` the random-input tests are skipped. On the owner's Mac a full run goes through the rig lock, in the background. A single test file may skip the lock: end that command with `# rig: skip one small test file, not LUCID`.
   The phone app's own tests: `node --test tests/js/`. A fix adds a test that fails before it; new behaviour comes with a test.
 - **Freenove's code is CC BY-NC-SA 3.0.** Read facts from it; never copy it. This repository is Apache-2.0. The reference servo angles in `code/tests/data/` are a hand copy of the kit's formulas, checked for real only by bench steps 4, 5 and 8.
 
