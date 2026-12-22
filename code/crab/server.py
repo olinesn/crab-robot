@@ -28,7 +28,7 @@ from urllib.parse import urlsplit
 
 from aiohttp import WSMsgType, web
 
-from .intent import Intent
+from .intent import Intent, is_number
 
 log = logging.getLogger("crab.server")
 
@@ -128,19 +128,16 @@ class Server:
             async for msg in ws:
                 if msg.type != WSMsgType.TEXT:
                     continue
-                try:
-                    data = json.loads(msg.data)
-                except ValueError:
-                    continue
-                if not isinstance(data, dict):
-                    continue
+                data = _read(msg.data)
                 kind = data.get("t")
                 if kind == "intent":
                     self.controller.submit(source, Intent.from_message(data), self.clock())
-                elif kind == "cmd" and data.get("name") in COMMANDS:
-                    self.controller.command(data["name"], data.get("value"))
+                elif kind == "cmd":
+                    name = data.get("name")
+                    if isinstance(name, str) and name in COMMANDS:      # STOP counts whatever comes with it
+                        self.controller.command(name, _plain(data.get("value")))
                 elif kind == "ping":
-                    await ws.send_json({"t": "pong", "id": data.get("id")})
+                    await ws.send_json({"t": "pong", "id": _plain(data.get("id"))})
         finally:
             sender.cancel()
             self._sockets.discard(ws)
@@ -191,6 +188,21 @@ class Server:
         finally:
             self.camera.remove_viewer()
         return response
+
+
+def _read(text):
+    """One message -> the dict in it, or an empty one if it isn't JSON or isn't a dict."""
+    try:
+        data = json.loads(text)
+    except (ValueError, RecursionError):        # RecursionError: thousands of brackets inside each other
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _plain(value):
+    """A value as the control loop can take it: text, true, false or a usable number. Anything else
+    becomes None: it could fault the loop, and a fault lets a standing robot drop."""
+    return value if isinstance(value, (str, bool)) or is_number(value) else None
 
 
 async def _go_away(ws):

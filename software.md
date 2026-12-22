@@ -140,13 +140,15 @@ connect <address>  # usually not needed
 From the repository's folder:
 ```bash
 cd code
-uv run --no-project --with pytest --with aiohttp --with pillow python -m pytest -q
+uv run --no-project --with pytest --with aiohttp --with pillow --with hypothesis python -m pytest -q
 ```
-That also runs the phone app's own tests (`node --test tests/js/`) when Node.js is installed. Nothing in them needs a robot, and time is a number the tests move forward themselves, so the whole suite takes about 15 seconds.
+That also runs the phone app's own tests (`node --test tests/js/`) when Node.js is installed. Nothing in them needs a robot, and time is a number the tests move forward themselves, so the whole suite takes under a minute.
+
+The files `tests/test_*_properties.py` state rules that must hold whatever the driver does, and Hypothesis makes up drives and messages to try them on: the same ones every time, unless `HYPOTHESIS_PROFILE=explore` asks for many new ones. Without Hypothesis these files are skipped.
 
 The tests never read or change a robot's own `local.toml` and `calibration.json`, so they also run on the Pi: `python3 -m pytest -q` in `~/crab-robot` (bench step 1b). To try them that way on this computer, in a copy made by `deploy.sh` with settings of its own next to it:
 ```bash
-uv run --no-project --with pytest --with aiohttp --with pillow bash tests/as_on_the_robot.sh
+uv run --no-project --with pytest --with aiohttp --with pillow --with hypothesis bash tests/as_on_the_robot.sh
 ```
 CI runs that script on Debian Bookworm and Trixie too.
 
