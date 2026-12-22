@@ -167,6 +167,26 @@ def test_changing_speed_mid_walk_does_not_jerk_the_legs(model, pattern, was, the
         assert walk.applied == pytest.approx((new_gait(model, pattern, then).top_speed, 0, 0)), "the new speed"
 
 
+@pytest.mark.parametrize("dwell", [0.0, 0.1])
+@pytest.mark.parametrize("way", [(1, 1, 0), (-1, 1, 0), (0, 1, 0)])
+def test_slowing_down_while_changing_direction_keeps_every_foot_within_reach(model, way, dwell):
+    # Turning and walking fade in and out separately, while the slower pace makes each step longer.
+    # Together they asked for steps too long for the legs: planted feet ended up 62 mm out.
+    model = changed(model, gait={"dwell": dwell})
+
+    def within_reach(walk):
+        for foot, rest in zip(walk.gait.feet, walk.gait.rest):
+            # 0.1 mm: its room is planned along a straight line, and a turning foot follows an arc
+            assert not foot.down or math.dist((foot.x, foot.y), rest) <= model.gait["reach_mm"] + 0.1
+
+    for pressed_after in range(0, round(new_gait(model, "tripod", 3).period / DT), 2):
+        gait = new_gait(model, "tripod", 3)
+        walk = Walk(gait).drive([(1.0 + pressed_after * DT, SPIN)])
+        walk.each_tick.append(within_reach)
+        gait.set_speed(1)
+        walk.drive([(0.24, way), (2.0, SPIN)])
+
+
 def test_a_speed_chosen_at_rest_counts_from_the_first_step(model):
     gait = new_gait(model, "tripod", 1)
     Walk(gait).drive([(2.0, FORWARD), (4.0, STILL)])

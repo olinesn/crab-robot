@@ -142,7 +142,9 @@ class Gait:
             else:
                 vx = vy = wz = 0.0                      # come to rest first
         self._ease_pace(dt)
-        self.twist = self._ease(self._fit(vx, vy, wz), dt)
+        # Cut down again after easing: walking and turning fade separately, and while the pace slows
+        # each step gets longer, so the two together could ask for a longer step than allowed.
+        self.twist = self._fit(*self._ease(self._fit(vx, vy, wz), dt))
         vx, vy, wz = self.twist
         moving = math.hypot(vx, vy) > 0.5 or abs(wz) > 0.003
 
