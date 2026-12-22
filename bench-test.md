@@ -66,7 +66,7 @@ The kit is built, tested and calibrated with Freenove's tutorial. `setup_pi.sh` 
   - These follow from a hand copy of the kit's formulas, made for this program's tests. A failure here means that copy is wrong or this robot differs from the kit: tell the session which joint, and which way it moved.
 - [ ] **9. Letting go:**
   - `python3 -m crab pose stand`, then Ctrl+C. Pass: every servo limp at once.
-  - Switch the robot program on: `sudo systemctl enable --now crab-robot`. From here on it starts at every boot. Open the app at `http://<the Pi's name>.local` (no `:8080` now, same PIN).
+  - Switch the robot program on: `sudo systemctl enable --now crab-robot`. From here on it starts at every boot, and `deploy.sh` leaves it running on the old code until you restart it: with the robot resting, `bash code/deploy.sh --restart <user>@<the Pi's name>.local` on your computer. Open the app at `http://<the Pi's name>.local` (no `:8080` now, same PIN).
   - Stand it up from the app, then `sudo systemctl stop crab-robot`. Pass: the legs lower, then go limp.
   - `sudo systemctl start crab-robot`, stand it up again, then `sudo systemctl kill -s KILL crab-robot`. Pass: limp within about a second, and the app is back within ten.
   - After each, push a leg gently. Note whether it is fully free or still powered (open question 7).
@@ -103,7 +103,7 @@ Clear two metres of floor. Start at speed 1.
   - Add it to the Home Screen and open it from there.
 - [ ] **15. Cells:**
   - Walk until the low-cells warning (6.8 V) and note the minutes. Stop there and charge.
-  - To see the stop rule without draining cells: under `[battery]` in `local.toml`, set `stop_v` to 0.2 V above the "servos" reading on screen, then `sudo systemctl restart crab-robot`. Pass: the screen says the cells are flat, it refuses to stand, and the buzzer sounds every 2 seconds. Remove the line afterwards and restart again.
+  - To see the stop rule without draining cells: under `[battery]` in `local.toml`, set `stop_v` to 0.2 V above the "servos" reading on screen, then, with the robot resting, `sudo systemctl restart crab-robot`. Pass: the screen says the cells are flat, it refuses to stand, and the buzzer sounds every 2 seconds. Remove the line afterwards and restart again.
 - [ ] **16. Heat, after 10 minutes of walking:**
   - Touch the lift and knee servos: warm is fine, too hot to hold means shorter runs or a lower stance.
   - `vcgencmd measure_temp`: well under 80 °C, where a Pi 5 starts to slow itself down.

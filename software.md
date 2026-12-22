@@ -60,7 +60,12 @@ bash code/deploy.sh <user>@<the Pi's name>.local
 5. Go through the rest of [bench-test.md](bench-test.md). Its step 9 switches the robot program on, and from then on it starts at boot.
 6. On the phone, on the same Wi-Fi: `http://<the Pi's name>.local`. It asks for the PIN once. "Add to Home Screen" gives it an icon.
 
-- **`deploy.sh` is also how every later change reaches the Pi.** It never touches the robot's own `local.toml` and `calibration.json`, and it restarts the program if that is switched on. It needs rsync on both ends (setup installs it; before that, `sudo apt install rsync` on the Pi if the first copy complains).
+- **`deploy.sh` is also how every later change reaches the Pi.** It never touches the robot's own `local.toml` and `calibration.json`. It needs rsync on both ends (setup installs it; before that, `sudo apt install rsync` on the Pi if the first copy complains).
+- **`deploy.sh` never restarts the program by itself.** A restart makes a standing robot sit down and go limp. Until the program restarts it runs the old code, while the phone's page is already the new one. Once the app says "resting", restart it by adding `--restart`:
+```bash
+bash code/deploy.sh --restart <user>@<the Pi's name>.local
+```
+- **`--restart` only restarts a program that is running.** One that you stopped for a bench command stays stopped, and uses the new code when you start it again.
 - **Never run Freenove's server at the same time:** both would drive the same servo boards.
 - Log: `journalctl -u crab-robot -f`. It prints the address of the app when it starts.
 - Bench commands need the boards to themselves, so stop the program first:
@@ -149,13 +154,13 @@ CI runs that script on Debian Bookworm and Trixie too.
 | `test_controller.py`, `test_intent.py` | standing, sitting, driving, every stop rule, batteries, faults |
 | `test_hardware_pi.py` | the board driver against stand-ins that behave like the real chips, register by register |
 | `test_gamepad.py`, `test_camera.py`, `test_server.py` | the pad reader, the camera, and the server over real HTTP and WebSocket on this computer |
-| `test_model.py`, `test_cli.py`, `test_pi_files.py` | the robot file, the command line (including one run of the whole program), the Pi setup files, and the update script copying to a folder on this computer |
+| `test_model.py`, `test_cli.py`, `test_pi_files.py` | the robot file, the command line (including one run of the whole program), the Pi setup files, and the update script: copying to a folder on this computer, and to a pretend Pi whose program it must not restart unasked |
 | `tests/js/`, `test_app_js.py` | the phone app in a stand-in browser, and the app against the robot's real messages in both directions |
 
 ## Tested here, and not yet
 
 **Tested here** (a Mac, simulated robot, 22 December 2026):
-- 308 Python tests pass on Python 3.11, 3.13 and 3.14, and 46 app tests on Node 26.
+- 322 Python tests pass on Python 3.11, 3.13 and 3.14, and 46 app tests on Node 26.
 - The servo angles match a hand copy of the kit's formulas to within 0.0001°, and to within 0.002° with a calibration loaded, over 120 foot positions. (The kit's code then rounds to whole degrees; this doesn't.) The copy itself is unchecked until bench steps 4, 5 and 8.
 - In all three gaits at all three speeds, and with the sticks thrown about at random: no foot on the floor slides, and no joint leaves its limits.
 - The whole program, started as a real process with `--sim`: stands, walks, streams video, and sits down when told to stop.
@@ -167,7 +172,7 @@ CI runs that script on Debian Bookworm and Trixie too.
 - **A real Xbox pad**, on the Pi or through a phone. The research found no confirmed report of one on a Pi 5 over Bluetooth.
 - **Real phones.** The page has only run in a desktop browser.
 - **The web library as Raspberry Pi OS packages it** (aiohttp 3.8 or 3.11). The tests ran on aiohttp 3.14.
-- **`setup_pi.sh`, the service file, and `deploy.sh` to a real Pi.** They are checked for syntax and against the program. Only the update script's copy step has run, to a folder on this Mac.
+- **`setup_pi.sh`, the service file, and `deploy.sh` to a real Pi.** They are checked for syntax and against the program. The update script has run in full only against a pretend Pi on this Mac: real copying, stand-ins for `ssh` and `systemctl`.
 
 ## Open questions, and the fallback for each
 

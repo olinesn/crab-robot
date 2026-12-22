@@ -162,10 +162,119 @@ def test_an_update_copies_the_program_and_never_touches_the_robots_own_settings(
         "a desk copy's settings must not become the robot's"
 
 
-def test_the_update_script_asks_for_an_address_instead_of_guessing(tmp_path):
-    for words in ([], ["--to"], ["--delete"]):
-        result = subprocess.run(["bash", str(CODE_DIR / "deploy.sh"), *words], capture_output=True, text=True)
-        assert result.returncode == 2 and "for example" in result.stderr, words
+class PretendPi:
+    """A Pi for deploy.sh to reach. `ssh` runs what it is given right here, in a folder that stands in
+    for the Pi's home, so the script, its rsync and the commands it sends over are all the real ones.
+    Only systemctl, sudo, journalctl and sleep are stand-ins; what is asked of them is written down.
+    Every test that gives deploy.sh an address goes through here: it must never reach a real robot. (And
+    a name that ends in .invalid belongs to no computer anywhere.)"""
+
+    ADDRESS = "pi@robot.invalid"
+
+    SSH = """#!/bin/bash
+while [ $# -gt 0 ]; do case "$1" in -l) shift 2;; -*) shift;; *) break;; esac; done
+shift                       # the address
+case "$PI_PROGRAM $*" in "out of reach"*systemctl*) echo "ssh: connection lost" >&2; exit 255;; esac
+cd "$PI_HOME" && exec bash -c "$*"
+"""
+    SYSTEMCTL = """#!/bin/bash
+echo "systemctl $*" >> "$PI_LOG"
+case "$1" in
+  is-active)  if [ "$PI_PROGRAM" = running ]; then state=active; else state=inactive; fi
+              [ "$2" = --quiet ] || echo $state
+              [ $state = active ] || exit 3;;
+  is-enabled) [ "$PI_PROGRAM" != "not switched on" ];;
+  *)          exit "${PI_SYSTEMCTL_FAILS:-0}";;
+esac
+"""
+
+    def __init__(self, folder):
+        self.home, self.bin, self.log = folder / "home", folder / "bin", folder / "log"
+        self.home.mkdir(parents=True)
+        self.bin.mkdir()
+        for name, script in {"ssh": self.SSH, "systemctl": self.SYSTEMCTL, "sudo": '#!/bin/bash\nexec "$@"\n',
+                             "journalctl": "#!/bin/bash\necho the newest lines of the log\n",
+                             "sleep": "#!/bin/bash\n"}.items():
+            (self.bin / name).write_text(script)
+            (self.bin / name).chmod(0o755)
+
+    def deploy(self, *words, program, fails=0):
+        """Run deploy.sh with these words. -> (its result, what systemctl was told to do)"""
+        self.log.write_text("")
+        env = {**os.environ, "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}", "PI_HOME": str(self.home),
+               "PI_LOG": str(self.log), "PI_PROGRAM": program, "PI_SYSTEMCTL_FAILS": str(fails)}
+        env.pop("RSYNC_RSH", None)
+        result = subprocess.run(["bash", str(CODE_DIR / "deploy.sh"), *words], env=env, capture_output=True, text=True)
+        asked = [line for line in self.log.read_text().splitlines() if not line.startswith("systemctl is-")]
+        return result, asked
+
+    def has_the_program(self, folder="crab-robot"):
+        return (self.home / folder / "crab" / "__main__.py").exists()
+
+
+needs_rsync = pytest.mark.skipif(shutil.which("bash") is None or shutil.which("rsync") is None,
+                                 reason="needs bash and rsync")
+
+
+@needs_rsync
+@pytest.mark.parametrize("words", [
+    [], ["--to"], ["--delete"], ["--restart"], ["--restart", "--to", "somewhere"],
+    [PretendPi.ADDRESS, "--delete"], [PretendPi.ADDRESS, "robot", "extra"]])
+def test_the_update_script_asks_for_an_address_instead_of_guessing(tmp_path, words):
+    pi = PretendPi(tmp_path)
+    result, asked = pi.deploy(*words, program="running")
+    assert result.returncode == 2 and "for example" in result.stderr
+    assert not list(pi.home.iterdir()) and asked == [], "nothing was copied or restarted"
+
+
+@needs_rsync
+@pytest.mark.parametrize("program", ["running", "stopped", "not switched on"])
+def test_an_update_leaves_the_robot_program_alone(tmp_path, program):
+    """Stopping the program makes a standing robot sit down and go limp, so copying must never do it."""
+    pi = PretendPi(tmp_path)
+    result, asked = pi.deploy(PretendPi.ADDRESS, program=program)
+    assert result.returncode == 0, result.stderr
+    assert pi.has_the_program()
+    assert asked == [], "nothing was started, stopped or restarted"
+    assert ("still runs the old code" in result.stdout) == (program == "running")
+    assert ("--restart" in result.stdout) == (program == "running"), "how to restart it, when there is something to"
+
+
+@needs_rsync
+def test_the_restart_command_an_update_suggests_restarts_the_program_once(tmp_path):
+    pi = PretendPi(tmp_path)
+    result, _ = pi.deploy(PretendPi.ADDRESS, "robot", program="running")
+    assert pi.has_the_program("robot")
+    (command,) = re.findall(r"^ *(bash \S*deploy\.sh --restart .*)$", result.stdout, re.MULTILINE)
+    assert "resting" in result.stdout, "it says to look first whether the robot is down"
+    again, asked = pi.deploy(*shlex.split(command)[2:], program="running")
+    assert again.returncode == 0, again.stderr
+    assert asked == ["systemctl restart crab-robot"]
+    assert "the newest lines of the log" in again.stdout
+    assert sorted(p.name for p in pi.home.iterdir()) == ["robot"], "the same folder on the Pi"
+
+
+@needs_rsync
+@pytest.mark.parametrize("words", [("--restart", PretendPi.ADDRESS), (PretendPi.ADDRESS, "--restart")])
+def test_a_restart_that_was_asked_for_only_restarts_a_running_program(tmp_path, words):
+    """Stopped may mean that a bench command is holding a pose: starting the program would drop it."""
+    pi = PretendPi(tmp_path)
+    for program in ("stopped", "not switched on"):
+        result, asked = pi.deploy(*words, program=program)
+        assert result.returncode == 0 and asked == [], program
+        assert "not running" in result.stdout
+    result, asked = pi.deploy(*words, program="running")
+    assert result.returncode == 0 and asked == ["systemctl restart crab-robot"]
+    result, asked = pi.deploy(*words, program="running", fails=1)
+    assert result.returncode != 0, "a restart that failed is not reported as done"
+
+
+@needs_rsync
+@pytest.mark.parametrize("words", [(PretendPi.ADDRESS,), ("--restart", PretendPi.ADDRESS)])
+def test_an_update_that_loses_the_pi_says_so_instead_of_calling_the_program_stopped(tmp_path, words):
+    result, asked = PretendPi(tmp_path).deploy(*words, program="out of reach")
+    assert result.returncode == 255 and "connection lost" in result.stderr
+    assert "not running" not in result.stdout and asked == []
 
 
 def test_setup_installs_everything_the_program_and_its_tests_import():

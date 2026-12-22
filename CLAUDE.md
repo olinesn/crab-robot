@@ -6,14 +6,14 @@ A Freenove Big Hexapod kit (FNK0052) on a Raspberry Pi 5, driven with an Xbox pa
 
 - **As of 22 December 2026 nothing has run on a Pi or on the robot.** All tests are on a simulated robot. Update this line when that changes.
 - **Next is [bench-test.md](bench-test.md), from step 1b**, which needs only the Pi, the pad and the phones. The owner does the steps in person and brings back the "Numbers to bring back" table.
-- This robot's own settings live on the Pi in `local.toml` and `calibration.json`. `code/deploy.sh` copies code changes there without touching them.
+- This robot's own settings live on the Pi in `local.toml` and `calibration.json`. `code/deploy.sh` copies code changes there without touching them, and restarts the robot program only when given `--restart`.
 - The repository is private on GitHub (`olinesn/crab-robot`). Whether and when to make it public is the owner's to decide.
 
 ## Rules for this repository
 
 - **Anything that moves the robot waits for the owner's "go" in chat**, with the robot on a box or on clear floor and their hand near switch S2. Two things move it:
   - **Powering the servos:** `pose`, `joint`, Stand up in the app, a pad.
-  - **Stopping or restarting the robot program once it is switched on** (bench step 9). A standing robot then sits down and goes limp. `code/deploy.sh` restarts the program, and bench commands such as `check` need it stopped, so from step 9 on these wait for the go too.
+  - **Stopping or restarting the robot program once it is switched on** (bench step 9). A standing robot then sits down and goes limp. `code/deploy.sh --restart` does that, and bench commands such as `check` need the program stopped, so from step 9 on these wait for the go too.
 - **Reading logs and running the tests never need a go-ahead.** Neither does copying or checking while the program is still switched off.
 - **Over ssh to the Pi** (the owner agreed on 22 December 2026, and gives the address): a session may copy files and read logs on its own. Everything under the first rule still waits for the go.
 - **Add nothing that only a simulator can check** until bench steps 1b to 11 have reported back. The list under "Open before the robot program is switched on" is the exception.
@@ -28,8 +28,7 @@ A Freenove Big Hexapod kit (FNK0052) on a Raspberry Pi 5, driven with an Xbox pa
 
 Found by a review on 22 December 2026. Each needs a test that fails first. Remove an entry when it is done.
 
-1. **`code/deploy.sh` must not restart a standing robot.** Today it restarts the program whenever that is switched on. Restart only when the robot reports "resting", or only when asked with a flag.
-2. **A lost battery reading must warn, then sit** (the owner's choice). Banner, beep and rumble at once. If the reading stays missing for about 10 seconds, the robot sits down and won't stand until it can read the cells again. Today it carries on with only a "battery unread" label, and `test_an_unreadable_battery_does_not_stop_it` holds that old behaviour. Add the new row to "What stops the robot" in `design.md`.
+1. **A lost battery reading must warn, then sit** (the owner's choice). Banner, beep and rumble at once. If the reading stays missing for about 10 seconds, the robot sits down and won't stand until it can read the cells again. Today it carries on with only a "battery unread" label, and `test_an_unreadable_battery_does_not_stop_it` holds that old behaviour. Add the new row to "What stops the robot" in `design.md`.
 
 ## How the work is split
 
