@@ -38,7 +38,9 @@ The kit is built, tested and calibrated with Freenove's tutorial. `setup_pi.sh` 
 **Before step 4, the first one that gives a servo power:**
 
 - **Put the current code on the Pi.** Merging a pull request doesn't do that: `bash code/deploy.sh <user>@<the Pi's name>.local` does. The owner chose on 22 December 2026 to have every open fix on it: merge the branches of all open pull requests in a throwaway copy, run the tests there, and copy from it. Then run `setup_pi.sh` again if it has changed, and the tests on the Pi.
-- **If ssh drops while a servo has power, it can stay powered.** Switch S2 off, or log in again and run `python3 -m crab release`. Press Ctrl+C once only. (olinesn/crab-robot#16 makes the servos let go by themselves, once it is on the Pi.)
+- **If the Wi-Fi or ssh goes while a servo has power, use switch S2 at once.** The servos can stay powered for 2 hours or more: the Pi only starts checking an idle connection after that long. With olinesn/crab-robot#16 on the Pi they let go when the ssh window is closed, but not when the Wi-Fi just goes away. Once you can log in again, run `python3 -m crab release`.
+- **Run `pose` and `joint` from a terminal on the Pi:** log in with ssh first, then type the command there. A command sent as `ssh <the Pi> '<command>'` probably keeps running when the connection is lost (not tried).
+- **Press Ctrl+C once only.**
 
 - [ ] **2. What is connected:**
   - `python3 -m crab check`. It moves nothing.
