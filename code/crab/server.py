@@ -22,6 +22,7 @@ import hashlib
 import hmac
 import json
 import logging
+import socket
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -37,6 +38,8 @@ STATE_EVERY_S = 0.1
 WRONG_PIN_DELAY_S = 1.0     # a wrong PIN is answered this slowly, which makes guessing slow
 FRAME_WAIT_S = 1.0          # how long a video viewer waits for a picture before checking it is still wanted
 VIEWER_STUCK_S = 10.0       # a video viewer that takes nothing in for this long is given up: out of range, or frozen
+VIDEO_QUEUE_BYTES = 128 * 1024      # what may wait to be sent to one viewer. Linux allows megabytes: seconds of old
+                            # pictures for a slow phone, and so long to drain that it would seem stuck
 HANG_UP_S = 2.0             # stopping: connections still open after this are cut. The robot sits down only afterwards
 COOKIE = "crab_session"
 PASS_ROUNDS = 100_000       # work spent turning the PIN into the cookie, so the cookie does not hand out the PIN
@@ -176,6 +179,8 @@ class Server:
             raise web.HTTPServiceUnavailable(text="this robot has no camera set up")
         response = web.StreamResponse(headers={"Content-Type": "multipart/x-mixed-replace; boundary=frame"})
         await response.prepare(request)
+        if _connected(request):
+            request.transport.get_extra_info("socket").setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, VIDEO_QUEUE_BYTES)
         loop = asyncio.get_running_loop()
         self.camera.add_viewer()
         try:
