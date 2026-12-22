@@ -30,7 +30,6 @@ Found by a review on 22 December 2026. Each needs a test that fails first. Remov
 
 1. **`code/deploy.sh` must not restart a standing robot.** Today it restarts the program whenever that is switched on. Restart only when the robot reports "resting", or only when asked with a flag.
 2. **A lost battery reading must warn, then sit** (the owner's choice). Banner, beep and rumble at once. If the reading stays missing for about 10 seconds, the robot sits down and won't stand until it can read the cells again. Today it carries on with only a "battery unread" label, and `test_an_unreadable_battery_does_not_stop_it` holds that old behaviour. Add the new row to "What stops the robot" in `design.md`.
-3. **The tests must not read the robot's own `local.toml` and `calibration.json`.** On the Pi they would: the bench commands' tests load them, and the whole-program test would meet the PIN. Once that is fixed, add `python3-pytest` to `code/setup_pi.sh` and a `python3 -m pytest -q` line to bench step 1b, so the Pi's own web library is tested on the Pi.
 
 ## How the work is split
 

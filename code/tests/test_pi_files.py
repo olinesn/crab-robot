@@ -18,12 +18,21 @@ from crab.model import CODE_DIR
 
 SETUP = (CODE_DIR / "setup_pi.sh").read_text()
 SERVICE = (CODE_DIR / "crab-robot.service").read_text()
-BENCH = (CODE_DIR.parent / "bench-test.md").read_text()
 
-# What the program imports that Python doesn't come with -> the Raspberry Pi OS package it is in.
+# What the program and its tests import that Python doesn't come with -> the Raspberry Pi OS package it is in.
 PACKAGES = {"aiohttp": "python3-aiohttp", "evdev": "python3-evdev", "gpiozero": "python3-gpiozero",
             "picamera2": "python3-picamera2", "libcamera": "python3-picamera2",     # comes with it
-            "PIL": "python3-pil"}       # the test card of --sim, which bench step 1b runs on the Pi
+            "PIL": "python3-pil",       # the test card of --sim, which bench step 1b runs on the Pi
+            "pytest": "python3-pytest", "_pytest": "python3-pytest"}        # step 1b runs the tests there too
+
+
+@pytest.fixture
+def bench_test():
+    """The bench checklist. It is in the repository but not on the Pi: deploy.sh copies only this folder."""
+    path = CODE_DIR.parent / "bench-test.md"
+    if not path.exists():
+        pytest.skip("bench-test.md is not copied to the robot")
+    return path.read_text()
 
 
 def setting(name):
@@ -90,14 +99,22 @@ def test_one_name_for_the_service_everywhere():
     assert "sudo systemctl enable --now crab-robot" in SETUP, "setup tells the owner how to switch it on"
 
 
-def test_setup_installs_the_program_but_the_bench_checklist_switches_it_on():
+def test_setup_installs_the_program_but_does_not_switch_it_on():
     """A robot fresh from setup has passed no check yet, so nothing may start it at boot. (And on a Pi
     with no robot attached, as in bench step 1b, the program would only fail and restart for ever.)"""
     assert not [line for line in commands_run(SETUP) if "systemctl enable" in line or "systemctl start" in line]
-    assert "sudo systemctl enable --now crab-robot" in BENCH, "the checklist is where it gets switched on"
-    switch_on = BENCH.index("sudo systemctl enable --now crab-robot")
+
+
+def test_the_bench_checklist_switches_the_program_on_after_its_checks(bench_test):
+    assert "sudo systemctl enable --now crab-robot" in bench_test, "the checklist is where it gets switched on"
+    switch_on = bench_test.index("sudo systemctl enable --now crab-robot")
     for earlier in ("**2. ", "**3. ", "**4. ", "**5. ", "**6. ", "**7. ", "**8. "):
-        assert BENCH.index(earlier) < switch_on, f"step {earlier.strip('* .')} comes before the program runs at boot"
+        assert bench_test.index(earlier) < switch_on, \
+            f"step {earlier.strip('* .')} comes before the program runs at boot"
+
+
+def test_the_bench_checklist_runs_the_tests_on_the_pi_before_any_robot_is_attached(bench_test):
+    assert bench_test.index("bash setup_pi.sh") < bench_test.index("python3 -m pytest -q") < bench_test.index("**2. ")
 
 
 def test_setup_gives_the_app_a_pin_with_a_command_the_program_has():
@@ -151,16 +168,16 @@ def test_the_update_script_asks_for_an_address_instead_of_guessing(tmp_path):
         assert result.returncode == 2 and "for example" in result.stderr, words
 
 
-def test_setup_installs_everything_the_program_imports():
+def test_setup_installs_everything_the_program_and_its_tests_import():
     wanted = set()
-    for path in (CODE_DIR / "crab").rglob("*.py"):
+    for path in [*(CODE_DIR / "crab").rglob("*.py"), *(CODE_DIR / "tests").glob("*.py")]:
         for node in ast.walk(ast.parse(path.read_text())):
             if isinstance(node, ast.Import):
                 wanted |= {alias.name.split(".")[0] for alias in node.names}
             elif isinstance(node, ast.ImportFrom) and node.level == 0:
                 wanted.add(node.module.split(".")[0])
-    wanted -= set(sys.stdlib_module_names) | {"crab"}
-    assert wanted, "the scan found the imports"
+    wanted -= set(sys.stdlib_module_names) | {"crab", "helpers"}
+    assert {"aiohttp", "pytest"} <= wanted, "the scan found the imports"
     assert wanted <= set(PACKAGES), f"new import(s) {wanted - set(PACKAGES)}: add the package to setup_pi.sh"
     installed = set(re.findall(r"python3-[a-z0-9]+", SETUP))
     for module in wanted:

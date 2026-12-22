@@ -53,6 +53,11 @@ jobs:
           sys.exit(1 if others or not cases else 0)
           EOF
 
+      # On the Pi, a PIN, settings and a calibration sit next to the program.
+      - name: The same tests in a copy with a robot's own settings
+        if: ${{ !cancelled() }}
+        run: bash tests/as_on_the_robot.sh
+
   # The newest of everything, and Node.js, so that the phone app's tests run too.
   current:
     runs-on: ubuntu-latest

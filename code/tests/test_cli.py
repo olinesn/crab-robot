@@ -7,6 +7,7 @@ import asyncio
 import json
 import os
 import re
+import shutil
 import signal
 import socket
 import subprocess
@@ -18,7 +19,7 @@ import pytest
 
 from crab import __main__ as cli
 from crab import watchdog
-from crab.model import CODE_DIR, RobotModel
+from crab.model import CODE_DIR, RobotModel, save_calibration
 from helpers import read_head
 
 DATA = json.loads((Path(__file__).parent / "data" / "stock_servo_angles.json").read_text())
@@ -262,6 +263,39 @@ def test_watchdog_understands_abstract_socket_names(monkeypatch):
 
 # ---------------------------------------------------------------- the whole program
 
+def installed(folder):
+    """The program in a folder of its own, as it is on the robot's Pi. It reads local.toml and
+    calibration.json from there, never this computer's (or this robot's) own."""
+    for part in ("crab", "config", "web"):
+        shutil.copytree(CODE_DIR / part, folder / part, ignore=shutil.ignore_patterns("__pycache__"))
+    return folder
+
+
+def test_the_program_uses_the_settings_and_the_calibration_next_to_it(tmp_path):
+    here = installed(tmp_path / "crab-robot")
+    (here / "local.toml").write_text('[server]\npin = "271828"\n\n[stance]\nheight_mm = 60\n')
+    save_calibration({"RF.femur": 4.0}, here / "calibration.json")
+
+    def crab(*words):
+        done = subprocess.run([sys.executable, "-m", "crab", *words], cwd=here, capture_output=True, text=True,
+                              timeout=60)
+        assert done.returncode == 0, done.stderr
+        return done.stdout
+
+    assert "The app's PIN is 271828" in crab("pin")
+    stand = crab("pose", "stand", "--sim")
+    assert "hips 60 mm above" in stand
+    mine = RobotModel.load(local=here / "local.toml", calibration=here / "calibration.json")
+    leg = mine.legs[0]
+    expected, _ = mine.leg_servos(leg, (*mine.rest_xy(leg), -60.0))
+    assert f"RF.femur   channel {leg.joints[1].channel}   servo angle {expected[leg.joints[1].channel]:6.1f}" in stand
+
+    points = tmp_path / "point.txt"
+    points.write_text("".join("\t".join(str(v) for v in p) + "\n" for p in DATA["calibration_points"]))
+    crab("import-calibration", str(points))
+    assert json.loads((here / "calibration.json").read_text())["source"] == str(points)
+
+
 def free_port():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -310,12 +344,12 @@ async def drive(base):
     return seen
 
 
-def test_the_whole_program_stands_walks_streams_and_sits_down_when_told_to_stop():
+def test_the_whole_program_stands_walks_streams_and_sits_down_when_told_to_stop(tmp_path):
     port = free_port()
     env = {k: v for k, v in os.environ.items() if k != "NOTIFY_SOCKET"}
     program = subprocess.Popen(
         [sys.executable, "-m", "crab", "--sim", "--no-pad", "--host", "127.0.0.1", "--port", str(port)],
-        cwd=CODE_DIR, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        cwd=installed(tmp_path / "crab-robot"), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     try:
         seen = asyncio.run(asyncio.wait_for(drive(f"http://127.0.0.1:{port}"), 60))
         program.send_signal(signal.SIGTERM)                   # what systemd sends to stop the service

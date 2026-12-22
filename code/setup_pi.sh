@@ -7,6 +7,7 @@
 set -e
 sudo apt update
 sudo apt install -y python3-aiohttp python3-evdev python3-gpiozero python3-lgpio python3-pil bluez i2c-tools rsync
+sudo apt install -y python3-pytest        # for the program's own tests, which bench-test.md step 1b runs here
 sudo apt install -y --no-install-recommends python3-picamera2
 
 # I2C on, and at 400 kHz: sending all the servo angles then takes about 3 ms instead of 12.

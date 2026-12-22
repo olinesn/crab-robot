@@ -136,6 +136,12 @@ uv run --no-project --with pytest --with aiohttp --with pillow python -m pytest 
 ```
 That also runs the phone app's own tests (`node --test tests/js/`) when Node.js is installed. Nothing in them needs a robot, and time is a number the tests move forward themselves, so the whole suite takes about 15 seconds.
 
+The tests never read or change a robot's own `local.toml` and `calibration.json`, so they also run on the Pi: `python3 -m pytest -q` in `~/crab-robot` (bench step 1b). To try them that way on this computer, in a copy made by `deploy.sh` with settings of its own next to it:
+```bash
+uv run --no-project --with pytest --with aiohttp --with pillow bash tests/as_on_the_robot.sh
+```
+CI runs that script on Debian Bookworm and Trixie too.
+
 | Tests | What they check |
 |---|---|
 | `test_kinematics.py`, `test_stock.py` | the leg maths, and that the servo angles sent are the ones the kit's formulas give, as copied out by hand for these tests |
@@ -149,7 +155,7 @@ That also runs the phone app's own tests (`node --test tests/js/`) when Node.js 
 ## Tested here, and not yet
 
 **Tested here** (a Mac, simulated robot, 22 December 2026):
-- 305 Python tests pass on Python 3.11, 3.13 and 3.14, and 46 app tests on Node 26.
+- 308 Python tests pass on Python 3.11, 3.13 and 3.14, and 46 app tests on Node 26.
 - The servo angles match a hand copy of the kit's formulas to within 0.0001°, and to within 0.002° with a calibration loaded, over 120 foot positions. (The kit's code then rounds to whole degrees; this doesn't.) The copy itself is unchecked until bench steps 4, 5 and 8.
 - In all three gaits at all three speeds, and with the sticks thrown about at random: no foot on the floor slides, and no joint leaves its limits.
 - The whole program, started as a real process with `--sim`: stands, walks, streams video, and sits down when told to stop.
