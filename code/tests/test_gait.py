@@ -136,6 +136,70 @@ def test_servos_are_not_asked_to_turn_too_fast(model, speed, limit):
     assert 100 < fastest < limit, f"{fastest:.0f} degrees a second"
 
 
+@pytest.mark.parametrize("pattern", PATTERNS)
+@pytest.mark.parametrize("was,then", [(1, 2), (2, 1), (2, 3), (3, 2), (1, 3), (3, 1)])
+def test_changing_speed_mid_walk_does_not_jerk_the_legs(model, pattern, was, then):
+    # Wherever in the cycle the button is pressed. The whole pace used to change in one tick: a
+    # raised foot was up to 30 mm from where it had been, and its servos were asked for 1200
+    # degrees a second. Speed 3 alone asks for nearly 400.
+    height = model.stance["height_mm"]
+
+    def servos(gait):
+        angles = {}
+        for leg, foot in zip(model.legs, gait.feet):
+            angles.update(model.leg_servos(leg, (foot.x, foot.y, foot.lift - height))[0])
+        return angles
+
+    cycle = round(new_gait(model, pattern, was).period / DT)
+    for pressed_after in range(0, cycle, 3):
+        gait = new_gait(model, pattern, was)
+        walk = Walk(gait).drive([(1.0 + pressed_after * DT, FORWARD)])
+        last = servos(gait)
+        gait.set_speed(then)
+        assert gait.speed == then
+        for _ in range(round((model.gait["accel_s"] + 2 * gait.period) / DT)):
+            walk.tick(FORWARD)
+            now = servos(gait)
+            assert max(abs(now[c] - last[c]) for c in now) / DT < 400, "degrees a second"
+            last = now
+        assert walk.farthest <= model.gait["reach_mm"] + 4
+        assert walk.worst_slide < 1e-6 and walk.fewest_down >= PATTERNS[pattern]
+        assert walk.applied == pytest.approx((new_gait(model, pattern, then).top_speed, 0, 0)), "the new speed"
+
+
+@pytest.mark.parametrize("dwell", [0.0, 0.1])
+@pytest.mark.parametrize("way", [(1, 1, 0), (-1, 1, 0), (0, 1, 0)])
+def test_slowing_down_while_changing_direction_keeps_every_foot_within_reach(model, way, dwell):
+    # Turning and walking fade in and out separately, while the slower pace makes each step longer.
+    # Together they asked for steps too long for the legs: planted feet ended up 62 mm out.
+    model = changed(model, gait={"dwell": dwell})
+
+    def within_reach(walk):
+        for foot, rest in zip(walk.gait.feet, walk.gait.rest):
+            # 0.1 mm: its room is planned along a straight line, and a turning foot follows an arc
+            assert not foot.down or math.dist((foot.x, foot.y), rest) <= model.gait["reach_mm"] + 0.1
+
+    for pressed_after in range(0, round(new_gait(model, "tripod", 3).period / DT), 2):
+        gait = new_gait(model, "tripod", 3)
+        walk = Walk(gait).drive([(1.0 + pressed_after * DT, SPIN)])
+        walk.each_tick.append(within_reach)
+        gait.set_speed(1)
+        walk.drive([(0.24, way), (2.0, SPIN)])
+
+
+def test_a_speed_chosen_at_rest_counts_from_the_first_step(model):
+    gait = new_gait(model, "tripod", 1)
+    Walk(gait).drive([(2.0, FORWARD), (4.0, STILL)])
+    assert gait.idle
+    gait.set_speed(3)
+    assert gait.swing_s == model.gait["swing_s"][2]
+    walking = new_gait(model, "tripod", 1)
+    Walk(walking).drive([(2.0, FORWARD)])
+    walking.set_speed(3)                       # chosen while walking, then sat down and stood up again
+    walking.reset()
+    assert walking.swing_s == model.gait["swing_s"][2]
+
+
 @pytest.mark.parametrize("pattern,speed", all_cases())
 def test_it_walks_as_far_as_it_says(model, pattern, speed):
     gait = new_gait(model, pattern, speed)
