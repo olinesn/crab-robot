@@ -139,7 +139,7 @@ What to do early so this stays possible:
 - **Servo family:** STS3215 (strong, cheap) for legs, XL330-M288 (small, shared with MicroDuck) for claws, or one family throughout.
 - **Supply:** two cells in series as now (7.4 V), or three (12 V) for half as much torque again from an STS3215.
 - **Joints per leg:** four or five. And whether the arms also walk.
-- **Where to publish it.** The code is under Apache-2.0, as MicroDuck's is ([LICENSE](LICENSE)). The repository has no remote yet, and this folder shares it with thermal-watch, so it may want a repository of its own.
+- **Where to publish it.** The code is under Apache-2.0, as MicroDuck's is ([LICENSE](LICENSE)). It lives in a private repository, `olinesn/crab-robot`. The owner asked for an open source app: until the repository is made public, it is open source by licence only.
 
 ## Sources (as found on 22 December 2026)
 
