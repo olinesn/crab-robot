@@ -7,6 +7,7 @@ import re
 
 import aiohttp
 import pytest
+from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
 from crab import server as server_module
@@ -326,6 +327,111 @@ def test_a_phone_that_gave_the_pin_is_still_let_in_after_the_program_restarts(mo
         return await come_back(client, server, controller, cookie="0" * len(cookie))
 
     assert with_server(guess, model, pin="2468") is False
+
+
+def right_cookie(pin):
+    return Server(None, pin=pin)._pass          # it is worked out from the PIN alone, so a guesser can make it too
+
+
+async def let_in(client, cookie, **headers):
+    info = await client.get("/api/info", cookies={server_module.COOKIE: cookie}, headers=headers)
+    return (await info.json())["allowed"]
+
+
+def test_many_guesses_at_once_from_one_device_are_judged_one_at_a_time(model, monkeypatch):
+    monkeypatch.setattr(server_module, "WRONG_PIN_DELAY_S", 0.2)
+
+    async def scenario(client, server, controller):
+        async def guess(pin):
+            return (await client.post("/api/login", json={"pin": pin})).status
+
+        start = asyncio.get_running_loop().time()
+        answers = await asyncio.gather(*(guess(f"{n:04d}") for n in range(30)), guess("2468"))
+        took = asyncio.get_running_loop().time() - start
+        assert 200 not in answers, "the right PIN was among 31 sent at once, and got in"
+        judged = answers.count(403)
+        assert judged >= 1 and answers.count(429) == 31 - judged, "the rest are turned away unread"
+        assert took >= judged * 0.2 - 0.02, f"{judged} PINs judged in {took:.2f} s"
+        assert await guess("2468") == 200, "afterwards the right PIN works as ever"
+    with_server(scenario, model, pin="2468")
+
+
+def test_guessing_the_cookie_is_as_slow_as_guessing_the_pin(model, monkeypatch):
+    monkeypatch.setattr(server_module, "WRONG_PIN_DELAY_S", 0.3)
+
+    async def scenario(client, server, controller):
+        assert await let_in(client, "0" * 64) is False
+        assert await let_in(client, right_cookie("2468")) is False, "a second guess within the delay is not looked at"
+        with pytest.raises(aiohttp.WSServerHandshakeError) as refused:
+            await client.ws_connect("/ws", headers={"Cookie": f"{server_module.COOKIE}={right_cookie('2468')}"})
+        assert refused.value.status == 401, "nor on the socket"
+        assert (await client.get("/video.mjpg", cookies={server_module.COOKIE: right_cookie("2468")})).status == 401
+        await asyncio.sleep(0.35)
+        assert await let_in(client, right_cookie("2468")) is True
+    with_server(scenario, model, camera=Camera(), pin="2468")
+
+
+def test_a_phone_with_an_outdated_cookie_gets_in_with_the_new_pin(model, monkeypatch):
+    # The page asks /api/info first, with the old cookie. That is a wrong guess, but the PIN typed next must work.
+    monkeypatch.setattr(server_module, "WRONG_PIN_DELAY_S", 0.2)
+
+    async def scenario(client, server, controller):
+        client.session.cookie_jar.update_cookies({server_module.COOKIE: right_cookie("1357")})
+        assert (await (await client.get("/api/info")).json())["allowed"] is False
+        good = await client.post("/api/login", json={"pin": "2468"})
+        assert good.status == 200
+        assert await let_in(client, good.cookies[server_module.COOKIE].value) is True, "and at once"
+    with_server(scenario, model, pin="2468")
+
+
+def test_someone_else_guessing_does_not_lock_the_owner_out(model, monkeypatch):
+    monkeypatch.setattr(web.BaseRequest, "remote", property(lambda self: self.headers.get("X-Pretend-From", "guesser")))
+
+    async def scenario(client, server, controller):
+        guesses = [asyncio.ensure_future(client.post("/api/login", json={"pin": f"{n:04d}"})) for n in range(20)]
+        await let_in(client, "0" * 64)
+        await asyncio.sleep(0.05)
+        assert await let_in(client, right_cookie("2468"), **{"X-Pretend-From": "the owner's phone"}) is True
+        async with asyncio.timeout(0.5):
+            new = await client.post("/api/login", json={"pin": "2468"}, headers={"X-Pretend-From": "a new phone"})
+        assert new.status == 200
+        for guess in guesses:
+            guess.cancel()
+        await asyncio.gather(*guesses, return_exceptions=True)
+    with_server(scenario, model, pin="2468")
+
+
+def test_the_list_of_guessers_does_not_grow_for_ever(model):
+    async def scenario(client, server, controller):
+        for n in range(5000):
+            server._guessed(f"device {n}", -100.0)       # long ago
+        assert len(server._next_guess) <= 1001
+    with_server(scenario, model, pin="2468")
+
+
+@pytest.mark.parametrize("body, kind", [
+    (b'{"pin": "\\ud800"}', "application/json"),
+    (b'{"pin": "0000"}', "application/json; charset=nonsense"),
+    (b"[" * 100_000, "application/json"),
+], ids=["half an emoji", "an unknown charset", "brackets inside each other"])
+def test_an_odd_login_is_a_wrong_pin_like_any_other(model, monkeypatch, body, kind):
+    monkeypatch.setattr(server_module, "WRONG_PIN_DELAY_S", 0.1)
+
+    async def scenario(client, server, controller):
+        start = asyncio.get_running_loop().time()
+        reply = await client.post("/api/login", data=body, headers={"Content-Type": kind})
+        assert reply.status == 403 and asyncio.get_running_loop().time() - start >= 0.09
+    with_server(scenario, model, pin="2468")
+
+
+def test_an_odd_cookie_is_a_wrong_one_like_any_other(model):
+    async def scenario(client, server, controller):
+        reader, writer = await asyncio.open_connection("127.0.0.1", client.port)
+        writer.write(b"GET /api/info HTTP/1.1\r\nHost: robot\r\nConnection: close\r\nCookie: crab_session=\xff\xfe\r\n\r\n")
+        reply = await asyncio.wait_for(reader.read(), 5)
+        writer.close()
+        assert reply.startswith(b"HTTP/1.1 200") and b'"allowed": false' in reply
+    with_server(scenario, model, pin="2468")
 
 
 def test_without_a_pin_login_is_refused_and_everything_is_open(model, monkeypatch):

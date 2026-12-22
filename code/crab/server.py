@@ -36,7 +36,8 @@ log = logging.getLogger("crab.server")
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 STATE_EVERY_S = 0.1
-WRONG_PIN_DELAY_S = 1.0     # a wrong PIN is answered this slowly, which makes guessing slow
+WRONG_PIN_DELAY_S = 1.0     # one PIN or cookie is judged per this long from each device: all million PINs take 11 days
+GUESSES_WAITING = 5         # a device with this many PINs waiting to be judged gets no more in
 FRAME_WAIT_S = 1.0          # how long a video viewer waits for a picture before checking it is still wanted
 VIEWER_STUCK_S = 10.0       # a video viewer that takes nothing in for this long is given up: out of range, or frozen
 VIDEO_QUEUE_BYTES = 128 * 1024      # what may wait to be sent to one viewer. Linux allows megabytes: seconds of old
@@ -58,6 +59,7 @@ class Server:
         # people's browsers out; it is not a lock against someone listening on the Wi-Fi.
         self._pass = (hashlib.pbkdf2_hmac("sha256", self.pin.encode(), b"crab robot app", PASS_ROUNDS).hex()
                       if self.pin else "")
+        self._next_guess = {}       # address -> when (the loop's time) its next PIN or cookie may be judged
         self._clients = 0
         self._sockets = set()
         self._closing = False
@@ -86,7 +88,26 @@ class Server:
     # ---------------------------------------------------------------- who may connect
 
     def _allowed(self, request):
-        return not self.pin or hmac.compare_digest(request.cookies.get(COOKIE, "").encode(), self._pass.encode())
+        given = request.cookies.get(COOKIE)
+        if not self.pin or given is None:
+            return not self.pin
+        # The cookie of any PIN can be worked out at home, so a wrong one is a guess like a wrong PIN.
+        now = asyncio.get_running_loop().time()
+        if now < self._next_guess.get(request.remote, now):
+            return False                        # not even looked at
+        if _same(given, self._pass):
+            return True
+        self._guessed(request.remote, now)
+        return False
+
+    def _guessed(self, address, when):
+        """A guess from this address is judged at that time: the next one has to wait. This goes by address,
+        so that somebody guessing doesn't lock out everybody else. A guesser with many addresses gets
+        further, but could as well listen in: over plain http the PIN itself can be read from the air."""
+        if len(self._next_guess) > 1000:
+            now = asyncio.get_running_loop().time()
+            self._next_guess = {a: t for a, t in self._next_guess.items() if t > now}
+        self._next_guess[address] = when + WRONG_PIN_DELAY_S
 
     @staticmethod
     def _same_site(request):
@@ -102,11 +123,18 @@ class Server:
     async def login(self, request):
         try:
             given = str((await request.json()).get("pin", ""))
-        except (ValueError, AttributeError):
+        except (ValueError, AttributeError, LookupError, RecursionError):     # not JSON, or not as the app sends it
             given = ""
-        if not self.pin or not hmac.compare_digest(given.encode(), self.pin.encode()):
+        now = asyncio.get_running_loop().time()
+        turn = max(now, self._next_guess.get(request.remote, now))
+        if turn - now > GUESSES_WAITING * WRONG_PIN_DELAY_S:
+            raise web.HTTPTooManyRequests(text="too many wrong PINs: wait a few seconds")
+        self._guessed(request.remote, turn)
+        await asyncio.sleep(turn - now)
+        if not self.pin or not _same(given, self.pin):
             await asyncio.sleep(WRONG_PIN_DELAY_S)
             raise web.HTTPForbidden(text="wrong PIN")
+        self._next_guess.pop(request.remote, None)      # the app comes back with its cookie at once
         response = web.json_response({"allowed": True})
         response.set_cookie(COOKIE, self._pass, max_age=365 * 86400, httponly=True, samesite="Strict")
         return response
@@ -206,6 +234,11 @@ class Server:
         finally:
             self._camera_switch.submit(self.camera.remove_viewer)      # after add_viewer, even if that still runs
         return response
+
+
+def _same(given, secret):
+    """Compare without giving away, by the time it takes, how much of it was right."""
+    return hmac.compare_digest(given.encode(errors="surrogatepass"), secret.encode())
 
 
 def _connected(request):
