@@ -333,7 +333,8 @@ def test_a_pad_that_leaves_is_dropped_at_once(model, monkeypatch):
 REAL_PAD = json.loads((Path(__file__).parent / "data" / "xbox_pad_on_a_pi.json").read_text())
 
 
-def test_a_real_pad_held_still_for_37_seconds_never_stops_the_walk(model, monkeypatch):
+@pytest.mark.parametrize("answers", [lambda at: True, None], ids=["it is asked and answers", "it can't be asked"])
+def test_a_real_pad_held_still_for_37_seconds_never_stops_the_walk(model, monkeypatch, answers):
     """It reports only changes: this one said nothing for 18 s. Taking that as let go stopped the robot
     for 26 of the 37 seconds (bench step 1b, 22 December 2026)."""
     events = REAL_PAD["held_forward"]
@@ -344,11 +345,14 @@ def test_a_real_pad_held_still_for_37_seconds_never_stops_the_walk(model, monkey
     for wake in range(int(events[-1][0] / STEP_S) + 1):
         due = [Event(*event) for at, *event in events if wake <= at / STEP_S < wake + 1]
         script.append(due or None)
-    rig = ReaderRig(model, monkeypatch, script).run(monkeypatch)
+    rig = ReaderRig(model, monkeypatch, script, answers=answers).run(monkeypatch)
     start = rig.sent[0][0] - STEP_S
     held = [i for t, i in rig.sent if pushed + 2 * STEP_S < t - start < released - 2 * STEP_S]
     assert len(held) > 500
     assert min(i.forward for i in held) > 0.9, "full speed all the way through"
+    if answers:
+        (link,) = rig.links
+        assert sum(pushed < at < released for at in link.asked) > 50, "it was asked all through the silences"
 
 
 def test_a_silent_pad_that_answers_drives_on_and_is_asked_only_while_a_stick_is_held(model, monkeypatch):

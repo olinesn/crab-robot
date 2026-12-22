@@ -274,16 +274,23 @@ def check(a, model):
 
     if importlib.util.find_spec("evdev"):
         import evdev
-        from .gamepad import find_pads
-        pads = find_pads(evdev)
-        print("  game pad: " + (", ".join(dev.name for dev in pads) if pads else "none connected"))
-        if not pads and glob.glob("/dev/input/event*") and not evdev.list_devices():
-            print("            (no permission to read input devices: add yourself to the input group)")
-        for dev in pads:
-            dev.close()
+        _check_pads(evdev)
     else:
         print("  game pad: python3-evdev is not installed")
     return 0 if boards_ok else 1
+
+
+def _check_pads(evdev):
+    from . import gamepad, padlink
+    pads = gamepad.find_pads(evdev)
+    print("  game pad: " + (", ".join(dev.name for dev in pads) if pads else "none connected"))
+    if not pads and glob.glob("/dev/input/event*") and not evdev.list_devices():
+        print("            (no permission to read input devices: add yourself to the input group)")
+    for dev in pads:
+        answer = padlink.describe(dev)
+        if answer:
+            print(f"            {answer}")
+        dev.close()
 
 
 def release(a, model):

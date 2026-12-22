@@ -1,11 +1,13 @@
 """Asking the pad whether it is still there. The Bluetooth side is what a real Pi listed for a real pad."""
 import json
+import logging
 import sys
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
+import crab.__main__ as cli
 from crab import padlink
 
 BLUEZ = json.loads((Path(__file__).parent / "data" / "xbox_pad_on_a_pi.json").read_text())["bluez"]
@@ -123,3 +125,62 @@ def test_a_bluetooth_pad_gets_a_running_link(monkeypatch):
         link.stop()
         link.join(5)
     assert not link.is_alive()
+
+
+# ---------------------------------------------------------------- saying so, when a pad can't be asked
+
+def bluetooth_pad(**more):
+    return SimpleNamespace(info=SimpleNamespace(bustype=0x05), uniq=ADDRESS, name="Xbox Wireless Controller", **more)
+
+
+def test_a_pad_that_never_answers_is_a_warning_and_a_pad_that_does_is_noted_once(caplog):
+    caplog.set_level(logging.INFO, "crab.padlink")
+    dbus = FakeDbus({})                                         # Bluetooth lists nothing to ask it for
+    link = padlink.PadLink(padlink.BluezQuestion(dbus, ADDRESS))
+    link.ask()
+    link.ask()
+    (said,) = caplog.records
+    assert said.levelno == logging.WARNING and "3 s" in said.getMessage()
+
+    caplog.clear()
+    dbus.objects = BLUEZ
+    link.ask()
+    link.ask()
+    (said,) = caplog.records
+    assert said.levelno == logging.INFO and "answers" in said.getMessage()
+
+    caplog.clear()
+    dbus.gone = True                                            # lost while driving: PadReader warns about that
+    link.ask()
+    link.ask()
+    (said,) = caplog.records
+    assert said.levelno == logging.INFO
+
+
+def test_check_says_whether_the_pad_answers(monkeypatch):
+    dbus, ticks = FakeDbus(), iter([10.0, 10.02])
+    monkeypatch.setitem(sys.modules, "dbus", dbus)
+    assert padlink.describe(bluetooth_pad(), clock=lambda: next(ticks)) == "answers when asked, in 20 ms"
+    assert dbus.buses[0].closed
+
+    dbus.gone = True
+    said = padlink.describe(bluetooth_pad())
+    assert said.startswith("does NOT answer when asked") and "NoReply" in said and "3 s" in said
+    assert dbus.buses[1].closed
+
+    monkeypatch.setitem(sys.modules, "dbus", None)
+    assert "python3-dbus is not installed" in padlink.describe(bluetooth_pad())
+    on_a_cable = SimpleNamespace(info=SimpleNamespace(bustype=0x03), uniq=ADDRESS)
+    assert padlink.describe(on_a_cable) is None, "pulling out the cable is noticed at once"
+
+
+def test_check_prints_it_under_the_pads_name(monkeypatch, capsys):
+    monkeypatch.setitem(sys.modules, "dbus", FakeDbus())
+    closed = []
+    pad = bluetooth_pad(close=lambda: closed.append(True))
+    monkeypatch.setattr("crab.gamepad.find_pads", lambda evdev: [pad])
+    cli._check_pads(SimpleNamespace(list_devices=lambda: ["/dev/input/event7"]))
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0] == "  game pad: Xbox Wireless Controller"
+    assert lines[1].strip().startswith("answers when asked")
+    assert closed == [True]

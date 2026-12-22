@@ -24,6 +24,7 @@ PRODUCT_NUMBER = "00002a50-0000-1000-8000-00805f9b34fb"     # "PnP ID" in the Bl
 DEVICE, CHARACTERISTIC = "org.bluez.Device1", "org.bluez.GattCharacteristic1"
 ASK_EVERY_S = 0.25
 ANSWER_WAIT_S = 1.0
+SLOW = "if it is lost, the robot stops only after about 3 s"
 
 
 def find_question(objects, address):
@@ -94,22 +95,51 @@ class PadLink(threading.Thread):
             self.question()
         except Exception as e:              # no answer, whatever the reason: PadReader draws the conclusion
             if not self._failing:
-                log.info("the pad did not answer: %s", e)
+                if self.answered is None:
+                    log.warning("the pad does not answer when asked whether it is still there: %s (%s)", SLOW, e)
+                else:
+                    log.info("the pad did not answer: %s", e)
             self._failing = True
         else:
+            if self.answered is None:
+                log.info("the pad answers when asked whether it is still there")
             self.answered = self.clock()
             self._failing = False
 
 
+def _on_bluetooth(dev):
+    return getattr(dev.info, "bustype", None) == BUS_BLUETOOTH and bool(dev.uniq)
+
+
 def connect(dev, clock=time.monotonic):
     """A running PadLink for this input device, or None if it can't be asked anything."""
-    if getattr(dev.info, "bustype", None) != BUS_BLUETOOTH or not dev.uniq:
+    if not _on_bluetooth(dev):
         return None                         # on a cable: Linux notices at once when it is pulled out
     try:
         import dbus
     except ImportError:
-        log.warning("python3-dbus is not installed: a pad that is lost is noticed only after about 3 s")
+        log.warning("python3-dbus is not installed, so the pad can't be asked whether it is still there: %s", SLOW)
         return None
     link = PadLink(BluezQuestion(dbus, dev.uniq), clock)
     link.start()
     return link
+
+
+def describe(dev, clock=time.monotonic):
+    """For `check`: does this pad answer when asked? In words, or None for a pad on a cable."""
+    if not _on_bluetooth(dev):
+        return None
+    try:
+        import dbus
+    except ImportError:
+        return f"can't be asked whether it is still there: python3-dbus is not installed. {SLOW}"
+    question = BluezQuestion(dbus, dev.uniq)
+    try:
+        question()                          # this one also looks up what to ask
+        began = clock()
+        question()
+        return f"answers when asked, in {(clock() - began) * 1000:.0f} ms"
+    except Exception as e:
+        return f"does NOT answer when asked whether it is still there: {SLOW} ({e})"
+    finally:
+        question.close()
