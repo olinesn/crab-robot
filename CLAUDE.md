@@ -32,6 +32,19 @@ Found by a review on 22 December 2026. Each needs a test that fails first. Remov
 2. **A lost battery reading must warn, then sit** (the owner's choice). Banner, beep and rumble at once. If the reading stays missing for about 10 seconds, the robot sits down and won't stand until it can read the cells again. Today it carries on with only a "battery unread" label, and `test_an_unreadable_battery_does_not_stop_it` holds that old behaviour. Add the new row to "What stops the robot" in `design.md`.
 3. **The tests must not read the robot's own `local.toml` and `calibration.json`.** On the Pi they would: the bench commands' tests load them, and the whole-program test would meet the PIN. Once that is fixed, add `python3-pytest` to `code/setup_pi.sh` and a `python3 -m pytest -q` line to bench step 1b, so the Pi's own web library is tested on the Pi.
 
+## Open at any time
+
+**CI, through a draft pull request** (a Sonnet session at Medium; not started as of 22 December 2026). One file, `.github/workflows/tests.yml`, and nothing under `code/` or in the docs except removing this entry:
+- Run on pull requests and on pushes to `main`, on Linux runners only.
+- Three jobs run the Python suite from `code/`:
+  1. **bookworm:** inside the `debian:bookworm` container with Debian's own `python3`, `python3-aiohttp`, `python3-pytest`, `python3-pil` and `rsync`, then `python3 -m pytest -q`. This is what Raspberry Pi OS Bookworm gives the Pi.
+  2. **trixie:** the same inside `debian:trixie`.
+  3. **current:** on the runner, a current Python with the newest `pytest`, `aiohttp` and `pillow` from PyPI, and Node.js (a current LTS).
+- Each job prints its Python, aiohttp and pytest versions.
+- The phone app's tests must really run: in "current", run `node --test tests/js/` as its own step and fail the job if pytest skips anything. In the Debian jobs only the Node-dependent tests may skip.
+- If a job fails, read its annotations first ("not acquired by Runner" means rerun). If the program really fails on a Debian release's packages, that is a finding: change, skip or loosen no test, leave the pull request a draft with that job red, and report the failing tests and the likely cause.
+- The tests have only ever run with aiohttp 3.14 from PyPI, so the two Debian jobs are the first check of what the Pi will use.
+
 ## How the work is split
 
 The owner adopted this on 22 December 2026. Models and efforts follow the owner's model guide (the architect plugin's `model-guide.md`).
