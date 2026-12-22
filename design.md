@@ -63,6 +63,7 @@ Hardware numbers come from Freenove's server code (`control.py`, `servo.py`, `ad
 
 | Part | Fact |
 |---|---|
+| Connection board | V1.0 or V2.0. Freenove's code treats both the same for everything used here (servos, cells, servo power, buzzer); only the LED strip differs. Re-read on 22 December 2026 |
 | Servo boards | two PCA9685: channels 0–15 at I2C address 0x41, 16–31 at 0x40; 50 Hz; servo angle 0–180° = pulse 500–2500 µs |
 | Leg | hip turn axis → hip lift axis 33 mm, → knee 90 mm, → foot tip 110 mm |
 | Leg servo channels (turn, lift, knee) | RF 15, 14, 13 · RM 12, 11, 10 · RR 9, 8, 31 · LR 22, 23, 27 · LM 19, 20, 21 · LF 16, 17, 18 |
@@ -139,16 +140,16 @@ The cells are **unprotected**, so nothing but this software stops them being run
 ## Why a web page instead of an app-store app
 
 - **One app for iPhone and Android**, with nothing to install, sign or keep updated: the robot serves the page, so the app always matches the robot's software.
-- **It is open source by nature:** [code/web/](code/web/) is about 1,100 lines of plain JavaScript, HTML and CSS with no build step and no outside packages.
+- **Open source, and small enough to read:** [code/web/](code/web/) is about 1,100 lines of plain JavaScript, HTML and CSS with no build step and no outside packages, under the Apache-2.0 licence ([LICENSE](LICENSE)).
 - **The browser already reads an Xbox pad** paired to the phone (the Gamepad API), on both systems.
-- **"Add to Home Screen"** gives it an icon and a full-screen window.
+- **"Add to Home Screen"** gives it an icon. On iPhone it then opens full screen. On Android over plain http, expect a plain shortcut that opens in the browser (not checked yet: bench step 1b).
 
 What this costs:
 - The page must stay open and on screen while you drive. The screen can dim and lock, because browsers allow "keep the screen awake" only over https. Set the phone's auto-lock longer, or see https below.
 - No vibration on iPhone.
 - Video is MJPEG: simple and low-delay on a home network, but heavy on data (an estimated 3–6 Mbit/s at 640×480, 20 frames a second).
 
-**Who can drive it.** Anyone on the same Wi-Fi who opens the page. A PIN can be set (`local.toml`, see [software.md](software.md)); over plain http it keeps other people's browsers out but is not a lock. `--cert`/`--key` serve https instead, which the VR headset will need anyway ([roadmap.md](roadmap.md)).
+**Who can drive it.** Anyone on the same Wi-Fi who opens the page and knows the PIN. Setup gives each robot its own PIN ([software.md](software.md)), and a phone that gave it once is remembered. Over plain http the PIN keeps other people's browsers out but is not a lock: someone listening on the Wi-Fi could read it. `--cert`/`--key` serve https instead, which the VR headset will need anyway ([roadmap.md](roadmap.md)). A pad paired to the Pi needs no PIN: whoever holds it drives.
 
 ## Built with the later features in mind
 

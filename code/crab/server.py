@@ -18,10 +18,10 @@ Any program that speaks the /ws messages can drive the robot: that is the whole 
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import hmac
 import json
 import logging
-import secrets
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -37,6 +37,7 @@ STATE_EVERY_S = 0.1
 WRONG_PIN_DELAY_S = 1.0     # a wrong PIN is answered this slowly, which makes guessing slow
 FRAME_WAIT_S = 1.0          # how long a video viewer waits for a picture before checking it is still wanted
 COOKIE = "crab_session"
+PASS_ROUNDS = 100_000       # work spent turning the PIN into the cookie, so the cookie does not hand out the PIN
 COMMANDS = {"stand", "sit", "toggle", "stop", "speed", "height", "gait", "camera_mode", "center", "beep"}
 
 
@@ -45,7 +46,12 @@ class Server:
         self.controller, self.camera, self.pad = controller, camera, pad
         self.pin = str(pin or "")
         self.clock = clock
-        self._sessions = set()
+        # What a phone that gave the PIN carries from then on. It is worked out from the PIN, not
+        # made up afresh, so the phone is still let in after the program restarts (a reboot, a
+        # battery swap), and a changed PIN ends every old access. Over plain http it keeps other
+        # people's browsers out; it is not a lock against someone listening on the Wi-Fi.
+        self._pass = (hashlib.pbkdf2_hmac("sha256", self.pin.encode(), b"crab robot app", PASS_ROUNDS).hex()
+                      if self.pin else "")
         self._clients = 0
         self._sockets = set()
         self._closing = False
@@ -71,7 +77,7 @@ class Server:
     # ---------------------------------------------------------------- who may connect
 
     def _allowed(self, request):
-        return not self.pin or request.cookies.get(COOKIE) in self._sessions
+        return not self.pin or hmac.compare_digest(request.cookies.get(COOKIE, "").encode(), self._pass.encode())
 
     @staticmethod
     def _same_site(request):
@@ -92,10 +98,8 @@ class Server:
         if not self.pin or not hmac.compare_digest(given.encode(), self.pin.encode()):
             await asyncio.sleep(WRONG_PIN_DELAY_S)
             raise web.HTTPForbidden(text="wrong PIN")
-        token = secrets.token_urlsafe(24)
-        self._sessions.add(token)
         response = web.json_response({"allowed": True})
-        response.set_cookie(COOKIE, token, max_age=30 * 86400, httponly=True, samesite="Strict")
+        response.set_cookie(COOKIE, self._pass, max_age=365 * 86400, httponly=True, samesite="Strict")
         return response
 
     # ---------------------------------------------------------------- the app's files

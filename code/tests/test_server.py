@@ -275,6 +275,31 @@ def test_a_wrong_pin_is_answered_slowly(model, monkeypatch):
     with_server(scenario, model, pin="2468")
 
 
+def test_a_phone_that_gave_the_pin_is_still_let_in_after_the_program_restarts(model, monkeypatch):
+    monkeypatch.setattr(server_module, "WRONG_PIN_DELAY_S", 0.0)
+
+    async def give_the_pin(client, server, controller):
+        good = await client.post("/api/login", json={"pin": "2468"})
+        assert good.status == 200
+        return good.cookies[server_module.COOKIE].value
+
+    cookie = with_server(give_the_pin, model, pin="2468")
+    assert "2468" not in cookie, "the PIN itself must not sit in the phone's cookie"
+
+    async def come_back(client, server, controller, cookie=cookie):
+        info = await client.get("/api/info", cookies={server_module.COOKIE: cookie})
+        return (await info.json())["allowed"]
+
+    # each with_server() is a newly started program, as after a reboot or a battery swap
+    assert with_server(come_back, model, pin="2468") is True, "the phone had to give the PIN again"
+    assert with_server(come_back, model, pin="1357") is False, "changing the PIN must end the old access"
+
+    async def guess(client, server, controller):
+        return await come_back(client, server, controller, cookie="0" * len(cookie))
+
+    assert with_server(guess, model, pin="2468") is False
+
+
 def test_without_a_pin_login_is_refused_and_everything_is_open(model, monkeypatch):
     monkeypatch.setattr(server_module, "WRONG_PIN_DELAY_S", 0.0)
 

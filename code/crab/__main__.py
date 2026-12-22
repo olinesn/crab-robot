@@ -9,6 +9,7 @@
   python3 -m crab pose stand            stand still at the walking height
   python3 -m crab joint RF.femur 20     hold one joint at an angle in degrees; the others stay limp
   python3 -m crab import-calibration point.txt     take over the kit's own calibration file
+  python3 -m crab pin                   give the phone app a PIN if it has none, and show it
 
 Add --sim to pose or joint to print the servo angles they would send, without a robot.
 """
@@ -20,23 +21,26 @@ import glob
 import importlib.util
 import logging
 import math
+import re
+import secrets
 import signal
 import socket
 import ssl
 import sys
 import threading
 import time
+import tomllib
 from pathlib import Path
 
 from . import watchdog
 from .controller import Controller
 from .hardware import SimHardware
-from .model import (CALIBRATION, STOCK_CALIBRATION_POINT, RobotModel, offsets_from_stock_points,
-                    save_calibration)
+from .model import (CALIBRATION, LOCAL_CONFIG, STOCK_CALIBRATION_POINT, RobotModel,
+                    offsets_from_stock_points, save_calibration)
 
 log = logging.getLogger("crab")
 
-COMMANDS = ("run", "check", "release", "pose", "joint", "import-calibration")
+COMMANDS = ("run", "check", "release", "pose", "joint", "import-calibration", "pin")
 POSES = ("assembly", "calibration", "stand")
 BUSY_HINT = ("Is the robot program already running? Stop it first:  sudo systemctl stop crab-robot")
 
@@ -68,9 +72,10 @@ def main(argv=None):
                         format="%(levelname)s %(name)s: %(message)s")
     try:
         # a calibration being imported replaces the old one, so the old one isn't loaded for it
-        model = RobotModel.load(a.config, calibration=None if a.command == "import-calibration" else CALIBRATION)
+        model = RobotModel.load(a.config, local=LOCAL_CONFIG,
+                                calibration=None if a.command == "import-calibration" else CALIBRATION)
         return {"run": run, "check": check, "release": release, "pose": pose, "joint": joint,
-                "import-calibration": import_calibration}[a.command](a, model)
+                "import-calibration": import_calibration, "pin": make_pin}[a.command](a, model)
     except (ValueError, KeyError, FileNotFoundError) as e:
         print(f"crab: {e}", file=sys.stderr)
         return 2
@@ -343,6 +348,41 @@ def _hold(a, model, angles, title):
         return 0
     finally:
         hw.close()
+
+
+def make_pin(a, model):
+    """Give the phone app a PIN if this robot has none, in its own settings file, and show it.
+    setup_pi.sh runs this, so a robot fresh from setup is not open to everyone on the Wi-Fi."""
+    local = Path(LOCAL_CONFIG)
+    text = local.read_text() if local.exists() else ""
+    mine = tomllib.loads(text)                      # what this robot's own file says, before the robot file
+    current = str(model.cfg["server"].get("pin", ""))
+    if current:
+        print(f"The app's PIN is {current}")
+        return 0
+    if "pin" in mine.get("server", {}):             # the owner wrote pin = "": leave that choice alone
+        print(f'{local} says pin = "", so the app is open to anyone on the same network.\n'
+              "To change that, put a PIN between the quotes.")
+        return 0
+    pin = f"{secrets.randbelow(10 ** 6):06d}"
+    line = f'pin = "{pin}"'
+    if "server" in mine:                            # a [server] table is there: the line goes under its heading
+        changed, places = re.subn(r"^(\[server\][^\n]*)$", lambda m: f"{m.group(1)}\n{line}", text,
+                                  count=1, flags=re.MULTILINE)
+    else:
+        gap = "" if not text else "\n" if text.endswith("\n") else "\n\n"
+        changed, places = f"{text}{gap}[server]\n{line}\n", 1
+    try:
+        fits = places == 1 and tomllib.loads(changed)["server"]["pin"] == pin
+    except (tomllib.TOMLDecodeError, KeyError, TypeError):
+        fits = False
+    if not fits:                                    # never leave the robot's settings half-edited
+        print(f"crab: could not add a PIN to {local} by itself. Add this line under [server]:\n      {line}",
+              file=sys.stderr)
+        return 1
+    local.write_text(changed)
+    print(f"The app's PIN is {pin}   (kept in {local}; change it there)")
+    return 0
 
 
 def import_calibration(a, model):

@@ -139,7 +139,7 @@ What to do early so this stays possible:
 - **Servo family:** STS3215 (strong, cheap) for legs, XL330-M288 (small, shared with MicroDuck) for claws, or one family throughout.
 - **Supply:** two cells in series as now (7.4 V), or three (12 V) for half as much torque again from an STS3215.
 - **Joints per leg:** four or five. And whether the arms also walk.
-- **A licence for this code.** Nothing of Freenove's is copied here, so the choice is open. MicroDuck's code is Apache-2.0.
+- **Where to publish it.** The code is under Apache-2.0, as MicroDuck's is ([LICENSE](LICENSE)). The repository has no remote yet, and this folder shares it with thermal-watch, so it may want a repository of its own.
 
 ## Sources (as found on 22 December 2026)
 

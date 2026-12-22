@@ -6,6 +6,7 @@ process and drives it over the network, so it is the one test that takes real se
 import asyncio
 import json
 import os
+import re
 import signal
 import socket
 import subprocess
@@ -133,6 +134,81 @@ def test_import_calibration_refuses_a_file_that_is_not_one(capsys, tmp_path, mon
     assert code == 2 and "point.txt" in err
     code, out, err = run(capsys, "import-calibration", str(tmp_path / "missing.txt"))
     assert code == 2
+
+
+# ---------------------------------------------------------------- the app's PIN
+
+def pin_in(local):
+    """The PIN the program itself will read from this robot's own settings file."""
+    return RobotModel.load(local=local, calibration=None).cfg["server"]["pin"]
+
+
+def test_pin_gives_a_robot_without_one_a_pin_and_then_keeps_it(capsys, tmp_path, monkeypatch):
+    local = tmp_path / "local.toml"
+    monkeypatch.setattr(cli, "LOCAL_CONFIG", local)
+    code, out, err = run(capsys, "pin")
+    assert code == 0 and err == ""
+    pin = pin_in(local)
+    assert re.fullmatch(r"[0-9]{6}", pin) and pin in out, "six digits, and shown to whoever ran setup"
+
+    code, again, _ = run(capsys, "pin")                 # asking again shows the same PIN and changes nothing
+    assert code == 0 and pin in again and pin_in(local) == pin
+
+    local.unlink()
+    run(capsys, "pin")
+    assert pin_in(local) != pin, "every robot gets its own PIN (one chance in a million of the same)"
+
+
+@pytest.mark.parametrize("before", [
+    '[stance]\nrest_height_mm = 28\n',                                    # no [server] table yet
+    '[stance]\nrest_height_mm = 28',                                      # ... and no line end after the last line
+    '[server]   # the web app\nport = 8081\n\n[stance]\nrest_height_mm = 28\n',      # [server] without a PIN
+])
+def test_pin_leaves_the_robots_other_settings_as_they_are(capsys, tmp_path, monkeypatch, before):
+    local = tmp_path / "local.toml"
+    local.write_text(before)
+    monkeypatch.setattr(cli, "LOCAL_CONFIG", local)
+    code, out, err = run(capsys, "pin")
+    assert code == 0 and err == ""
+    cfg = RobotModel.load(local=local, calibration=None).cfg
+    assert re.fullmatch(r"[0-9]{6}", cfg["server"]["pin"]) and cfg["server"]["pin"] in out
+    assert cfg["stance"]["rest_height_mm"] == 28
+    assert cfg["server"]["port"] == (8081 if "8081" in before else 8080)
+    assert local.read_text().startswith(before.split("\n")[0]), "what was there is still there, in place"
+
+
+def test_pin_respects_an_owner_who_chose_to_have_none(capsys, tmp_path, monkeypatch):
+    local = tmp_path / "local.toml"
+    local.write_text('[server]\npin = ""\n')
+    monkeypatch.setattr(cli, "LOCAL_CONFIG", local)
+    code, out, err = run(capsys, "pin")
+    assert code == 0 and "open" in out, "it says the app is open rather than overruling the owner"
+    assert local.read_text() == '[server]\npin = ""\n'
+
+
+def test_pin_does_not_touch_a_settings_file_it_cannot_safely_edit(capsys, tmp_path, monkeypatch):
+    local = tmp_path / "local.toml"
+    odd = 'server = { port = 8081 }\n'            # valid, but not a table this command knows how to add a line to
+    local.write_text(odd)
+    monkeypatch.setattr(cli, "LOCAL_CONFIG", local)
+    code, out, err = run(capsys, "pin")
+    assert code == 1 and "pin = " in err, "it names the line to add by hand"
+    assert local.read_text() == odd
+
+
+def test_the_robot_started_with_this_settings_file_asks_for_that_pin(capsys, tmp_path, monkeypatch):
+    local = tmp_path / "local.toml"
+    monkeypatch.setattr(cli, "LOCAL_CONFIG", local)
+    run(capsys, "pin")
+    seen = {}
+
+    def fake_run(a, model):
+        seen["pin"] = model.cfg["server"]["pin"]
+        return 0
+
+    monkeypatch.setattr(cli, "run", fake_run)
+    assert cli.main(["--sim"]) == 0
+    assert seen["pin"] == pin_in(local) != ""
 
 
 # ---------------------------------------------------------------- where the app is

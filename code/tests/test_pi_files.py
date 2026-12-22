@@ -1,4 +1,4 @@
-"""The two files that install the program on the Pi: setup_pi.sh and crab-robot.service.
+"""The files that put the program on the Pi: setup_pi.sh, crab-robot.service and deploy.sh.
 
 They can't be run here (they need a Pi and sudo). What can be checked is that they agree with
 the program they install: the commands exist, the names match, nothing it needs is left out.
@@ -18,11 +18,12 @@ from crab.model import CODE_DIR
 
 SETUP = (CODE_DIR / "setup_pi.sh").read_text()
 SERVICE = (CODE_DIR / "crab-robot.service").read_text()
+BENCH = (CODE_DIR.parent / "bench-test.md").read_text()
 
 # What the program imports that Python doesn't come with -> the Raspberry Pi OS package it is in.
 PACKAGES = {"aiohttp": "python3-aiohttp", "evdev": "python3-evdev", "gpiozero": "python3-gpiozero",
             "picamera2": "python3-picamera2", "libcamera": "python3-picamera2",     # comes with it
-            "PIL": None}                                                            # only for --sim
+            "PIL": "python3-pil"}       # the test card of --sim, which bench step 1b runs on the Pi
 
 
 def setting(name):
@@ -77,10 +78,77 @@ def test_setup_fills_in_every_blank_of_the_service_file(tmp_path):
     assert installed_as == "/etc/systemd/system/crab-robot.service"
 
 
+def commands_run(script):
+    """The lines of a shell script that do something: no comments, and not what it only prints."""
+    return [line.strip() for line in script.splitlines()
+            if line.strip() and not line.strip().startswith(("#", "echo "))]
+
+
 def test_one_name_for_the_service_everywhere():
-    assert "sudo systemctl enable crab-robot" in SETUP
     assert "sudo systemctl stop crab-robot" in cli.BUSY_HINT, "the hint the program gives when the board is busy"
     assert "sudo systemctl stop crab-robot" in SETUP, "and setup says it too"
+    assert "sudo systemctl enable --now crab-robot" in SETUP, "setup tells the owner how to switch it on"
+
+
+def test_setup_installs_the_program_but_the_bench_checklist_switches_it_on():
+    """A robot fresh from setup has passed no check yet, so nothing may start it at boot. (And on a Pi
+    with no robot attached, as in bench step 1b, the program would only fail and restart for ever.)"""
+    assert not [line for line in commands_run(SETUP) if "systemctl enable" in line or "systemctl start" in line]
+    assert "sudo systemctl enable --now crab-robot" in BENCH, "the checklist is where it gets switched on"
+    switch_on = BENCH.index("sudo systemctl enable --now crab-robot")
+    for earlier in ("**2. ", "**3. ", "**4. ", "**5. ", "**6. ", "**7. ", "**8. "):
+        assert BENCH.index(earlier) < switch_on, f"step {earlier.strip('* .')} comes before the program runs at boot"
+
+
+def test_setup_gives_the_app_a_pin_with_a_command_the_program_has():
+    (line,) = [line for line in commands_run(SETUP) if "-m crab" in line]
+    words = shlex.split(line)
+    assert words[:3] == ["python3", "-m", "crab"]
+    assert cli.parser().parse_intermixed_args(words[3:]).command == "pin"
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
+def test_the_update_script_is_valid_shell():
+    result = subprocess.run(["bash", "-n", str(CODE_DIR / "deploy.sh")], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.skipif(shutil.which("bash") is None or shutil.which("rsync") is None, reason="needs bash and rsync")
+def test_an_update_copies_the_program_and_never_touches_the_robots_own_settings(tmp_path):
+    # a copy of the script in a stand-in code folder, sent to a stand-in for the folder on the Pi
+    mine = tmp_path / "code"
+    (mine / "crab" / "__pycache__").mkdir(parents=True)
+    shutil.copy(CODE_DIR / "deploy.sh", mine)
+    (mine / "crab" / "__main__.py").write_text("print('new program')\n")
+    (mine / "crab" / "__pycache__" / "old.pyc").write_text("junk")
+    (mine / "local.toml").write_text('[server]\npin = "111111"   # my desk copy\n')
+    (mine / "calibration.json").write_text('{"offsets_deg": {}, "source": "my desk copy"}')
+
+    pi = tmp_path / "pi" / "crab-robot"
+    (pi / "crab").mkdir(parents=True)
+    (pi / "crab" / "__main__.py").write_text("print('old program')\n")
+    (pi / "local.toml").write_text('[server]\npin = "654321"   # this robot\n')
+    (pi / "calibration.json").write_text('{"offsets_deg": {"RF.coxa": 2.5}, "source": "this robot"}')
+
+    result = subprocess.run(["bash", str(mine / "deploy.sh"), "--to", str(pi)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert (pi / "crab" / "__main__.py").read_text() == "print('new program')\n"
+    assert "this robot" in (pi / "local.toml").read_text(), "the robot's PIN and settings were overwritten"
+    assert "this robot" in (pi / "calibration.json").read_text(), "the robot's calibration was overwritten"
+    assert not (pi / "crab" / "__pycache__").exists()
+
+    fresh = tmp_path / "fresh-pi" / "crab-robot"                 # a first copy, to a folder that isn't there yet
+    result = subprocess.run(["bash", str(mine / "deploy.sh"), "--to", str(fresh)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert (fresh / "crab" / "__main__.py").exists()
+    assert not (fresh / "local.toml").exists() and not (fresh / "calibration.json").exists(), \
+        "a desk copy's settings must not become the robot's"
+
+
+def test_the_update_script_asks_for_an_address_instead_of_guessing(tmp_path):
+    for words in ([], ["--to"], ["--delete"]):
+        result = subprocess.run(["bash", str(CODE_DIR / "deploy.sh"), *words], capture_output=True, text=True)
+        assert result.returncode == 2 and "for example" in result.stderr, words
 
 
 def test_setup_installs_everything_the_program_imports():

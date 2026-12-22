@@ -40,20 +40,27 @@ The video is `/video.mjpg`. `/api/info` and `/api/login` handle the PIN.
 ## Run it
 
 **With no robot**, on any computer with Python 3.11 or later. Everything runs: the walk, the page, the video (a drawn test card that pans with the head).
+From the repository's folder:
 ```bash
-cd ~/Documents/third-hand/crab-robot/code
+cd crab-robot/code
 uv run --no-project --with aiohttp --with pillow python -m crab --sim
 ```
 - Open <http://localhost:8080>. The keyboard works: Space stands, W A S D walks.
 - From a phone on the same Wi-Fi: `http://<this computer's name>.local:8080`.
 - `--sim-volts 6.7` shows the low-cells warning, `6.3` the flat-cells stop. `--pin 2468` makes it ask for a PIN.
 
-**On the Pi** (Raspberry Pi OS 64-bit):
-1. Build the kit with Freenove's tutorial, including its own tests and its calibration. Their `servo.py` holds the servos in place while the legs go on.
-2. Copy [code/](code/) to the Pi, then in that folder run `bash setup_pi.sh` and reboot. The program now starts at boot.
-3. On the phone, on the same Wi-Fi: `http://<the Pi's name>.local`. "Add to Home Screen" gives it an icon.
-4. Before the first drive, go through [bench-test.md](bench-test.md).
+**On the Pi** (Raspberry Pi OS 64-bit). Steps 1–3 need only the Pi, so do them before the kit is built:
+1. Copy the code to the Pi, from your computer. It lands in `~/crab-robot` there:
+```bash
+bash crab-robot/code/deploy.sh <user>@<the Pi's name>.local
+```
+2. On the Pi, in that folder: `bash setup_pi.sh`, then reboot. It ends by showing the PIN the phone app will ask for.
+3. Do step 1b of [bench-test.md](bench-test.md): the pad and the phones against a pretend robot.
+4. Build the kit with Freenove's tutorial, including its own tests and its calibration. Their `servo.py` holds the servos in place while the legs go on.
+5. Go through the rest of [bench-test.md](bench-test.md). Its step 9 switches the robot program on, and from then on it starts at boot.
+6. On the phone, on the same Wi-Fi: `http://<the Pi's name>.local`. It asks for the PIN once. "Add to Home Screen" gives it an icon.
 
+- **`deploy.sh` is also how every later change reaches the Pi.** It never touches the robot's own `local.toml` and `calibration.json`, and it restarts the program if that is switched on. It needs rsync on both ends (setup installs it; before that, `sudo apt install rsync` on the Pi if the first copy complains).
 - **Never run Freenove's server at the same time:** both would drive the same servo boards.
 - Log: `journalctl -u crab-robot -f`. It prints the address of the app when it starts.
 - Bench commands need the boards to themselves, so stop the program first:
@@ -70,15 +77,16 @@ sudo systemctl stop crab-robot
 | `python3 -m crab pose stand` | stands still at walking height |
 | `python3 -m crab joint RF.femur 20` | holds one joint at an angle; every other servo stays limp |
 | `python3 -m crab import-calibration point.txt` | takes over the calibration made with Freenove's client |
+| `python3 -m crab pin` | shows the app's PIN, and makes one if the robot has none |
 
 Add `--sim` to `pose` or `joint` to print the servo angles without sending them.
 
 ### Settings for this one robot
 
-Put them in `code/local.toml` on the Pi. It has the same layout as the robot file, holds only what differs, and stays out of git:
+Put them in `local.toml` in the program's folder on the Pi (`~/crab-robot`). It has the same layout as the robot file, holds only what differs, and stays out of git. `deploy.sh` never copies or changes it.
 ```toml
 [server]
-pin = "2468"           # the app and the video then ask for it
+pin = "271828"         # made by setup; change it here. pin = "" means no PIN: anyone on the Wi-Fi can drive
 
 [head.pan]
 sign = -1              # if the head turns the wrong way (bench step 7)
@@ -86,6 +94,15 @@ sign = -1              # if the head turns the wrong way (bench step 7)
 [stance]
 rest_height_mm = 28    # as measured (bench step 6)
 ```
+A phone asks for the PIN once and then remembers it, also after the robot restarts. Changing the PIN makes every phone ask again.
+
+### No shared Wi-Fi
+
+The phone reaches the robot only on a network that lets devices talk to each other. Home Wi-Fi does. Campus, office and guest networks often don't.
+
+- **A pad paired to the Pi needs no network.** The robot drives with no phone at all; you only go without the video and the screen.
+- **Check early:** bench step 1b opens the page from the phone, on the network the robot will use.
+- **If the page won't open there,** the fix is for the Pi to make its own Wi-Fi hotspot that the phone joins. That is not set up or tested yet.
 
 ## Pair the Xbox pad
 
@@ -103,33 +120,37 @@ connect <address>  # usually not needed
 - From then on, tap the Xbox button to reconnect. Don't press the pair button again: it wipes the pad's key.
 - If it says connected but keeps blinking and drops after a couple of minutes, set `Privacy = device` and `JustWorksRepairing = confirm` under `[General]` in `/etc/bluetooth/main.conf`, restart Bluetooth, `remove <address>` and pair again.
 - `python3 -m crab check` lists the pad once it is connected. The program finds it by itself, whenever it connects.
+- The phone is then only a screen. If it locks, the video stops and the robot keeps driving.
 - Linux gives the pad one of two stick layouts, depending on the driver. The program tells them apart by itself.
 
 **Or with the phone**, in the phone's Bluetooth settings. Then open the page and press any button: a browser shows a pad to a page only after a press. That first press does nothing to the robot, except B, which always stops it.
+- **Set the phone's auto-lock to several minutes first.** With the pad in your hands nothing touches the screen, so the phone locks on its timer. The page then lets go of the sticks, and the robot stops.
+- A page may keep the screen on only when it is served over https. `--cert` and `--key` do that ([design.md](design.md)); it is not set up yet.
 
 ## Tests
 
+From the repository's folder:
 ```bash
-cd ~/Documents/third-hand/crab-robot/code
+cd crab-robot/code
 uv run --no-project --with pytest --with aiohttp --with pillow python -m pytest -q
 ```
 That also runs the phone app's own tests (`node --test tests/js/`) when Node.js is installed. Nothing in them needs a robot, and time is a number the tests move forward themselves, so the whole suite takes about 15 seconds.
 
 | Tests | What they check |
 |---|---|
-| `test_kinematics.py`, `test_stock.py` | the leg maths, and that the servo angles sent are the ones the kit's own formulas give |
+| `test_kinematics.py`, `test_stock.py` | the leg maths, and that the servo angles sent are the ones the kit's formulas give, as copied out by hand for these tests |
 | `test_gait.py` | as a floor would: feet on the ground never slide, enough feet are down, the body's middle stays over them, no joint is asked for more than it can do |
 | `test_controller.py`, `test_intent.py` | standing, sitting, driving, every stop rule, batteries, faults |
 | `test_hardware_pi.py` | the board driver against stand-ins that behave like the real chips, register by register |
 | `test_gamepad.py`, `test_camera.py`, `test_server.py` | the pad reader, the camera, and the server over real HTTP and WebSocket on this computer |
-| `test_model.py`, `test_cli.py`, `test_pi_files.py` | the robot file, the command line (including one run of the whole program), and the Pi setup files |
+| `test_model.py`, `test_cli.py`, `test_pi_files.py` | the robot file, the command line (including one run of the whole program), the Pi setup files, and the update script copying to a folder on this computer |
 | `tests/js/`, `test_app_js.py` | the phone app in a stand-in browser, and the app against the robot's real messages in both directions |
 
 ## Tested here, and not yet
 
 **Tested here** (a Mac, simulated robot, 22 December 2026):
-- 292 Python tests pass on Python 3.11, 3.13 and 3.14, and 46 app tests on Node 26.
-- The servo angles match the kit's own formulas to within 0.0001°, and to within 0.002° with a calibration loaded, over 120 foot positions. (The kit's code then rounds to whole degrees; this doesn't.)
+- 305 Python tests pass on Python 3.11, 3.13 and 3.14, and 46 app tests on Node 26.
+- The servo angles match a hand copy of the kit's formulas to within 0.0001°, and to within 0.002° with a calibration loaded, over 120 foot positions. (The kit's code then rounds to whole degrees; this doesn't.) The copy itself is unchecked until bench steps 4, 5 and 8.
 - In all three gaits at all three speeds, and with the sticks thrown about at random: no foot on the floor slides, and no joint leaves its limits.
 - The whole program, started as a real process with `--sim`: stands, walks, streams video, and sits down when told to stop.
 - The page in a real browser at phone size against the simulated robot: stand, walk and aim the head by keys and by the on-screen sticks (with a mouse and with made-up finger events, not a real finger), STOP, help, PIN, low-cells warning, upright and sideways.
@@ -140,7 +161,7 @@ That also runs the phone app's own tests (`node --test tests/js/`) when Node.js 
 - **A real Xbox pad**, on the Pi or through a phone. The research found no confirmed report of one on a Pi 5 over Bluetooth.
 - **Real phones.** The page has only run in a desktop browser.
 - **The web library as Raspberry Pi OS packages it** (aiohttp 3.8 or 3.11). The tests ran on aiohttp 3.14.
-- **`setup_pi.sh` and the service file.** They are checked for syntax and against the program, not run.
+- **`setup_pi.sh`, the service file, and `deploy.sh` to a real Pi.** They are checked for syntax and against the program. Only the update script's copy step has run, to a folder on this Mac.
 
 ## Open questions, and the fallback for each
 
@@ -155,3 +176,5 @@ That also runs the phone app's own tests (`node --test tests/js/`) when Node.js 
 | 7 | Does servo power stay off after the program has exited? | It only matters if the servo boards are still sending pulses, and `release` stops those. The S2 switch always works. |
 | 8 | Does an iPhone reconnect after the page has been in the background? | iOS 26 can hang such a reconnect. The page reloads itself when it can reach the robot but can't open the socket three times running. |
 | 9 | Do all chips answer at 400 kHz I2C? | Remove the `i2c_arm_baudrate` line that `setup_pi.sh` added to `/boot/firmware/config.txt`. Updates then take about 12 ms of each 20 ms. |
+| 10 | Can the phone reach the robot on the network it will live on? | See "No shared Wi-Fi" above. Bench step 1b finds out before the robot is built. |
+| 11 | Does the phone lock while you drive by pad? | Lengthen its auto-lock. Or serve https (`--cert`, `--key`), so the page can keep the screen on. |

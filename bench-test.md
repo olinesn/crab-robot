@@ -1,8 +1,10 @@
 # First bench test
 
-Commands are in [software.md](software.md). Nothing here has run on the real robot yet, so go in order: the early steps move nothing, the middle ones move one thing at a time with the feet in the air, and only the last ones walk. Write the numbers down in the table at the end.
+Commands are in [software.md](software.md). Nothing here has run on the real robot yet, so go in order: the first steps need no robot, the next ones move nothing, the middle ones move one thing at a time with the feet in the air, and only the last ones walk. Write the numbers down in the table at the end.
 
 Keep a hand near switch **S2 (LOAD)**: it cuts servo power whatever the software is doing.
+
+**Keep Freenove's own software on the Pi.** It is the one program known to walk this kit. If a step fails here, run theirs (with this program stopped) to tell a fault in the robot from a fault in this code.
 
 ## Before the robot: on any computer
 
@@ -11,13 +13,29 @@ Keep a hand near switch **S2 (LOAD)**: it cuts servo power whatever the software
   - Pair the Xbox pad with the phone and press a button.
   - Pass: Stand up works; both touch sticks and both pad sticks move the drawn legs and the test card; LT/RT turn; B and STOP drop it to "resting".
 
-## On the Pi: robot on a box, feet in the air, program stopped
+## Before the robot is built: the Pi, the pad and the phones
 
-The kit is built, tested and calibrated with Freenove's tutorial. `setup_pi.sh` has run. Stop the program for steps 2–8: `sudo systemctl stop crab-robot`.
+This needs only the Pi 5, the Xbox pad and your phones. Do it first. It tries the parts most likely to go wrong (the pad on a Pi 5, the setup script, real phones) while a problem costs minutes.
+
+- [ ] **1b. The Pi drives a pretend robot:**
+  - Copy the code to the Pi and run `bash setup_pi.sh` there, then reboot. Write down the PIN it shows at the end.
+  - `python3 -m crab check`. Pass for now: I2C speed 400 kHz. The servo boards and the battery reader read MISSING, because they are on the robot. The camera may read "none found" even when plugged in: Freenove's own setup, done when you build the kit, sets it up.
+  - Pair the pad with the Pi ([software.md](software.md)). `check` then lists it.
+  - `python3 -m crab --sim`, then open `http://<the Pi's name>.local:8080` on each phone, on the Wi-Fi the robot will use. Give the PIN.
+  - Pass: A on the pad stands the drawn robot up and the pad rumbles; the left stick walks it and the right stick turns the test card; the screen says "the robot's pad is driving".
+  - Do both checks of step 12 here: 30 s of steady stick, then the pad switched off mid-walk.
+  - On each phone: note the delay shown, switch to another app for a minute and come back, and add the page to the Home Screen.
+  - Drive by pad for 3 minutes without touching the phone. If the phone locks, the video stops: set its auto-lock longer.
+  - If a phone can't open the page at all, see "No shared Wi-Fi" in [software.md](software.md).
+
+## On the Pi: robot on a box, feet in the air
+
+The kit is built, tested and calibrated with Freenove's tutorial. `setup_pi.sh` has run (step 1b). The robot program is not switched on yet, so the bench commands have the boards to themselves. If you did switch it on, stop it first: `sudo systemctl stop crab-robot`.
 
 - [ ] **2. What is connected:**
   - `python3 -m crab check`. It moves nothing.
   - Pass: both servo boards and the battery reader "found"; I2C speed 400 kHz; the camera named; the pad listed if it is paired and on.
+  - Note which connection board the kit has, V1.0 or V2.0 (Freenove's README shows a picture of each). Their code treats both the same for the servos, the cells, servo power and the buzzer. Only the LED strip differs, and this program doesn't use it.
 - [ ] **3. Which battery reading is which:**
   - `check` shows both pairs, each 7 to 8.4 V on charged cells.
   - Switch S2 (LOAD) off and run it again. Pass: "servo cells" now reads under 4 V, "Pi cells" is unchanged.
@@ -44,11 +62,12 @@ The kit is built, tested and calibrated with Freenove's tutorial. `setup_pi.sh` 
   - `joint RF.coxa 20`: the foot swings towards the front. `joint LF.coxa 20`: towards the back. (Both are anticlockwise seen from above.)
   - `joint RF.femur 20` and `joint LF.femur 20`: the leg lifts.
   - `joint RF.tibia 60` and `joint LF.tibia 60`: the shin folds down, 60° from straight.
-  - These follow from the kit's own formulas, so a failure here means this robot differs from the kit as documented.
+  - These follow from a hand copy of the kit's formulas, made for this program's tests. A failure here means that copy is wrong or this robot differs from the kit: tell the session which joint, and which way it moved.
 - [ ] **9. Letting go:**
   - `python3 -m crab pose stand`, then Ctrl+C. Pass: every servo limp at once.
-  - `sudo systemctl start crab-robot`, stand it up from the app, then `sudo systemctl stop crab-robot`. Pass: the legs lower, then go limp.
-  - Stand it up again, then `sudo systemctl kill -s KILL crab-robot`. Pass: limp within about a second, and the app is back within ten.
+  - Switch the robot program on: `sudo systemctl enable --now crab-robot`. From here on it starts at every boot. Open the app at `http://<the Pi's name>.local` (no `:8080` now, same PIN).
+  - Stand it up from the app, then `sudo systemctl stop crab-robot`. Pass: the legs lower, then go limp.
+  - `sudo systemctl start crab-robot`, stand it up again, then `sudo systemctl kill -s KILL crab-robot`. Pass: limp within about a second, and the app is back within ten.
   - After each, push a leg gently. Note whether it is fully free or still powered (open question 7).
 - [ ] **10. First stand, feet still in the air:**
   - Program running, app open. Press Stand up.
@@ -68,7 +87,7 @@ Clear two metres of floor. Start at speed 1.
     - **Legs not keeping up at speed 3** (short, hurried steps, the body sagging, a much lower speed than calculated) → the servos are too slow for it: lengthen the last `swing_s` entry.
     - **A banner "A leg is at the end of its reach"** → note what you were doing.
   - Note the lowest "servos" voltage shown while walking on fresh cells. A low-cells warning on fresh cells means the reading or the thresholds are off.
-- [ ] **12. Pad out of range** (the pad-quiet rule), with the pad paired to the Pi:
+- [ ] **12. Pad out of range** (the pad-quiet rule), with the pad paired to the Pi. Step 1b did this on the pretend robot; now the real one walks:
   - Hold the left stick fully forward, as still as you can, for 30 s. Pass: the walk never hesitates, and the log has no "nothing from the pad" line.
   - While walking with the stick held, switch the pad off (hold the Xbox button about 6 s) or pull its batteries. Pass: the robot stops within 2 s. Note the time.
   - Repeat both with the pad paired to the phone and the page open.
@@ -78,7 +97,7 @@ Clear two metres of floor. Start at speed 1.
   - Walk again from a laptop's browser with W held, then switch the laptop's Wi-Fi off with the mouse. Pass: stops within about half a second.
   - Leave it standing, untouched. Pass: it sits down after 2 minutes.
 - [ ] **14. Both phones** (iPhone and Android):
-  - The page opens at `http://<the Pi's name>.local`, the video shows, and the first chip reads "connected" with a delay under about 50 ms.
+  - The page opens at `http://<the Pi's name>.local`, the video shows what the camera sees, and the first chip reads "connected" with a delay under about 50 ms.
   - Switch to another app for a minute and come back. Pass: "connected" again within a few seconds, without touching anything.
   - Add it to the Home Screen and open it from there.
 - [ ] **15. Cells:**
@@ -92,6 +111,11 @@ Clear two metres of floor. Start at speed 1.
 
 | Step | What | Value |
 |---|---|---|
+| 1b | Did the pad pair with the Pi and stay connected? | |
+| 1b | Seconds to stop after the pad is switched off; any hesitation in 30 s of steady stick? | |
+| 1b | Delay shown on each phone (ms); reconnect after switching apps? | |
+| 1b | Does the phone lock while you drive by pad? | |
+| 2 | Connection board V1.0 or V2.0 | |
 | 3 | Battery channels as in the robot file, or swapped? | |
 | 6 | Rest height (mm) | |
 | 7 | Head pan and tilt: sign as guessed, or flipped? | |
