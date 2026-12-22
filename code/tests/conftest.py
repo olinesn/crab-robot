@@ -25,3 +25,22 @@ def model():
 def bench(model):
     """A controller on a simulated body, with a clock the test moves by hand."""
     return Bench(model)
+
+
+# How the property tests (tests/test_*_properties.py) pick their inputs. Without Hypothesis they are skipped.
+try:
+    import os
+
+    from hypothesis import HealthCheck, Phase, settings
+except ImportError:
+    pass
+else:
+    # ci, the default: the same inputs every run, so that a required check never goes red at random
+    settings.register_profile("ci", max_examples=100, derandomize=True, deadline=None, database=None,
+                              suppress_health_check=[HealthCheck.too_slow])
+    # explore: new inputs every run and many more of them, to look for new failures; never in CI
+    settings.register_profile("explore", max_examples=5000, derandomize=False, deadline=None, database=None,
+                              suppress_health_check=[HealthCheck.too_slow], print_blob=True)
+    # mutation: the same inputs as ci, without making a failure smaller first; for judging planted bugs
+    settings.register_profile("mutation", parent=settings.get_profile("ci"), phases=set(Phase) - {Phase.shrink})
+    settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "ci"))

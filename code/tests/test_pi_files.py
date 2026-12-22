@@ -23,7 +23,8 @@ SERVICE = (CODE_DIR / "crab-robot.service").read_text()
 PACKAGES = {"aiohttp": "python3-aiohttp", "evdev": "python3-evdev", "gpiozero": "python3-gpiozero",
             "picamera2": "python3-picamera2", "libcamera": "python3-picamera2",     # comes with it
             "PIL": "python3-pil",       # the test card of --sim, which bench step 1b runs on the Pi
-            "pytest": "python3-pytest", "_pytest": "python3-pytest"}        # step 1b runs the tests there too
+            "pytest": "python3-pytest", "_pytest": "python3-pytest",        # step 1b runs the tests there too
+            "hypothesis": "python3-hypothesis"}
 
 
 @pytest.fixture
@@ -285,8 +286,9 @@ def test_setup_installs_everything_the_program_and_its_tests_import():
                 wanted |= {alias.name.split(".")[0] for alias in node.names}
             elif isinstance(node, ast.ImportFrom) and node.level == 0:
                 wanted.add(node.module.split(".")[0])
-    wanted -= set(sys.stdlib_module_names) | {"crab", "helpers"}
-    assert {"aiohttp", "pytest"} <= wanted, "the scan found the imports"
+    ours = {"crab"} | {path.stem for path in (CODE_DIR / "tests").glob("*.py")}
+    wanted -= set(sys.stdlib_module_names) | ours
+    assert {"aiohttp", "pytest", "hypothesis"} <= wanted, "the scan found the imports"
     assert wanted <= set(PACKAGES), f"new import(s) {wanted - set(PACKAGES)}: add the package to setup_pi.sh"
     installed = set(re.findall(r"python3-[a-z0-9]+", SETUP))
     for module in wanted:
