@@ -108,3 +108,16 @@ def support_margin(points):
         upper.append(p)
     hull = lower[:-1] + upper[:-1]
     return min(cross(a, b, (0.0, 0.0)) / math.dist(a, b) for a, b in zip(hull, hull[1:] + hull[:1]))
+
+
+async def read_head(stream):
+    """The headers of one part of a stream, up to and including the blank line.
+
+    Line by line: aiohttp 3.8, which Debian Bookworm packages, ends readuntil() at the first
+    byte of a separator longer than one byte, so readuntil(b"\\r\\n\\r\\n") stops after one "\\r"."""
+    head = b""
+    while not head.endswith(b"\r\n\r\n"):
+        line = await stream.readline()
+        assert line, f"the stream ended in the headers: {head}"
+        head += line
+    return head

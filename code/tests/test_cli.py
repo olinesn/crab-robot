@@ -19,6 +19,7 @@ import pytest
 from crab import __main__ as cli
 from crab import watchdog
 from crab.model import CODE_DIR, RobotModel
+from helpers import read_head
 
 DATA = json.loads((Path(__file__).parent / "data" / "stock_servo_angles.json").read_text())
 
@@ -303,7 +304,7 @@ async def drive(base):
                         camera=state["camera"])
 
             async with session.get(f"{base}/video.mjpg") as video:
-                head = await asyncio.wait_for(video.content.readuntil(b"\r\n\r\n"), 10)
+                head = await asyncio.wait_for(read_head(video.content), 10)
                 seen["picture"] = await asyncio.wait_for(video.content.readexactly(2), 10)
                 seen["part"] = head
     return seen
