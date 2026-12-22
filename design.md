@@ -125,7 +125,7 @@ Top speeds follow from the settings in the robot file (longest step 70 mm). They
 | Any error inside the control loop | servo power off, "Fault" on screen | the same update |
 | The control loop hangs | systemd ends the program, then runs `python3 -m crab release` | 5 s |
 | The program is stopped (`systemctl stop`, Ctrl+C, the Pi shutting down) | sits down, then servos off. Pressing Ctrl+C again does not cut this short: use S2 | a few seconds |
-| The program or `pose` was started by hand over ssh, and the connection drops | the same as Ctrl+C | once the Pi notices, which can take minutes if the Wi-Fi just goes away |
+| The program or `pose` was started by hand over ssh, and the connection drops | the same as Ctrl+C | at once if the ssh window is closed. **If the Wi-Fi just goes away, the Pi may not notice for hours: use S2** |
 
 - **A silent pad is asked whether it is still there.** A pad that is gone keeps its last stick position until Linux notices, about 3 s later, so the usual "no messages" rule doesn't catch it. Silence alone proves nothing: a real Xbox pad reports only changes, and one held still said nothing for 18 s. So while a stick is held and the pad is silent, the program asks it for its product number over Bluetooth, about four times a second. Neither news nor an answer for `pad_quiet_s` counts as let go. Measured on the pretend robot: it stood still 1.95 s after the pad's batteries were pulled out, and 4.0 s with the rule off.
 - **A pad that can't be asked is left to Linux to notice** (about 3 s): one that never answers, or a Pi without `python3-dbus`. A pad on a cable needs no asking: pulling it out is noticed at once.

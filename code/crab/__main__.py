@@ -129,17 +129,27 @@ def run(a, model):
             stop.set()
             loop.join(timeout=2.0)
             controller.shutdown(beat=beat)  # sits down first if it was standing
+            hw.close()                      # the servos before anything that could hang
             if pad:
                 pad.stop()
             if camera:
-                camera.close()
-            hw.close()
+                _close_camera(camera)
     return code
+
+
+def _close_camera(camera):
+    """Close it, but don't wait for ever: a camera with a loose cable can hang."""
+    closing = threading.Thread(target=camera.close, name="camera-close", daemon=True)
+    closing.start()
+    closing.join(CAMERA_CLOSE_S)
+    if closing.is_alive():
+        log.warning("the camera did not close within %g s: leaving it", CAMERA_CLOSE_S)
 
 
 # Ctrl+C, systemd or kill, and the terminal going away (an ssh connection that dropped). The servos hold their
 # last position without the program, so each of these has to end in letting go of them.
 ENDINGS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+CAMERA_CLOSE_S = 5.0        # closing a healthy one takes well under a second
 
 
 def _catch(handler):

@@ -12,6 +12,7 @@ import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -385,8 +386,48 @@ async def stand_up(base):
             pass
 
 
-@pytest.mark.parametrize("sig", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP], ids=["Ctrl+C", "systemd", "ssh lost"])
-def test_pressing_ctrl_c_again_and_again_does_not_stop_it_from_sitting_down(tmp_path, sig):
+@pytest.mark.parametrize("sig", cli.ENDINGS, ids=["Ctrl+C", "systemd", "ssh lost"])
+def test_each_way_of_ending_it_stops_the_server_and_later_ones_do_no_harm(sig):
+    ended = []
+
+    async def serve(server, host, port, stop, tls):
+        os.kill(os.getpid(), sig)
+        await asyncio.wait_for(stop.wait(), 5)
+        ended.append("told")
+
+    class NoPin:
+        pin = ""
+    with cli._ended_by(signal.default_int_handler):
+        asyncio.run(cli._serve(NoPin, serve, "127.0.0.1", 1, None))
+        for again in cli.ENDINGS:               # asyncio has put its own things away; the robot hasn't sat down yet
+            os.kill(os.getpid(), again)
+    assert ended == ["told"]
+
+
+def test_a_camera_that_hangs_cannot_keep_the_servos_powered_or_the_program_running(monkeypatch):
+    done = []
+    freed = threading.Event()
+
+    class Stuck:
+        def close(self):
+            done.append("camera")
+            freed.wait(8)
+
+    async def no_server(*_):
+        pass
+    monkeypatch.setattr(cli, "CAMERA_CLOSE_S", 0.1, raising=False)
+    monkeypatch.setattr(cli, "_camera", lambda *_: Stuck())
+    monkeypatch.setattr(cli, "_serve", no_server)
+    monkeypatch.setattr(cli.SimHardware, "close", lambda self: done.append("servos"))
+    start = time.monotonic()
+    assert cli.main(["--sim", "--no-pad"]) == 0
+    took = time.monotonic() - start
+    freed.set()
+    assert done == ["servos", "camera"], "the servos first"
+    assert took < 5, "and the program ends"
+
+
+def test_ending_it_again_and_again_does_not_stop_it_from_sitting_down(tmp_path):
     # A second press used to end the program half way down, with the servos never let go of. So did a lost
     # ssh connection, at the first signal.
     port = free_port()
@@ -397,7 +438,7 @@ def test_pressing_ctrl_c_again_and_again_does_not_stop_it_from_sitting_down(tmp_
         asyncio.run(asyncio.wait_for(stand_up(f"http://127.0.0.1:{port}"), 60))
         presses = 0
         while program.poll() is None and presses < 100:
-            program.send_signal(sig)
+            program.send_signal((signal.SIGHUP, signal.SIGINT, signal.SIGTERM)[presses % 3])
             presses += 1
             time.sleep(0.2)
         _, log = program.communicate(timeout=10)
