@@ -18,6 +18,7 @@ from crab.model import CODE_DIR
 
 SETUP = (CODE_DIR / "setup_pi.sh").read_text()
 SERVICE = (CODE_DIR / "crab-robot.service").read_text()
+HUNG_S = 30         # deploy.sh takes about a second here. One that hangs fails its test, not the whole run
 
 # What the program and its tests import that Python doesn't come with -> the Raspberry Pi OS package it is in.
 PACKAGES = {"aiohttp": "python3-aiohttp", "evdev": "python3-evdev", "gpiozero": "python3-gpiozero",
@@ -147,7 +148,8 @@ def test_an_update_copies_the_program_and_never_touches_the_robots_own_settings(
     (pi / "local.toml").write_text('[server]\npin = "654321"   # this robot\n')
     (pi / "calibration.json").write_text('{"offsets_deg": {"RF.coxa": 2.5}, "source": "this robot"}')
 
-    result = subprocess.run(["bash", str(mine / "deploy.sh"), "--to", str(pi)], capture_output=True, text=True)
+    result = subprocess.run(["bash", str(mine / "deploy.sh"), "--to", str(pi)], capture_output=True, text=True,
+                            timeout=HUNG_S)
     assert result.returncode == 0, result.stderr
     assert (pi / "crab" / "__main__.py").read_text() == "print('new program')\n"
     assert "this robot" in (pi / "local.toml").read_text(), "the robot's PIN and settings were overwritten"
@@ -155,7 +157,8 @@ def test_an_update_copies_the_program_and_never_touches_the_robots_own_settings(
     assert not (pi / "crab" / "__pycache__").exists()
 
     fresh = tmp_path / "fresh-pi" / "crab-robot"                 # a first copy, to a folder that isn't there yet
-    result = subprocess.run(["bash", str(mine / "deploy.sh"), "--to", str(fresh)], capture_output=True, text=True)
+    result = subprocess.run(["bash", str(mine / "deploy.sh"), "--to", str(fresh)], capture_output=True, text=True,
+                            timeout=HUNG_S)
     assert result.returncode == 0, result.stderr
     assert (fresh / "crab" / "__main__.py").exists()
     assert not (fresh / "local.toml").exists() and not (fresh / "calibration.json").exists(), \
@@ -212,7 +215,8 @@ esac
                "PI_LOG": str(self.log), "PI_PROGRAM": program, "PI_SYSTEMCTL_FAILS": str(fails)}
         for name in ("RSYNC_RSH", "PI_TERMINAL"):
             env.pop(name, None)
-        result = subprocess.run(["bash", str(CODE_DIR / "deploy.sh"), *words], env=env, capture_output=True, text=True)
+        result = subprocess.run(["bash", str(CODE_DIR / "deploy.sh"), *words], env=env, capture_output=True,
+                                text=True, timeout=HUNG_S)
         asked = [line for line in self.log.read_text().splitlines() if not line.startswith("systemctl is-")]
         return result, asked
 
