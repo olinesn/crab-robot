@@ -184,3 +184,11 @@ def test_check_prints_it_under_the_pads_name(monkeypatch, capsys):
     assert lines[0] == "  game pad: Xbox Wireless Controller"
     assert lines[1].strip().startswith("answers when asked")
     assert closed == [True]
+
+
+def test_one_missed_answer_does_not_stop_the_walk(model):
+    """The pad last answered at 0. It is asked again, says nothing, and the next question still comes in time."""
+    from crab import gamepad
+    next_question = gamepad.ASK_AFTER_S + padlink.ANSWER_WAIT_S + padlink.ASK_EVERY_S
+    longest_answer = 0.05                                       # of 865, from the real pad
+    assert next_question + 2 * gamepad.SEND_EVERY_S + longest_answer < model.safety["pad_quiet_s"]

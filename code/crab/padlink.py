@@ -23,7 +23,7 @@ BUS_BLUETOOTH = 0x05                                        # linux/input.h
 PRODUCT_NUMBER = "00002a50-0000-1000-8000-00805f9b34fb"     # "PnP ID" in the Bluetooth standard
 DEVICE, CHARACTERISTIC = "org.bluez.Device1", "org.bluez.GattCharacteristic1"
 ASK_EVERY_S = 0.25
-ANSWER_WAIT_S = 1.0
+ANSWER_WAIT_S = 0.5     # a real pad's slowest answer of 865 took 0.05 s. Short enough that one miss doesn't stop the walk
 SLOW = "if it is lost, the robot stops only after about 3 s"
 
 
