@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import glob
 import importlib.util
 import logging
@@ -84,6 +85,7 @@ def main(argv=None):
 # -------------------------------------------------------------------- run
 
 def run(a, model):
+    from .server import Server, serve       # first: without the web library it ends here, with nothing started
     cfg = model.cfg
     if a.sim:
         hw = SimHardware(servo_volts=a.sim_volts)
@@ -97,7 +99,8 @@ def run(a, model):
     if not a.no_pad:
         if importlib.util.find_spec("evdev"):
             from .gamepad import PadReader
-            pad = PadReader(controller)
+            from .padlink import connect
+            pad = PadReader(controller, link_to=connect)
             pad.start()
         else:
             log.info("python3-evdev is not installed here, so a pad paired to this computer is "
@@ -107,38 +110,70 @@ def run(a, model):
     notify = watchdog.notifier()
     beat = (lambda: notify("WATCHDOG=1")) if notify else None
     loop = threading.Thread(target=controller.run, name="control", kwargs={"stop": stop, "beat": beat})
-    loop.start()
-
-    from .server import Server, serve
     pin = a.pin if a.pin is not None else str(cfg["server"].get("pin", ""))
     port = a.port or cfg["server"]["port"]
     code = 0
-    try:
-        tls = None
-        if a.cert:
-            tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-            tls.load_cert_chain(a.cert, a.key)
-        asyncio.run(_serve(Server(controller, camera, pad, pin), serve, a.host, port, tls))
-    except OSError as e:
-        print(f"crab: could not serve on port {port}: {e}", file=sys.stderr)
-        code = 1
-    finally:
-        stop.set()
-        loop.join(timeout=2.0)
-        controller.shutdown(beat=beat)  # sits down first if it was standing
-        if pad:
-            pad.stop()
-        if camera:
-            camera.close()
-        hw.close()
+    with _ended_by(signal.default_int_handler):
+        try:
+            loop.start()
+            tls = None
+            if a.cert:
+                tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                tls.load_cert_chain(a.cert, a.key)
+            asyncio.run(_serve(Server(controller, camera, pad, pin), serve, a.host, port, tls))
+        except OSError as e:
+            print(f"crab: could not serve on port {port}: {e}", file=sys.stderr)
+            code = 1
+        finally:
+            _catch(signal.SIG_IGN)          # asked once is enough: a second Ctrl+C must not cut this short
+            stop.set()
+            loop.join(timeout=2.0)
+            controller.shutdown(beat=beat)  # sits down first if it was standing
+            hw.close()                      # the servos before anything that could hang
+            if pad:
+                pad.stop()
+            if camera:
+                _close_camera(camera)
     return code
+
+
+def _close_camera(camera):
+    """Close it, but don't wait for ever: a camera with a loose cable can hang."""
+    closing = threading.Thread(target=camera.close, name="camera-close", daemon=True)
+    closing.start()
+    closing.join(CAMERA_CLOSE_S)
+    if closing.is_alive():
+        log.warning("the camera did not close within %g s: leaving it", CAMERA_CLOSE_S)
+
+
+# Ctrl+C, systemd or kill, and the terminal going away (an ssh connection that dropped). The servos hold their
+# last position without the program, so each of these has to end in letting go of them.
+ENDINGS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+CAMERA_CLOSE_S = 5.0        # closing a healthy one takes well under a second
+
+
+def _catch(handler):
+    for sig in ENDINGS:
+        if sig != signal.SIGHUP or signal.getsignal(sig) != signal.SIG_IGN:     # nohup: told to outlive the terminal
+            signal.signal(sig, handler)
+
+
+@contextlib.contextmanager
+def _ended_by(handler):
+    before = {sig: signal.getsignal(sig) for sig in ENDINGS}
+    _catch(handler)
+    try:
+        yield
+    finally:
+        for sig, old in before.items():
+            signal.signal(sig, old)
 
 
 async def _serve(server, serve, host, port, tls):
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
-    for sig in (signal.SIGINT, signal.SIGTERM):
-        loop.add_signal_handler(sig, stop.set)
+    # Not asyncio's own handlers: those go when its loop ends, which is before the robot has sat down.
+    _catch(lambda *_: loop.is_closed() or loop.call_soon_threadsafe(stop.set))
     for url in _urls(host, port, tls):
         log.info("the app is at %s", url)
     if server.pin and not tls:
@@ -223,10 +258,10 @@ def check(a, model):
     if found.get(f"battery reader 0x{hw['adc_address']:02x}"):
         bus = pi.LinuxI2C(hw["i2c_bus"])
         adc = pi.ADS7830(bus, hw["adc_address"], hw["adc_volts_per_count"])
-        for label, channel in (("servo cells", model.battery["servo_adc_channel"]),
-                               ("Pi cells   ", model.battery["pi_adc_channel"])):
+        for label, channel, is_pi in (("servo cells", model.battery["servo_adc_channel"], False),
+                                      ("Pi cells   ", model.battery["pi_adc_channel"], True)):
             volts = adc.read(channel)
-            print(f"  {label} {volts:4.1f} V  ({model.battery_state(volts)})")
+            print(f"  {label} {volts:4.1f} V  ({model.battery_state(volts, pi=is_pi)})")
         bus.close()
 
     try:
@@ -239,16 +274,23 @@ def check(a, model):
 
     if importlib.util.find_spec("evdev"):
         import evdev
-        from .gamepad import find_pads
-        pads = find_pads(evdev)
-        print("  game pad: " + (", ".join(dev.name for dev in pads) if pads else "none connected"))
-        if not pads and glob.glob("/dev/input/event*") and not evdev.list_devices():
-            print("            (no permission to read input devices: add yourself to the input group)")
-        for dev in pads:
-            dev.close()
+        _check_pads(evdev)
     else:
         print("  game pad: python3-evdev is not installed")
     return 0 if boards_ok else 1
+
+
+def _check_pads(evdev):
+    from . import gamepad, padlink
+    pads = gamepad.find_pads(evdev)
+    print("  game pad: " + (", ".join(dev.name for dev in pads) if pads else "none connected"))
+    if not pads and glob.glob("/dev/input/event*") and not evdev.list_devices():
+        print("            (no permission to read input devices: add yourself to the input group)")
+    for dev in pads:
+        answer = padlink.describe(dev)
+        if answer:
+            print(f"            {answer}")
+        dev.close()
 
 
 def release(a, model):
@@ -323,31 +365,72 @@ def _hold(a, model, angles, title):
     hw = _real_body(model)
     if hw is None:
         return 1
-    signal.signal(signal.SIGTERM, signal.default_int_handler)
-    try:
+    with _ended_by(signal.default_int_handler):
+        try:
+            return _hold_until_told(hw, model, angles)
+        except KeyboardInterrupt:
+            print()
+            return 0
+        finally:
+            _catch(signal.SIG_IGN)          # a second Ctrl+C must not cut letting go short
+            hw.close()
+
+
+def _hold_until_told(hw, model, angles):
+    enforce, warn_s = model.battery["enforce"], model.battery["unread_warn_s"]
+    average = state = None
+    volts = hw.read_battery()
+    waited = 0.0
+    while volts is None and waited < warn_s:        # one missed reading is no reason not to move
+        time.sleep(0.1)
+        waited += 0.1
         volts = hw.read_battery()
-        if volts is not None:
-            state = model.battery_state(volts[0])
-            print(f"Servo cells {volts[0]:.1f} V ({state}), Pi cells {volts[1]:.1f} V.")
-            if model.battery["enforce"] and state in ("flat", "absent"):
-                print("Not moving: the servo cells are flat." if state == "flat" else
-                      "Not moving: the servo supply reads as off. Is the LOAD switch on?")
-                return 1
-        hw.set_servo_power(True)
-        sent = {}
-        for channel, angle in angles.items():       # one more servo at a time: spreads the current surge
-            sent[channel] = angle
-            hw.write_servos(sent)
-            time.sleep(0.05)
-        print("Holding. Ctrl+C lets go.")
-        while True:
-            time.sleep(0.5)
-            hw.write_servos(sent)
-    except KeyboardInterrupt:
-        print()
-        return 0
-    finally:
-        hw.close()
+    if volts is None and enforce:
+        print("Not moving: can't read the cells' voltage, so nothing would notice them running flat.\n"
+              "`python3 -m crab check` says whether the battery reader answers.")
+        return 1
+    if volts is None:
+        print("Can't read the cells' voltage, so nothing warns you when they run low.")
+    else:
+        average = volts[0]
+        state = model.battery_state(average)
+        print(f"Servo cells {volts[0]:.1f} V ({state}), Pi cells {volts[1]:.1f} V.")
+        if enforce and state in ("flat", "absent"):
+            print("Not moving: the servo cells are flat." if state == "flat" else
+                  "Not moving: the servo supply reads as off. Is the LOAD switch on?")
+            return 1
+    hw.set_servo_power(True)
+    sent = {}
+    for channel, angle in angles.items():       # one more servo at a time: spreads the current surge
+        sent[channel] = angle
+        hw.write_servos(sent)
+        time.sleep(0.05)
+    print("Holding. Ctrl+C lets go.")
+    told, unread_s = volts is None, 0.0
+    while True:
+        time.sleep(0.5)
+        hw.write_servos(sent)
+        volts = hw.read_battery()
+        if volts is not None and model.battery_state(volts[0]) != "absent":
+            if told:
+                print("The cells can be read again.")
+            told, unread_s = False, 0.0
+            if enforce:                             # averaged as the robot program does: one dip is no alarm
+                average += min(1.0, 0.5 / model.battery["smooth_s"]) * (volts[0] - average)
+                now = model.battery_state(average)
+                if now == "low" and state == "ok":
+                    print(f"The servo cells are getting low ({average:.1f} V).")
+                    state = now
+                elif now == "flat" and state != "flat":
+                    print(f"The servo cells are flat ({average:.1f} V). Still holding, so support the robot, "
+                          "press Ctrl+C and charge them.")
+                    state = now
+            continue
+        unread_s += 0.5
+        if unread_s >= warn_s and not told:         # only a warning, as above: letting go could drop the robot
+            print("Can't read the cells' voltage any more, so nothing warns you when they run low. "
+                  "Still holding. Ctrl+C lets go.")
+            told = True
 
 
 def make_pin(a, model):

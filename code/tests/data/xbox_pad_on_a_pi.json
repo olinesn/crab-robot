@@ -1,0 +1,249 @@
+{
+  "about": {
+    "what": "A real Xbox Wireless Controller (model 1914, product 0b13, firmware 5.09) paired to a Raspberry Pi 5 over Bluetooth, with the kernel's own driver, recorded in bench step 1b on 22 December 2026.",
+    "held_forward": "[seconds, event type, code, value]: the left stick pushed fully forward and held as still as a person can for 37 s. The pad reports only changes, so it says nothing at all for up to 18.45 s.",
+    "bluez": "What Bluetooth on the Pi (BlueZ 5.82) lists for this pad, from GetManagedObjects, cut down to the properties used here. The pad's address is replaced by one reserved for documentation."
+  },
+  "held_forward": [
+    [0.024, 3, 1, 31257],
+    [0.054, 3, 1, 31194],
+    [0.084, 3, 1, 31134],
+    [0.114, 3, 1, 31071],
+    [0.144, 3, 1, 31032],
+    [0.159, 3, 1, 30960],
+    [0.189, 3, 1, 30932],
+    [0.234, 3, 1, 30858],
+    [0.294, 3, 1, 30835],
+    [0.489, 3, 1, 30407],
+    [0.519, 3, 0, 33080],
+    [0.519, 3, 1, 17806],
+    [0.549, 3, 0, 33953],
+    [0.549, 3, 1, 0],
+    [0.579, 3, 0, 35213],
+    [0.609, 3, 0, 36030],
+    [0.639, 3, 0, 36552],
+    [0.669, 3, 0, 36882],
+    [0.699, 3, 0, 37087],
+    [0.729, 3, 0, 37212],
+    [0.759, 3, 0, 37271],
+    [0.804, 3, 0, 37316],
+    [3.279, 3, 0, 37171],
+    [3.309, 3, 0, 37150],
+    [3.339, 3, 0, 37075],
+    [3.369, 3, 0, 37050],
+    [3.429, 3, 0, 36968],
+    [3.459, 3, 0, 36952],
+    [3.519, 3, 0, 36857],
+    [3.549, 3, 0, 36840],
+    [3.639, 3, 0, 36759],
+    [3.669, 3, 0, 36743],
+    [3.924, 3, 0, 36659],
+    [3.969, 3, 0, 36646],
+    [4.359, 3, 0, 36559],
+    [4.434, 3, 0, 36543],
+    [5.844, 3, 0, 36461],
+    [12.684, 3, 0, 36443],
+    [18.684, 3, 0, 36234],
+    [18.714, 3, 0, 35905],
+    [18.744, 3, 0, 35679],
+    [18.774, 3, 0, 35524],
+    [18.804, 3, 0, 35472],
+    [18.819, 3, 0, 35397],
+    [18.849, 3, 0, 35365],
+    [18.894, 3, 0, 35293],
+    [18.954, 3, 0, 35269],
+    [37.404, 3, 1, 312],
+    [37.434, 3, 0, 34584],
+    [37.434, 3, 1, 36424],
+    [37.464, 3, 0, 34030],
+    [37.464, 3, 1, 34918],
+    [37.494, 3, 0, 33675],
+    [37.494, 3, 1, 33959],
+    [37.524, 3, 0, 33448],
+    [37.524, 3, 1, 33340],
+    [37.554, 3, 0, 33302],
+    [37.554, 3, 1, 32954],
+    [37.584, 3, 0, 33251],
+    [37.584, 3, 1, 32703],
+    [37.614, 3, 0, 33192],
+    [37.614, 3, 1, 32548],
+    [37.644, 3, 0, 33138],
+    [37.644, 3, 1, 32449],
+    [37.674, 3, 1, 32375],
+    [37.704, 3, 0, 33093],
+    [37.704, 3, 1, 32338],
+    [37.989, 3, 0, 33041]
+  ],
+  "bluez": {
+   "/org/bluez/hci0/dev_00_00_5E_00_53_01": {
+    "org.bluez.Device1": {
+     "Address": "00:00:5E:00:53:01",
+     "Connected": true,
+     "Name": "Xbox Wireless Controller",
+     "ServicesResolved": true
+    }
+   },
+   "/org/bluez/hci0/dev_00_00_5E_00_53_01/service0001": {
+    "org.bluez.GattService1": {
+     "UUID": "00001800-0000-1000-8000-00805f9b34fb"
+    }
+   },
+   "/org/bluez/hci0/dev_00_00_5E_00_53_01/service0001/char0002": {
+    "org.bluez.GattCharacteristic1": {
+     "Flags": [
+      "read"
+     ],
+     "UUID": "00002a00-0000-1000-8000-00805f9b34fb"
+    }
+   },
+   "/org/bluez/hci0/dev_00_00_5E_00_53_01/service0001/char0004": {
+    "org.bluez.GattCharacteristic1": {
+     "Flags": [
+      "read"
+     ],
+     "UUID": "00002a01-0000-1000-8000-00805f9b34fb"
+    }
+   },
+   "/org/bluez/hci0/dev_00_00_5E_00_53_01/service0001/char0006": {
+    "org.bluez.GattCharacteristic1": {
+     "Flags": [
+      "read"
+     ],
+     "UUID": "00002a04-0000-1000-8000-00805f9b34fb"
+    }
+   },
+   "/org/bluez/hci0/dev_00_00_5E_00_53_01/service0008": {
+    "org.bluez.GattService1": {
+     "UUID": "00001801-0000-1000-8000-00805f9b34fb"
+    }
+   },
+   "/org/bluez/hci0/dev_00_00_5E_00_53_01/service0009": {
+    "org.bluez.GattService1": {
+     "UUID": "0000180a-0000-1000-8000-00805f9b34fb"
+    }
+   },
+   "/org/bluez/hci0/dev_00_00_5E_00_53_01/service0009/char000a": {
+    "org.bluez.GattCharacteristic1": {
+     "Flags": [
+      "read"
+     ],
+     "UUID": "00002a29-0000-1000-8000-00805f9b34fb"
+    }
+   },
+   "/org/bluez/hci0/dev_00_00_5E_00_53_01/service0009/char000c": {
+    "org.bluez.GattCharacteristic1": {
+     "Flags": [
+      "read"
+     ],
+     "UUID": "00002a50-0000-1000-8000-00805f9b34fb"
+    }
+   },
+   "/org/bluez/hci0/dev_00_00_5E_00_53_01/service0009/char000e": {
+    "org.bluez.GattCharacteristic1": {
+     "Flags": [
+      "read"
+     ],
+     "UUID": "00002a26-0000-1000-8000-00805f9b34fb"
+    }
+   },
+   "/org/bluez/hci0/dev_00_00_5E_00_53_01/service0009/char0010": {
+    "org.bluez.GattCharacteristic1": {
+     "Flags": [
+      "read"
+     ],
+     "UUID": "00002a25-0000-1000-8000-00805f9b34fb"
+    }
+   },
+   "/org/bluez/hci0/dev_00_00_5E_00_53_01/service0012": {
+    "org.bluez.GattService1": {
+     "UUID": "0000180f-0000-1000-8000-00805f9b34fb"
+    }
+   },
+   "/org/bluez/hci0/dev_00_00_5E_00_53_01/service0012/char0013": {
+    "org.bluez.GattCharacteristic1": {
+     "Flags": [
+      "read",
+      "notify"
+     ],
+     "UUID": "00002a19-0000-1000-8000-00805f9b34fb"
+    }
+   },
+   "/org/bluez/hci0/dev_00_00_5E_00_53_01/service0016": {
+    "org.bluez.GattService1": {
+     "UUID": "00001812-0000-1000-8000-00805f9b34fb"
+    }
+   },
+   "/org/bluez/hci0/dev_00_00_5E_00_53_01/service0016/char0017": {
+    "org.bluez.GattCharacteristic1": {
+     "Flags": [
+      "read"
+     ],
+     "UUID": "00002a4a-0000-1000-8000-00805f9b34fb"
+    }
+   },
+   "/org/bluez/hci0/dev_00_00_5E_00_53_01/service0016/char0019": {
+    "org.bluez.GattCharacteristic1": {
+     "Flags": [
+      "write-without-response"
+     ],
+     "UUID": "00002a4c-0000-1000-8000-00805f9b34fb"
+    }
+   },
+   "/org/bluez/hci0/dev_00_00_5E_00_53_01/service0016/char001b": {
+    "org.bluez.GattCharacteristic1": {
+     "Flags": [
+      "read"
+     ],
+     "UUID": "00002a4b-0000-1000-8000-00805f9b34fb"
+    }
+   },
+   "/org/bluez/hci0/dev_00_00_5E_00_53_01/service0016/char001d": {
+    "org.bluez.GattCharacteristic1": {
+     "Flags": [
+      "read",
+      "notify"
+     ],
+     "UUID": "00002a4d-0000-1000-8000-00805f9b34fb"
+    }
+   },
+   "/org/bluez/hci0/dev_00_00_5E_00_53_01/service0016/char0021": {
+    "org.bluez.GattCharacteristic1": {
+     "Flags": [
+      "read",
+      "write-without-response",
+      "write"
+     ],
+     "UUID": "00002a4d-0000-1000-8000-00805f9b34fb"
+    }
+   },
+   "/org/bluez/hci0/dev_00_00_5E_00_53_01/service0024": {
+    "org.bluez.GattService1": {
+     "UUID": "00000001-5f60-4c4f-9c83-a7953298d40d"
+    }
+   },
+   "/org/bluez/hci0/dev_00_00_5E_00_53_01/service0024/char0025": {
+    "org.bluez.GattCharacteristic1": {
+     "Flags": [
+      "read"
+     ],
+     "UUID": "00000002-5f60-4c4f-9c83-a7953298d40d"
+    }
+   },
+   "/org/bluez/hci0/dev_00_00_5E_00_53_01/service0024/char0027": {
+    "org.bluez.GattCharacteristic1": {
+     "Flags": [
+      "read"
+     ],
+     "UUID": "00000003-5f60-4c4f-9c83-a7953298d40d"
+    }
+   },
+   "/org/bluez/hci0/dev_00_00_5E_00_53_01/service0024/char0029": {
+    "org.bluez.GattCharacteristic1": {
+     "Flags": [
+      "write"
+     ],
+     "UUID": "00000004-5f60-4c4f-9c83-a7953298d40d"
+    }
+   }
+  }
+}

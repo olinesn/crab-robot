@@ -12,6 +12,7 @@
 | `controller.py` | the 50 Hz loop: stand, sit, walk, head, batteries, every stop rule |
 | `intent.py` | the "what the driver wants" message, and who is driving when several devices are connected |
 | `gamepad.py` | reads an Xbox pad paired to the Pi |
+| `padlink.py` | asks that pad whether it is still there, while a stick is held and it says nothing |
 | `server.py` | web server: the app's files, the WebSocket, the video, the PIN |
 | `camera.py` | Pi camera → JPEG stream. The camera runs only while someone is watching |
 | `hardware/pi.py` | the kit's board: servo drivers, battery reader, servo power switch, buzzer |
@@ -33,7 +34,7 @@ JSON text over one WebSocket at `/ws`. **Any program that speaks these can drive
 | to the robot | `{"t":"cmd","name":"speed","value":"up"}` | a button. Names: `stand`, `sit`, `toggle`, `stop`, `speed` (up, down or 1–3), `height` (up, down or mm), `gait` (next or a name), `camera_mode` (toggle, true or false), `center`, `beep` |
 | to the robot | `{"t":"ping","id":7}` | once a second; answered with `pong`, which gives the delay shown on screen |
 | from the robot | `{"t":"hello","you":"app-1","robot":{…}}` | once: this screen's name, the robot's name, where its legs are, its gaits |
-| from the robot | `{"t":"state", …}` | 10 times a second: mode, who is driving, speed, gait, how fast it is really walking, head angles, every foot, cells, fault, recent events, pad, camera |
+| from the robot | `{"t":"state", …}` | 10 times a second: mode, who is driving, speed, gait, how fast it is really walking, head angles, every foot, cells (and whether they can't be read), fault, recent events, pad, camera |
 
 The video is `/video.mjpg`. `/api/info` and `/api/login` handle the PIN.
 
@@ -60,7 +61,13 @@ bash code/deploy.sh <user>@<the Pi's name>.local
 5. Go through the rest of [bench-test.md](bench-test.md). Its step 9 switches the robot program on, and from then on it starts at boot.
 6. On the phone, on the same Wi-Fi: `http://<the Pi's name>.local`. It asks for the PIN once. "Add to Home Screen" gives it an icon.
 
-- **`deploy.sh` is also how every later change reaches the Pi.** It never touches the robot's own `local.toml` and `calibration.json`, and it restarts the program if that is switched on. It needs rsync on both ends (setup installs it; before that, `sudo apt install rsync` on the Pi if the first copy complains).
+- **`deploy.sh` is also how every later change reaches the Pi.** It never touches the robot's own `local.toml` and `calibration.json`. It needs rsync on both ends (setup installs it; before that, `sudo apt install rsync` on the Pi if the first copy complains).
+- **`deploy.sh` never restarts the program by itself.** A restart makes a standing robot sit down and go limp. Until the program restarts it runs the old code, while the phone's page is already the new one. Once the app says "resting", restart it by adding `--restart`:
+```bash
+bash code/deploy.sh --restart <user>@<the Pi's name>.local
+```
+- **`--restart` asks for your password on the Pi,** so run it in a terminal of your own: a Claude session has none to type it in.
+- **`--restart` only restarts a program that is running.** One that you stopped for a bench command stays stopped, and uses the new code when you start it again.
 - **Never run Freenove's server at the same time:** both would drive the same servo boards.
 - Log: `journalctl -u crab-robot -f`. It prints the address of the app when it starts.
 - Bench commands need the boards to themselves, so stop the program first:
@@ -70,7 +77,7 @@ sudo systemctl stop crab-robot
 
 | Command | What it does |
 |---|---|
-| `python3 -m crab check` | looks for the chips, cells, camera and pad. Moves nothing |
+| `python3 -m crab check` | looks for the chips, cells, camera and pad, and asks a Bluetooth pad whether it answers. Moves nothing |
 | `python3 -m crab release` | servos limp and unpowered, now |
 | `python3 -m crab pose assembly` | holds the pose the servo horns were fitted in |
 | `python3 -m crab pose calibration` | puts every foot on its mark of the kit's calibration sheet |
@@ -80,6 +87,8 @@ sudo systemctl stop crab-robot
 | `python3 -m crab pin` | shows the app's PIN, and makes one if the robot has none |
 
 Add `--sim` to `pose` or `joint` to print the servo angles without sending them.
+
+`pose` and `joint` don't move when the servo cells are flat or can't be read. If the cells run low or flat while they hold, or can't be read any more, they print it and keep holding, because letting go could drop the robot. They don't beep, so look at the screen now and then.
 
 ### Settings for this one robot
 
@@ -118,6 +127,7 @@ trust <address>
 connect <address>  # usually not needed
 ```
 - From then on, tap the Xbox button to reconnect. Don't press the pair button again: it wipes the pad's key.
+- If it says connected but `check` doesn't list it, Linux got a broken description of the pad (`journalctl -k` then says "unbalanced collection"). `remove <address>`, press the pad's pair button again and pair once more, with `scan off` before `pair`. This happened on the first try with a real pad, and the second pairing worked.
 - If it says connected but keeps blinking and drops after a couple of minutes, set `Privacy = device` and `JustWorksRepairing = confirm` under `[General]` in `/etc/bluetooth/main.conf`, restart Bluetooth, `remove <address>` and pair again.
 - `python3 -m crab check` lists the pad once it is connected. The program finds it by itself, whenever it connects.
 - The phone is then only a screen. If it locks, the video stops and the robot keeps driving.
@@ -132,9 +142,17 @@ connect <address>  # usually not needed
 From the repository's folder:
 ```bash
 cd code
-uv run --no-project --with pytest --with aiohttp --with pillow python -m pytest -q
+uv run --no-project --with pytest --with aiohttp --with pillow --with hypothesis python -m pytest -q
 ```
-That also runs the phone app's own tests (`node --test tests/js/`) when Node.js is installed. Nothing in them needs a robot, and time is a number the tests move forward themselves, so the whole suite takes about 15 seconds.
+That also runs the phone app's own tests (`node --test tests/js/`) when Node.js is installed. Nothing in them needs a robot, and time is a number the tests move forward themselves, so the whole suite takes under a minute.
+
+The files `tests/test_*_properties.py` state rules that must hold whatever the driver does, and Hypothesis makes up drives and messages to try them on: the same ones every time, unless `HYPOTHESIS_PROFILE=explore` asks for many new ones. Without Hypothesis these files are skipped.
+
+The tests never read or change a robot's own `local.toml` and `calibration.json`, so they also run on the Pi: `python3 -m pytest -q` in `~/crab-robot` (bench step 1b). To try them that way on this computer, in a copy made by `deploy.sh` with settings of its own next to it:
+```bash
+uv run --no-project --with pytest --with aiohttp --with pillow --with hypothesis bash tests/as_on_the_robot.sh
+```
+CI runs that script on Debian Bookworm and Trixie too.
 
 | Tests | What they check |
 |---|---|
@@ -142,34 +160,34 @@ That also runs the phone app's own tests (`node --test tests/js/`) when Node.js 
 | `test_gait.py` | as a floor would: feet on the ground never slide, enough feet are down, the body's middle stays over them, no joint is asked for more than it can do |
 | `test_controller.py`, `test_intent.py` | standing, sitting, driving, every stop rule, batteries, faults |
 | `test_hardware_pi.py` | the board driver against stand-ins that behave like the real chips, register by register |
-| `test_gamepad.py`, `test_camera.py`, `test_server.py` | the pad reader, the camera, and the server over real HTTP and WebSocket on this computer |
-| `test_model.py`, `test_cli.py`, `test_pi_files.py` | the robot file, the command line (including one run of the whole program), the Pi setup files, and the update script copying to a folder on this computer |
+| `test_gamepad.py`, `test_padlink.py`, `test_camera.py`, `test_server.py` | the pad reader (with 37 s recorded from a real pad), asking a pad whether it is still there, the camera, and the server over real HTTP and WebSocket on this computer |
+| `test_model.py`, `test_cli.py`, `test_pi_files.py` | the robot file, the command line (including one run of the whole program), the Pi setup files, and the update script: copying to a folder on this computer, and to a pretend Pi whose program it must not restart unasked |
 | `tests/js/`, `test_app_js.py` | the phone app in a stand-in browser, and the app against the robot's real messages in both directions |
 
 ## Tested here, and not yet
 
 **Tested here** (a Mac, simulated robot, 22 December 2026):
-- 305 Python tests pass on Python 3.11, 3.13 and 3.14, and 46 app tests on Node 26.
+- 330 Python tests pass on Python 3.11, 3.13 and 3.14, and 48 app tests on Node 26.
 - The servo angles match a hand copy of the kit's formulas to within 0.0001°, and to within 0.002° with a calibration loaded, over 120 foot positions. (The kit's code then rounds to whole degrees; this doesn't.) The copy itself is unchecked until bench steps 4, 5 and 8.
 - In all three gaits at all three speeds, and with the sticks thrown about at random: no foot on the floor slides, and no joint leaves its limits.
 - The whole program, started as a real process with `--sim`: stands, walks, streams video, and sits down when told to stop.
-- The page in a real browser at phone size against the simulated robot: stand, walk and aim the head by keys and by the on-screen sticks (with a mouse and with made-up finger events, not a real finger), STOP, help, PIN, low-cells warning, upright and sideways.
+- The page in a real browser at phone size against the simulated robot: stand, walk and aim the head by keys and by the on-screen sticks (with a mouse and with made-up finger events, not a real finger), STOP, help, PIN, low-cells warning, the warning and sitting down when the cells can't be read, upright and sideways.
+- **On the robot's own Pi** (Pi 5 with 8 GB, Raspberry Pi OS 64-bit, Trixie, 22 December 2026): `deploy.sh` copied the code, `setup_pi.sh` ran without errors, and the tests gave 320 passed, 10 skipped in 19 seconds. `check` found the servo boards and the battery reader.
 - A pad means the same on the phone as on the robot: the same stick positions give the same intent through both paths.
 
 **Not tested yet:**
-- **Anything on the real robot.** The board driver, the camera, the pins and the real pad reader have never run on a Pi.
-- **A real Xbox pad**, on the Pi or through a phone. The research found no confirmed report of one on a Pi 5 over Bluetooth.
-- **Real phones.** The page has only run in a desktop browser.
-- **The web library as Raspberry Pi OS packages it** (aiohttp 3.8 or 3.11). The tests ran on aiohttp 3.14.
-- **`setup_pi.sh`, the service file, and `deploy.sh` to a real Pi.** They are checked for syntax and against the program. Only the update script's copy step has run, to a folder on this Mac.
+- **Anything that moves the robot.** On the Pi only `check` has used the board, and it only reads. The servos, the servo power switch and the buzzer have never been used. The camera gives pictures through the program's own code (640 × 480, 20 a second, the first about 0.6 s after it is switched on), but nobody has watched them on a phone yet.
+- **A real Xbox pad through a phone.** On the Pi, a real one (model 1914, firmware 5.09) drives the pretend robot.
+- **An iPhone.** A Galaxy Z Fold 7 with Brave has run the page against the pretend robot.
+- **The robot program as a service, and `deploy.sh --restart`.** The service is installed on the Pi but has not been switched on. The restart has run only against a pretend Pi: real copying, stand-ins for `ssh`, `sudo` and `systemctl`.
 
 ## Open questions, and the fallback for each
 
 | # | Question | If the answer is bad |
 |---|---|---|
 | **1** | **Do the kit's servos keep up at speed 3?** Their speed isn't published; the walk asks for up to about 350 °/s. | Stay on speeds 1–2, or lengthen the last entry of `swing_s` in the robot file. |
-| **2** | **Does the pad-quiet rule misfire?** A stick held very steady might report nothing for 1.5 s and stop the walk for a moment. | Raise `pad_quiet_s`, or set it to 0. With 0, a pad that walks out of range keeps the robot walking until Linux drops the link (some seconds). |
-| **3** | **Does the Xbox pad pair and stay paired with a Pi 5?** | Pair it with the phone and drive through the page. Or try the xpadneo driver; the program already handles its stick layout. |
+| **2** | **Does the pad-quiet rule misfire with the pad paired to a phone?** With the pad paired to the Pi it did, and the program now asks the pad instead. A page can't ask. Not measured: the owner drives with the pad paired only to the robot. | Pair the pad to the Pi. Or set `pad_quiet_s` to 0, which also stops the asking: a pad that is gone then keeps the robot walking for about 3 s. |
+| **3** | **Does the Xbox pad stay paired with a Pi 5?** It pairs, and reconnects after its batteries were out. Longer use is not tried yet. | Pair it with the phone and drive through the page. Or try the xpadneo driver; the program already handles its stick layout. |
 | 4 | Do the head servos turn the way the robot file guesses? | Flip `sign` in `local.toml` (bench step 7). |
 | 5 | Which battery reading is which pair? | Swap the two channels in `local.toml` (bench step 3). |
 | 6 | Is the rest height right? | Measure it and set `rest_height_mm` (bench step 6). Too high makes the robot hop as it wakes. |
@@ -177,4 +195,4 @@ That also runs the phone app's own tests (`node --test tests/js/`) when Node.js 
 | 8 | Does an iPhone reconnect after the page has been in the background? | iOS 26 can hang such a reconnect. The page reloads itself when it can reach the robot but can't open the socket three times running. |
 | 9 | Do all chips answer at 400 kHz I2C? | Remove the `i2c_arm_baudrate` line that `setup_pi.sh` added to `/boot/firmware/config.txt`. Updates then take about 12 ms of each 20 ms. |
 | 10 | Can the phone reach the robot on the network it will live on? | See "No shared Wi-Fi" above. Bench step 1b finds out before the robot is built. |
-| 11 | Does the phone lock while you drive by pad? | Lengthen its auto-lock. Or serve https (`--cert`, `--key`), so the page can keep the screen on. |
+| 11 | Does the phone lock while you drive by pad? A Galaxy Z Fold 7 did, after about 3 minutes. An iPhone is not tried yet. | Lengthen its auto-lock. Or serve https (`--cert`, `--key`), so the page can keep the screen on. |

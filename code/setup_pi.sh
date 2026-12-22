@@ -7,7 +7,9 @@
 set -e
 sudo apt update
 sudo apt install -y python3-aiohttp python3-evdev python3-gpiozero python3-lgpio python3-pil bluez i2c-tools rsync
+sudo apt install -y python3-pytest python3-hypothesis   # for the program's own tests, which bench-test.md step 1b runs here
 sudo apt install -y --no-install-recommends python3-picamera2
+sudo apt install -y python3-dbus        # to ask the pad, over Bluetooth, whether it is still there
 
 # I2C on, and at 400 kHz: sending all the servo angles then takes about 3 ms instead of 12.
 sudo raspi-config nonint do_i2c 0
@@ -21,6 +23,14 @@ sudo tee /etc/NetworkManager/conf.d/wifi-powersave-off.conf >/dev/null <<'NM'
 [connection]
 wifi.powersave = 2
 NM
+
+# A bench command such as `pose` holds the servos for as long as it runs. If the Wi-Fi goes while one runs
+# over ssh, the Pi would not notice for hours. Ask the other end every 4 s: with 3 unanswered, the connection
+# is closed at the next (16 s), which ends the command, and that lets go of the servos.
+sudo tee /etc/ssh/sshd_config.d/10-crab-robot.conf >/dev/null <<'SSH'
+ClientAliveInterval 4
+ClientAliveCountMax 3
+SSH
 
 # Let this user reach the servo boards, the pins, the game pad and the camera without sudo.
 sudo usermod -aG i2c,gpio,input,video "$USER"

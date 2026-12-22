@@ -63,7 +63,7 @@ class Flaky(SimHardware):
 def real_messages(model, monkeypatch):
     """-> the hello and a labelled run of state messages, read off a real WebSocket to the real
     server. Behind it a simulated robot stands up, is walked from the app, is turned from its
-    own pad, runs its cells low and finally loses its servo boards."""
+    own pad, can't read its cells for a while, runs them low and finally loses its servo boards."""
     monkeypatch.setattr(server_module, "STATE_EVERY_S", 0.001)
 
     class Pad:
@@ -108,6 +108,14 @@ def real_messages(model, monkeypatch):
             bench.run(2.0, Intent(turn=1.0), "pad")
             await keep("pad turning", Intent(turn=1.0), "pad")
             bench.c.drop("pad")
+
+            bench.hw.volts = None                               # the battery reader stops answering
+            await keep("cells unread", wanted=lambda state: state["unread"])
+            bench.until(lambda: bench.c.mode == "off")
+            await keep("cells lost")
+            bench.hw.volts = (7.9, 8.0)
+            await keep("cells read again", wanted=lambda state: state["battery"])
+            bench.stand()
             bench.hw.volts = (6.7, 8.0)
             bench.run(20.0)                                     # the reading is smoothed over a few seconds
             await keep("low cells", wanted=lambda state: state["battery"]["servo"] == 6.7)
@@ -165,7 +173,7 @@ def quantised(cases):
 def test_the_screen_makes_sense_of_what_the_robot_really_sends(both_sides):
     model, hello, states, out, screens = both_sides
     assert list(states) == ["just started", "resting", "standing up", "standing", "walking", "pad turning",
-                            "low cells", "fault"]
+                            "cells unread", "cells lost", "cells read again", "low cells", "fault"]
     assert all(screen["link"].startswith("connected") for screen in screens.values())
 
     started = screens["just started"]           # the battery hasn't been read yet, and that is all that differs
@@ -187,6 +195,15 @@ def test_the_screen_makes_sense_of_what_the_robot_really_sends(both_sides):
     assert screens["pad turning"]["mode"] == "turning"
     assert screens["pad turning"]["driver"] == "the robot's pad is driving"
     assert screens["pad turning"]["padchip"] == "pad on the robot"
+
+    unread, lost, back = screens["cells unread"], screens["cells lost"], screens["cells read again"]
+    assert (unread["mode"], unread["servoV"], unread["piV"]) == ("standing", "battery unread", None)
+    assert unread["banner"] == "Can't read the cells' voltage, or LOAD is off. The robot sits down if this goes on."
+    assert unread["toast"] == "Can't read the cells' voltage."
+    assert (lost["mode"], lost["servoV"]) == ("resting", "battery unread")
+    assert lost["banner"] == "Can't read the cells' voltage. The robot won't stand up until it can."
+    assert lost["toast"] == "Still can't read the cells' voltage. Sitting down."
+    assert (back["mode"], back["servoV"], back["banner"]) == ("resting", "servos 7.9 V", None)
 
     assert states["low cells"]["battery"]["servo_state"] == "low"
     assert screens["low cells"]["banner"] == "Servo cells are getting low."

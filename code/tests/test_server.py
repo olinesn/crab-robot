@@ -7,6 +7,7 @@ import re
 
 import aiohttp
 import pytest
+from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
 from crab import server as server_module
@@ -15,7 +16,7 @@ from crab.controller import Controller
 from crab.hardware import SimHardware
 from crab.intent import NEUTRAL
 from crab.server import COMMANDS, WEB_DIR, Server
-from helpers import read_head
+from helpers import Bench, read_head
 
 NOW = 50.0      # the server's clock in these tests: it never moves
 
@@ -169,6 +170,33 @@ def test_rubbish_is_ignored_and_the_link_stays_up(model):
     with_server(scenario, model)
 
 
+def test_no_message_can_fault_a_standing_robot(model):
+    # Found by fuzzing. A whole number too big for a float is good JSON; as a speed it raised inside
+    # the control loop, which lets go of the servos: one message dropped a standing robot.
+    huge = "1" + "0" * 400
+    bench = Bench(model)
+    bench.stand()
+
+    async def scenario(client, server, controller):
+        server.controller, server.clock = bench.c, lambda: bench.t
+        ws = await client.ws_connect("/ws")
+        for text in ('{"t": "cmd", "name": "speed", "value": %s}' % huge,
+                     '{"t": "cmd", "name": "height", "value": -%s}' % huge,
+                     '{"t": "intent", "forward": %s, "pan_to": -%s}' % (huge, huge),
+                     '{"t": "cmd", "name": ["stand"]}', '{"t": "cmd", "name": {"stop": 1}}',
+                     '{"t": "ping", "id": %s}' % huge, "[" * 4000, '{"t": ' * 600):
+            await ws.send_str(text)
+            await settled(ws)                      # and the sender is not cut off
+            bench.run(0.1)
+        assert (bench.c.mode, bench.c.fault) == ("active", None)
+
+        await ws.send_str('{"t": "cmd", "name": "stop", "value": %s}' % huge)
+        await settled(ws)
+        bench.run(0.02)
+        assert bench.c.mode == "off", "STOP counts whatever comes with it"
+    with_server(scenario, model)
+
+
 def test_a_message_far_too_big_ends_the_connection(model):
     async def scenario(client, server, controller):
         ws = await client.ws_connect("/ws")
@@ -199,6 +227,9 @@ def test_a_page_on_another_site_cannot_open_the_socket(model):
         with pytest.raises(aiohttp.WSServerHandshakeError) as refused:
             await client.ws_connect("/ws", headers={"Origin": "http://example.com"})
         assert refused.value.status == 403
+        with pytest.raises(aiohttp.WSServerHandshakeError) as refused:
+            await client.ws_connect("/ws", headers={"Origin": "http://[no-address"})
+        assert refused.value.status == 403
         own = f"http://{client.host}:{client.port}"
         ws = await client.ws_connect("/ws", headers={"Origin": own})
         assert (await ws.receive_json(timeout=5))["t"] == "hello"
@@ -225,6 +256,55 @@ def test_pad_and_camera_trouble_show_in_the_state(model):
         assert state["camera"] == "error: RuntimeError: no cameras available"
         assert state["pad"] == "Xbox Wireless Controller"
     with_server(scenario, model, camera=Broken(), pad=Pad())
+
+
+@pytest.mark.parametrize("name", ["evil.example", "evil.example.", "robot.local.evil.example", "local.evil.example", "[::1"])
+def test_a_site_that_points_its_own_name_at_the_robot_gets_nothing(model, name):
+    # Its page loads from its own server, then its name is changed to the robot's address. To the browser
+    # the robot is then that same site, so Origin and Host agree, and the page could read the answers.
+    async def scenario(client, server, controller):
+        site = {"Host": f"{name}:{client.port}", "Origin": f"http://{name}:{client.port}"}
+        with pytest.raises(aiohttp.WSServerHandshakeError) as refused:
+            await client.ws_connect("/ws", headers=site)
+        assert refused.value.status == 403
+        for path in ("/", "/app.js", "/api/info", "/video.mjpg"):
+            assert (await client.get(path, headers=site)).status == 403, path
+        assert (await client.post("/api/login", json={"pin": "2468"}, headers=site)).status == 403
+    with_server(scenario, model, camera=Camera())
+
+
+@pytest.mark.parametrize("name", ["crab.local", "CRAB.local", "crab.local.", "crab", "localhost", "192.168.1.20",
+                                  "[fe80::1]", "crab.lan", "crab.home.arpa"])
+def test_the_robots_own_names_and_addresses_all_work(model, name):
+    async def scenario(client, server, controller):
+        for host in (name, f"{name}:{client.port}"):         # port 80 is left out
+            ws = await client.ws_connect("/ws", headers={"Host": host, "Origin": f"http://{host}"})
+            assert (await ws.receive_json(timeout=5))["t"] == "hello"
+            await ws.close()
+            assert (await client.get("/", headers={"Host": host})).status == 200
+    with_server(scenario, model)
+
+
+def test_over_https_any_name_works_that_the_certificate_has(model, monkeypatch):
+    # There the browser itself refuses a site whose name isn't in the robot's certificate.
+    monkeypatch.setattr(web.BaseRequest, "secure", property(lambda self: True))
+
+    async def scenario(client, server, controller):
+        ws = await client.ws_connect("/ws", headers={"Host": "crab.example.org", "Origin": "https://crab.example.org"})
+        assert (await ws.receive_json(timeout=5))["t"] == "hello"
+        with pytest.raises(aiohttp.WSServerHandshakeError):
+            await client.ws_connect("/ws", headers={"Host": "crab.example.org", "Origin": "https://evil.example"})
+    with_server(scenario, model)
+
+
+def test_a_program_that_names_no_host_is_no_browser_and_gets_in(model):
+    async def scenario(client, server, controller):
+        reader, writer = await asyncio.open_connection("127.0.0.1", client.port)
+        writer.write(b"GET /api/info HTTP/1.0\r\n\r\n")
+        reply = await asyncio.wait_for(reader.read(), 5)
+        writer.close()
+        assert b" 200 " in reply.splitlines()[0]
+    with_server(scenario, model)
 
 
 # ---------------------------------------------------------------- the PIN
@@ -299,6 +379,128 @@ def test_a_phone_that_gave_the_pin_is_still_let_in_after_the_program_restarts(mo
         return await come_back(client, server, controller, cookie="0" * len(cookie))
 
     assert with_server(guess, model, pin="2468") is False
+
+
+def right_cookie(pin):
+    return Server(None, pin=pin)._pass          # it is worked out from the PIN alone, so a guesser can make it too
+
+
+async def let_in(client, cookie, **headers):
+    info = await client.get("/api/info", cookies={server_module.COOKIE: cookie}, headers=headers)
+    return (await info.json())["allowed"]
+
+
+def test_many_guesses_at_once_from_one_device_are_judged_one_at_a_time(model, monkeypatch):
+    monkeypatch.setattr(server_module, "WRONG_PIN_DELAY_S", 0.2)
+
+    async def scenario(client, server, controller):
+        async def guess(pin):
+            return (await client.post("/api/login", json={"pin": pin})).status
+
+        start = asyncio.get_running_loop().time()
+        answers = await asyncio.gather(*(guess(f"{n:04d}") for n in range(30)), guess("2468"))
+        took = asyncio.get_running_loop().time() - start
+        assert 200 not in answers, "the right PIN was among 31 sent at once, and got in"
+        judged = answers.count(403)
+        assert judged >= 1 and answers.count(429) == 31 - judged, "the rest are turned away unread"
+        assert took >= judged * 0.2 - 0.02, f"{judged} PINs judged in {took:.2f} s"
+        assert await guess("2468") == 200, "afterwards the right PIN works as ever"
+    with_server(scenario, model, pin="2468")
+
+
+def test_guessing_the_cookie_is_as_slow_as_guessing_the_pin(model, monkeypatch):
+    monkeypatch.setattr(server_module, "WRONG_PIN_DELAY_S", 0.3)
+
+    async def scenario(client, server, controller):
+        assert await let_in(client, "0" * 64) is False
+        assert await let_in(client, right_cookie("2468")) is False, "a second guess within the delay is not looked at"
+        with pytest.raises(aiohttp.WSServerHandshakeError) as refused:
+            await client.ws_connect("/ws", headers={"Cookie": f"{server_module.COOKIE}={right_cookie('2468')}"})
+        assert refused.value.status == 401, "nor on the socket"
+        assert (await client.get("/video.mjpg", cookies={server_module.COOKIE: right_cookie("2468")})).status == 401
+        await asyncio.sleep(0.35)
+        assert await let_in(client, right_cookie("2468")) is True
+    with_server(scenario, model, camera=Camera(), pin="2468")
+
+
+def test_a_phone_with_an_outdated_cookie_gets_in_with_the_new_pin(model, monkeypatch):
+    # The page asks /api/info first, with the old cookie. That is a wrong guess, but the PIN typed next must work.
+    monkeypatch.setattr(server_module, "WRONG_PIN_DELAY_S", 0.2)
+
+    async def scenario(client, server, controller):
+        client.session.cookie_jar.update_cookies({server_module.COOKIE: right_cookie("1357")})
+        assert (await (await client.get("/api/info")).json())["allowed"] is False
+        good = await client.post("/api/login", json={"pin": "2468"})
+        assert good.status == 200
+        assert await let_in(client, good.cookies[server_module.COOKIE].value) is True, "and at once"
+    with_server(scenario, model, pin="2468")
+
+
+def test_someone_else_guessing_does_not_lock_the_owner_out(model, monkeypatch):
+    monkeypatch.setattr(web.BaseRequest, "remote", property(lambda self: self.headers.get("X-Pretend-From", "guesser")))
+
+    async def scenario(client, server, controller):
+        guesses = [asyncio.ensure_future(client.post("/api/login", json={"pin": f"{n:04d}"})) for n in range(20)]
+        await let_in(client, "0" * 64)
+        await asyncio.sleep(0.05)
+        assert await let_in(client, right_cookie("2468"), **{"X-Pretend-From": "the owner's phone"}) is True
+        async with asyncio.timeout(0.5):
+            new = await client.post("/api/login", json={"pin": "2468"}, headers={"X-Pretend-From": "a new phone"})
+        assert new.status == 200
+        for guess in guesses:
+            guess.cancel()
+        await asyncio.gather(*guesses, return_exceptions=True)
+    with_server(scenario, model, pin="2468")
+
+
+@pytest.mark.parametrize("origin", ["http://evil.example", "null"])
+def test_a_site_open_on_the_owners_phone_cannot_lock_that_phone_out(model, origin):
+    # Such a page can't read the answers, but it can send: its wrong PINs come from the phone's own address.
+    async def scenario(client, server, controller):
+        async with asyncio.timeout(0.9):                # turned away at once, not after a wrong PIN's wait
+            for _ in range(20):
+                reply = await client.post("/api/login", data='{"pin": "0000"}',
+                                          headers={"Origin": origin, "Content-Type": "text/plain"})
+                assert reply.status == 403
+        assert await let_in(client, right_cookie("2468")) is True
+        async with asyncio.timeout(0.5):
+            own = await client.post("/api/login", json={"pin": "2468"},
+                                    headers={"Origin": f"http://{client.host}:{client.port}"})
+        assert own.status == 200, "and the app itself can still give the PIN"
+    with_server(scenario, model, pin="2468")
+
+
+def test_the_list_of_guessers_does_not_grow_for_ever(model):
+    async def scenario(client, server, controller):
+        for n in range(5000):
+            server._guessed(f"device {n}", -100.0)       # long ago
+        assert len(server._next_guess) <= 1001
+    with_server(scenario, model, pin="2468")
+
+
+@pytest.mark.parametrize("body, kind", [
+    (b'{"pin": "\\ud800"}', "application/json"),
+    (b'{"pin": "0000"}', "application/json; charset=nonsense"),
+    (b"[" * 100_000, "application/json"),
+], ids=["half an emoji", "an unknown charset", "brackets inside each other"])
+def test_an_odd_login_is_a_wrong_pin_like_any_other(model, monkeypatch, body, kind):
+    monkeypatch.setattr(server_module, "WRONG_PIN_DELAY_S", 0.1)
+
+    async def scenario(client, server, controller):
+        start = asyncio.get_running_loop().time()
+        reply = await client.post("/api/login", data=body, headers={"Content-Type": kind})
+        assert reply.status == 403 and asyncio.get_running_loop().time() - start >= 0.09
+    with_server(scenario, model, pin="2468")
+
+
+def test_an_odd_cookie_is_a_wrong_one_like_any_other(model):
+    async def scenario(client, server, controller):
+        reader, writer = await asyncio.open_connection("127.0.0.1", client.port)
+        writer.write(b"GET /api/info HTTP/1.1\r\nHost: robot\r\nConnection: close\r\nCookie: crab_session=\xff\xfe\r\n\r\n")
+        reply = await asyncio.wait_for(reader.read(), 5)
+        writer.close()
+        assert reply.startswith(b"HTTP/1.1 200") and b'"allowed": false' in reply
+    with_server(scenario, model, pin="2468")
 
 
 def test_without_a_pin_login_is_refused_and_everything_is_open(model, monkeypatch):

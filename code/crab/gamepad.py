@@ -53,6 +53,7 @@ BUTTONS = {
 DEADZONE = 0.12      # share of full stick travel ignored around the middle
 TRIGGER_SLACK = 0.05 # a trigger that doesn't rest at exactly zero must not count as held
 SEND_EVERY_S = 0.05
+ASK_AFTER_S = 0.3    # a held stick that says nothing for this long: ask the pad if it is still there
 
 
 def stick(x, y, deadzone=DEADZONE):
@@ -128,11 +129,14 @@ class PadReader(threading.Thread):
     """Finds a game pad on the robot, reads it, and keeps looking if it goes away."""
 
     RUMBLES = {"stood": (0.3, 120), "sat": (0.3, 120), "stopped": (1.0, 400), "fault": (1.0, 800),
-               "battery_low": (0.6, 300), "battery_flat": (1.0, 800), "servo_power_off": (0.6, 300)}
+               "battery_low": (0.6, 300), "battery_flat": (1.0, 800), "battery_unread": (0.6, 300),
+               "battery_lost": (1.0, 800), "servo_power_off": (0.6, 300)}
 
-    def __init__(self, controller, clock=time.monotonic):
+    def __init__(self, controller, clock=time.monotonic, link_to=lambda dev, clock: None):
+        """link_to(device, clock) -> something that can ask that pad whether it is still there
+        (padlink.connect), or None."""
         super().__init__(name="pad", daemon=True)
-        self.controller, self.clock = controller, clock
+        self.controller, self.clock, self.link_to = controller, clock, link_to
         self.connected = None            # the pad's name while one is connected
         self.quiet_s = controller.model.safety.get("pad_quiet_s", 0.0)
         self._quit = threading.Event()   # (not "_stop": Thread uses that name itself)
@@ -149,7 +153,7 @@ class PadReader(threading.Thread):
             log.warning("python3-evdev is not installed: no game pad on the robot itself")
             return
         while not self._quit.is_set():
-            dev = None
+            dev = link = None
             try:
                 dev = self._find(evdev)
                 if dev is None:
@@ -157,7 +161,8 @@ class PadReader(threading.Thread):
                     continue
                 self.connected = dev.name
                 log.info("game pad connected: %s", dev.name)
-                self._read(evdev, dev)
+                link = self.link_to(dev, self.clock) if self.quiet_s else None
+                self._read(evdev, dev, link)
             except OSError:
                 log.info("game pad disconnected")
                 self._quit.wait(0.5)
@@ -167,6 +172,8 @@ class PadReader(threading.Thread):
             finally:
                 self.connected = None
                 self.controller.drop("pad")   # whatever the sticks said last no longer counts
+                if link is not None:
+                    link.stop()
                 if dev is not None:
                     try:
                         dev.close()
@@ -179,15 +186,15 @@ class PadReader(threading.Thread):
             spare.close()
         return pads[0] if pads else None
 
-    def _read(self, evdev, dev):
+    def _read(self, evdev, dev, link=None):
         self._effect = None
         axes = dev.capabilities()[EV_ABS]
         pad = PadMap({code: (info.min, info.max) for code, info in axes})
         for code, info in axes:
             pad.raw[code] = info.value                    # where the sticks are right now
             if self.quiet_s and getattr(info, "fuzz", 0):
-                # Linux hides stick changes smaller than this "fuzz". Ask for all of them: the
-                # steady trickle from a held stick is how we know the pad is still there.
+                # Linux hides stick changes smaller than this "fuzz". Ask for all of them: each
+                # one is a sign that the pad is still there.
                 try:
                     dev.set_absinfo(code, fuzz=0)
                 except Exception as e:
@@ -195,6 +202,8 @@ class PadReader(threading.Thread):
         sent = 0.0
         heard = self.clock()                              # when the pad last said anything at all
         quiet = False
+        if link is not None:
+            link.want()                                   # find out now whether this pad answers at all
         while not self._quit.is_set():
             if select.select([dev.fd], [], [], SEND_EVERY_S)[0]:
                 try:
@@ -211,15 +220,21 @@ class PadReader(threading.Thread):
                 sent = now
                 intent = pad.intent()
                 # A pad that walks out of radio range says nothing more, and Linux keeps its
-                # last stick position for seconds before it notices the link is gone. A thumb
-                # never holds a stick perfectly still, so a held stick with no news at all for
-                # this long is taken as let go.
-                was_quiet, quiet = quiet, bool(self.quiet_s) and intent.active and now - heard > self.quiet_s
+                # last stick position for seconds before it notices the link is gone. But a pad
+                # whose stick is held still says nothing either. So it is asked: a held stick
+                # with no news and no answer for this long is taken as let go. A pad that has
+                # never answered can't be judged by it, and is left to Linux to notice.
+                answers = link is not None and link.answered is not None
+                if answers:
+                    heard = max(heard, link.answered)
+                if link is not None and intent.active and now - heard > ASK_AFTER_S:
+                    link.want()
+                was_quiet, quiet = quiet, answers and intent.active and now - heard > self.quiet_s
                 if quiet:
                     intent = NEUTRAL
                     if not was_quiet:
-                        log.warning("nothing from the pad for %.1f s with a stick held: treating it as let go",
-                                    self.quiet_s)
+                        log.warning("no news and no answer from the pad for %.1f s with a stick held: "
+                                    "treating it as let go", self.quiet_s)
                 self.controller.submit("pad", intent, now)
                 self._rumble(evdev, dev)
 

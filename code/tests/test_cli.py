@@ -7,10 +7,13 @@ import asyncio
 import json
 import os
 import re
+import shutil
 import signal
 import socket
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
 import aiohttp
@@ -18,7 +21,7 @@ import pytest
 
 from crab import __main__ as cli
 from crab import watchdog
-from crab.model import CODE_DIR, RobotModel
+from crab.model import CODE_DIR, RobotModel, save_calibration
 from helpers import read_head
 
 DATA = json.loads((Path(__file__).parent / "data" / "stock_servo_angles.json").read_text())
@@ -262,6 +265,39 @@ def test_watchdog_understands_abstract_socket_names(monkeypatch):
 
 # ---------------------------------------------------------------- the whole program
 
+def installed(folder):
+    """The program in a folder of its own, as it is on the robot's Pi. It reads local.toml and
+    calibration.json from there, never this computer's (or this robot's) own."""
+    for part in ("crab", "config", "web"):
+        shutil.copytree(CODE_DIR / part, folder / part, ignore=shutil.ignore_patterns("__pycache__"))
+    return folder
+
+
+def test_the_program_uses_the_settings_and_the_calibration_next_to_it(tmp_path):
+    here = installed(tmp_path / "crab-robot")
+    (here / "local.toml").write_text('[server]\npin = "271828"\n\n[stance]\nheight_mm = 60\n')
+    save_calibration({"RF.femur": 4.0}, here / "calibration.json")
+
+    def crab(*words):
+        done = subprocess.run([sys.executable, "-m", "crab", *words], cwd=here, capture_output=True, text=True,
+                              timeout=60)
+        assert done.returncode == 0, done.stderr
+        return done.stdout
+
+    assert "The app's PIN is 271828" in crab("pin")
+    stand = crab("pose", "stand", "--sim")
+    assert "hips 60 mm above" in stand
+    mine = RobotModel.load(local=here / "local.toml", calibration=here / "calibration.json")
+    leg = mine.legs[0]
+    expected, _ = mine.leg_servos(leg, (*mine.rest_xy(leg), -60.0))
+    assert f"RF.femur   channel {leg.joints[1].channel}   servo angle {expected[leg.joints[1].channel]:6.1f}" in stand
+
+    points = tmp_path / "point.txt"
+    points.write_text("".join("\t".join(str(v) for v in p) + "\n" for p in DATA["calibration_points"]))
+    crab("import-calibration", str(points))
+    assert json.loads((here / "calibration.json").read_text())["source"] == str(points)
+
+
 def free_port():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -310,12 +346,12 @@ async def drive(base):
     return seen
 
 
-def test_the_whole_program_stands_walks_streams_and_sits_down_when_told_to_stop():
+def test_the_whole_program_stands_walks_streams_and_sits_down_when_told_to_stop(tmp_path):
     port = free_port()
     env = {k: v for k, v in os.environ.items() if k != "NOTIFY_SOCKET"}
     program = subprocess.Popen(
         [sys.executable, "-m", "crab", "--sim", "--no-pad", "--host", "127.0.0.1", "--port", str(port)],
-        cwd=CODE_DIR, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        cwd=installed(tmp_path / "crab-robot"), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     try:
         seen = asyncio.run(asyncio.wait_for(drive(f"http://127.0.0.1:{port}"), 60))
         program.send_signal(signal.SIGTERM)                   # what systemd sends to stop the service
@@ -335,3 +371,239 @@ def test_the_whole_program_stands_walks_streams_and_sits_down_when_told_to_stop(
     for event in ("stood", "sat"):
         assert f"event: {event}" in log, f"{event}: told to stop, it sits down before letting go\n{log}"
     assert "Traceback" not in log, log
+
+
+async def stand_up(base):
+    async with aiohttp.ClientSession() as session:
+        for _ in range(200):
+            try:
+                ws = await session.ws_connect(f"{base}/ws")
+                break
+            except aiohttp.ClientConnectorError:
+                await asyncio.sleep(0.05)
+        await ws.send_json({"t": "cmd", "name": "stand"})
+        while (await ws.receive_json(timeout=10)).get("mode") != "active":
+            pass
+
+
+@pytest.mark.parametrize("sig", cli.ENDINGS, ids=["Ctrl+C", "systemd", "ssh lost"])
+def test_each_way_of_ending_it_stops_the_server_and_later_ones_do_no_harm(sig):
+    ended = []
+
+    async def serve(server, host, port, stop, tls):
+        os.kill(os.getpid(), sig)
+        await asyncio.wait_for(stop.wait(), 5)
+        ended.append("told")
+
+    class NoPin:
+        pin = ""
+    with cli._ended_by(signal.default_int_handler):
+        asyncio.run(cli._serve(NoPin, serve, "127.0.0.1", 1, None))
+        for again in cli.ENDINGS:               # asyncio has put its own things away; the robot hasn't sat down yet
+            os.kill(os.getpid(), again)
+    assert ended == ["told"]
+
+
+def test_a_camera_that_hangs_cannot_keep_the_servos_powered_or_the_program_running(monkeypatch):
+    done = []
+    freed = threading.Event()
+
+    class Stuck:
+        def close(self):
+            done.append("camera")
+            freed.wait(8)
+
+    async def no_server(*_):
+        pass
+    monkeypatch.setattr(cli, "CAMERA_CLOSE_S", 0.1, raising=False)
+    monkeypatch.setattr(cli, "_camera", lambda *_: Stuck())
+    monkeypatch.setattr(cli, "_serve", no_server)
+    monkeypatch.setattr(cli.SimHardware, "close", lambda self: done.append("servos"))
+    start = time.monotonic()
+    assert cli.main(["--sim", "--no-pad"]) == 0
+    took = time.monotonic() - start
+    freed.set()
+    assert done == ["servos", "camera"], "the servos first"
+    assert took < 5, "and the program ends"
+
+
+def test_ending_it_again_and_again_does_not_stop_it_from_sitting_down(tmp_path):
+    # A second press used to end the program half way down, with the servos never let go of. So did a lost
+    # ssh connection, at the first signal.
+    port = free_port()
+    program = subprocess.Popen(
+        [sys.executable, "-m", "crab", "--sim", "--no-pad", "--no-camera", "--host", "127.0.0.1", "--port", str(port)],
+        cwd=installed(tmp_path / "crab-robot"), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        asyncio.run(asyncio.wait_for(stand_up(f"http://127.0.0.1:{port}"), 60))
+        presses = 0
+        while program.poll() is None and presses < 100:
+            program.send_signal((signal.SIGHUP, signal.SIGINT, signal.SIGTERM)[presses % 3])
+            presses += 1
+            time.sleep(0.2)
+        _, log = program.communicate(timeout=10)
+    finally:
+        if program.poll() is None:
+            program.kill()
+            program.communicate()
+    assert presses > 3, "it does take a while to sit down"
+    assert "event: sat" in log and "Traceback" not in log, log
+    assert program.returncode == 0
+
+
+class HeldBody:
+    """A body that notes when it gets power and when it is let go of."""
+
+    def __init__(self):
+        self.done = []
+
+    def read_battery(self):
+        return 7.9, 8.0
+
+    def set_servo_power(self, on):
+        self.done.append("power on" if on else "power off")
+
+    def write_servos(self, angles):
+        pass
+
+    def close(self):
+        os.kill(os.getpid(), signal.SIGINT)         # an impatient second Ctrl+C, right here
+        self.done.append("let go")
+
+
+@pytest.mark.parametrize("sig", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP], ids=["Ctrl+C", "kill", "ssh lost"])
+@pytest.mark.parametrize("command", [["pose", "stand"], ["joint", "RF.femur", "20"]], ids=["pose", "joint"])
+def test_a_held_pose_is_let_go_of_however_the_command_is_ended(monkeypatch, command, sig):
+    body = HeldBody()
+    monkeypatch.setattr(cli, "_real_body", lambda model: body)
+    before = {s: signal.getsignal(s) for s in cli.ENDINGS}
+    if sig == signal.SIGHUP:                        # where nothing catches it, it would end the tests themselves
+        monkeypatch.setattr(cli.time, "sleep", lambda s: s == 0.5 and (
+            signal.getsignal(sig) != signal.SIG_DFL or pytest.fail("a lost ssh connection would end it here")) and
+            os.kill(os.getpid(), sig))
+    else:
+        monkeypatch.setattr(cli.time, "sleep", lambda s: s == 0.5 and os.kill(os.getpid(), sig))
+    assert cli.main(command) == 0
+    assert body.done == ["power on", "let go"]
+    assert {s: signal.getsignal(s) for s in cli.ENDINGS} == before
+
+
+class Holding:
+    """`pose` or `joint` on a body whose battery reader gives these readings, one after another and the
+    last one from then on. A sleep takes no time; the command is ended after this many seconds."""
+
+    def __init__(self, monkeypatch, *readings):
+        self.readings, self.slept, self.powered, self.writes, self.closed = list(readings), 0.0, False, 0, False
+        monkeypatch.setattr(cli, "_real_body", lambda model: self)
+        monkeypatch.setattr(cli.time, "sleep", self.sleep)
+
+    def run(self, command, seconds=60):
+        self.ends = seconds
+        return cli.main(command)
+
+    def sleep(self, s):
+        self.slept += s
+        if self.slept >= self.ends:
+            raise KeyboardInterrupt
+
+    def read_battery(self):
+        return self.readings.pop(0) if len(self.readings) > 1 else self.readings[0]
+
+    def set_servo_power(self, on):
+        self.powered = on
+
+    def write_servos(self, angles):
+        self.writes += 1
+
+    def close(self):
+        self.closed = True
+
+
+GOOD_CELLS = (7.9, 8.0)
+
+
+@pytest.mark.parametrize("command", [["pose", "stand"], ["joint", "RF.femur", "20"]], ids=["pose", "joint"])
+def test_nothing_is_held_while_the_cells_cannot_be_read(monkeypatch, capsys, command):
+    body = Holding(monkeypatch, None)
+    assert body.run(command) == 1
+    assert not body.powered and body.writes == 0 and body.closed
+    said = capsys.readouterr().out
+    assert "Not moving: can't read the cells' voltage" in said and "crab check" in said
+    assert 0.5 <= body.slept <= 3, "it asked more than once, but not for long"
+
+
+def test_one_missed_reading_does_not_keep_a_pose_from_being_held(monkeypatch, capsys):
+    body = Holding(monkeypatch, None, None, GOOD_CELLS)
+    assert body.run(["pose", "stand"]) == 0
+    assert body.powered and "Servo cells 7.9 V (ok)" in capsys.readouterr().out
+
+
+def test_with_the_battery_rules_off_a_pose_is_held_without_a_reading_and_says_so(monkeypatch, capsys, tmp_path):
+    (tmp_path / "local.toml").write_text("[battery]\nenforce = false\n")
+    monkeypatch.setattr(cli, "LOCAL_CONFIG", tmp_path / "local.toml")
+    body = Holding(monkeypatch, None)
+    assert body.run(["pose", "stand"]) == 0
+    said = capsys.readouterr().out
+    assert body.powered and said.count("Can't read the cells' voltage") == 1 and "Not moving" not in said
+
+
+@pytest.mark.parametrize("lost", [None, (0.1, 8.0)], ids=["no answer", "0 V"])
+def test_a_reading_lost_while_holding_is_said_once_and_nothing_is_let_go_of(monkeypatch, capsys, lost):
+    body = Holding(monkeypatch, *[GOOD_CELLS] * 5, *[lost] * 40, GOOD_CELLS)
+    assert body.run(["pose", "stand"]) == 0
+    assert body.powered, "letting go by itself could drop the robot"
+    assert body.writes > 100, "held to the end"
+    said = capsys.readouterr().out
+    assert said.count("Can't read the cells' voltage") == 1 and said.count("can be read again") == 1
+    assert said.index("Can't read the cells' voltage") < said.index("can be read again")
+
+
+def test_a_missed_reading_now_and_then_while_holding_is_not_worth_a_word(monkeypatch, capsys):
+    body = Holding(monkeypatch, GOOD_CELLS, *[None, None, GOOD_CELLS] * 30, GOOD_CELLS)
+    assert body.run(["pose", "stand"]) == 0
+    said = capsys.readouterr().out
+    assert "Can't read" not in said and "read again" not in said
+
+
+def test_cells_that_run_down_while_holding_are_said_once_each_and_nothing_is_let_go_of(monkeypatch, capsys):
+    body = Holding(monkeypatch, *[GOOD_CELLS] * 5, *[(6.7, 8.0)] * 40, *[(6.9, 8.0)] * 20, *[(6.7, 8.0)] * 20, (6.2, 8.0))
+    assert body.run(["pose", "stand"]) == 0
+    assert body.powered and body.writes > 100, "held to the end"
+    said = capsys.readouterr().out
+    assert said.count("getting low") == 1 and said.count("cells are flat") == 1
+    assert said.index("getting low") < said.index("cells are flat")
+
+
+def test_one_dip_while_holding_is_not_worth_a_word(monkeypatch, capsys):
+    body = Holding(monkeypatch, *[(7.0, 8.0)] * 5, (5.9, 8.0), (7.0, 8.0))
+    assert body.run(["pose", "stand"]) == 0
+    said = capsys.readouterr().out
+    assert "getting low" not in said and "flat" not in said
+
+
+def test_with_the_battery_rules_off_low_cells_while_holding_are_not_mentioned(monkeypatch, capsys, tmp_path):
+    (tmp_path / "local.toml").write_text("[battery]\nenforce = false\n")
+    monkeypatch.setattr(cli, "LOCAL_CONFIG", tmp_path / "local.toml")
+    body = Holding(monkeypatch, GOOD_CELLS, (6.0, 8.0))
+    assert body.run(["pose", "stand"]) == 0
+    said = capsys.readouterr().out
+    assert body.powered and "getting low" not in said and "flat" not in said
+
+
+def test_a_program_told_to_outlive_the_ssh_connection_does(monkeypatch):
+    before = signal.signal(signal.SIGHUP, signal.SIG_IGN)       # what nohup does
+    try:
+        with cli._ended_by(signal.default_int_handler):
+            assert signal.getsignal(signal.SIGHUP) == signal.SIG_IGN
+            assert signal.getsignal(signal.SIGTERM) == signal.default_int_handler
+    finally:
+        signal.signal(signal.SIGHUP, before)
+
+
+def test_without_its_web_library_the_program_ends_and_says_so(tmp_path):
+    # It used to print the error and then stay, with the control loop running and no way to reach it.
+    ended = subprocess.run(
+        [sys.executable, "-c", "import sys; sys.modules['aiohttp'] = None; sys.argv = ['crab', '--sim', '--no-pad', "
+                               "'--no-camera']; from crab.__main__ import main; sys.exit(main())"],
+        cwd=installed(tmp_path / "crab-robot"), capture_output=True, text=True, timeout=10)
+    assert ended.returncode != 0 and "aiohttp" in ended.stderr

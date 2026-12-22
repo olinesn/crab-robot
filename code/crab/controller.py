@@ -14,6 +14,7 @@ What it does without being asked, to keep the robot and its cells safe:
   - the driver goes silent (Wi-Fi drop, pad out of range): walking stops within deadman_s
   - nobody asks for anything for idle_sit_s: it sits down and relaxes the servos
   - the servo cells run low: it warns; lower still, it sits down and refuses to stand
+  - the cells can't be read: it warns and refuses to stand; if that lasts, it sits down
   - anything in the control loop goes wrong: servos off, and the fault is shown in the app
 """
 from __future__ import annotations
@@ -25,7 +26,7 @@ import time
 from collections import deque
 
 from .gait import Gait
-from .intent import IntentMux
+from .intent import IntentMux, is_number
 
 log = logging.getLogger("crab.controller")
 
@@ -57,7 +58,9 @@ class Controller:
         self.pan_goal = self.tilt_goal = 0.0
         self.camera_mode = False     # walk where the camera looks, and turn the body to follow it
         self.odom = [0.0, 0.0, 0.0]  # x, y (mm) and heading (rad) walked since start, by dead reckoning
-        self.volts = None            # (servo set, Pi set), smoothed; None = can't read them
+        self.volts = None            # (servo set, Pi set), smoothed; None = not read yet. While `unread`: the
+                                     # last that was known
+        self.unread = False          # True once they have gone unread for long enough to warn
         self.fault = None
         self.fits = True             # False while a foot is out of reach or a joint is at a limit
 
@@ -72,6 +75,8 @@ class Controller:
         self._lower_from = 0.0
         self._last_asked = 0.0
         self._battery_next = 0.0
+        self._unread_since = None    # when the first of the reads now failing failed
+        self._reading_before = None  # the latest reading as it came, before averaging
         self._beep_until = 0.0
         self._buzzing = False
         self._telemetry = self._snapshot(0.0, None)      # whole from the start: a phone may ask at once
@@ -251,8 +256,11 @@ class Controller:
     def _begin_stand(self, now):
         if self.mode != OFF:
             return
+        if self.model.battery["enforce"] and self.unread:
+            self._event("battery_unread")
+            return
         if self.model.battery["enforce"] and self.volts is not None:
-            state = self._grade(self.volts[0])
+            state = self._grades(self.volts)[0]
             if state in ("flat", "absent"):
                 self._event("battery_flat" if state == "flat" else "servo_power_off")
                 return
@@ -355,37 +363,28 @@ class Controller:
 
     # ---------------------------------------------------------------- battery
 
-    def _grade(self, volts):
-        return self.model.battery_state(volts)
+    def _grades(self, volts):
+        """How the servo pair and the Pi's pair are doing at these two voltages."""
+        return self.model.battery_state(volts[0]), self.model.battery_state(volts[1], pi=True)
 
     def _watch_battery(self, now):
         b = self.model.battery
         if now >= self._battery_next:
             self._battery_next = now + BATTERY_EVERY_S
             reading = self.hw.read_battery()
-            before = None if self.volts is None else self._grade(self.volts[0])
+            if reading is not None and self.mode != OFF and self._grades(reading)[0] == "absent":
+                # The servos of a robot that is up have power. So this reading is wrong, or LOAD was
+                # switched off under it: either way it says nothing about the cells.
+                reading = None
             if reading is None:
-                self.volts = None
-            elif self.volts is None or any((r < b["absent_v"]) != (v < b["absent_v"])
-                                           for r, v in zip(reading, self.volts)):
-                self.volts = tuple(reading)      # first reading, or a set was switched on or off
+                self._no_reading(now)
             else:
-                # Averaged, because eighteen servos pulling hard can drag the reading down by a
-                # volt or two for a moment without the cells being flat.
-                a = min(1.0, BATTERY_EVERY_S / b["smooth_s"])
-                self.volts = tuple(v + a * (r - v) for v, r in zip(self.volts, reading))
-            if self.volts is not None and b["enforce"]:
-                servo = self._grade(self.volts[0])
-                if servo != before and servo == "low":
-                    self._event("battery_low")
-                if servo != before and servo == "flat":
-                    self._event("battery_flat")
-                if servo == "flat" and self.mode in (ACTIVE, STANDING_UP):
-                    self._begin_sit(now)
-        # The buzzer: a short beep every 15 s when a set is low, a long one every 2 s when flat.
-        buzz = now < self._beep_until
-        if self.volts is not None and b["enforce"]:
-            grades = [self._grade(v) for v in self.volts]
+                self._new_reading(now, tuple(reading))
+        # The buzzer: a short beep every 15 s when a set is low or can't be read, a long one every
+        # 2 s when flat.
+        buzz = now < self._beep_until or (self.unread and now % 15.0 < 0.1)
+        if self.volts is not None and not self.unread and b["enforce"]:
+            grades = self._grades(self.volts)
             if "flat" in grades:
                 buzz = buzz or now % 2.0 < 0.3
             elif "low" in grades:
@@ -393,6 +392,50 @@ class Controller:
         if buzz != self._buzzing:
             self._buzzing = buzz
             self.hw.buzzer(buzz)
+
+    def _new_reading(self, now, reading):
+        before = None if self.volts is None or self.unread else self._grades(self.volts)[0]
+        # After a gap: a robot that is up still has the cells it had before it. One that is resting
+        # may have been given others.
+        fresh = self.volts is None or (self.unread and self.mode == OFF)
+        self.volts = reading if fresh else self._averaged(reading)
+        self._reading_before = reading
+        self._unread_since, self.unread = None, False
+        if self.model.battery["enforce"]:
+            servo = self._grades(self.volts)[0]
+            if servo != before and servo == "low":
+                self._event("battery_low")
+            if servo != before and servo == "flat":
+                self._event("battery_flat")
+            if servo == "flat" and self.mode in (ACTIVE, STANDING_UP):
+                self._begin_sit(now)
+
+    def _averaged(self, reading):
+        """This reading worked into the average, because eighteen servos pulling hard can drag it down
+        by a volt or two for a moment without the cells being flat. A pair that was switched on or off,
+        or taken out, is not averaged but taken as read, once two readings in a row say so: one alone
+        may be such a dip, and would put a single low reading in the average's place."""
+        a = min(1.0, BATTERY_EVERY_S / self.model.battery["smooth_s"])
+        gone, gone_before, was_gone = ([state == "absent" for state in self._grades(volts)]
+                                       for volts in (reading, self._reading_before, self.volts))
+        return tuple(v + a * (r - v) if g == w else r if g == g_before else v
+                     for v, r, g, g_before, w in zip(self.volts, reading, gone, gone_before, was_gone))
+
+    def _no_reading(self, now):
+        """The battery reader gave nothing, or nothing to go by. Nobody would notice these cells running
+        flat, so this may not go on for long. The last reading counts until then: one missed read
+        changes nothing."""
+        b = self.model.battery
+        if self._unread_since is None:
+            self._unread_since = now
+        missing = now - self._unread_since
+        if missing >= b["unread_warn_s"] and not self.unread:
+            self.unread = True
+            self._beep_until = now + 0.3
+            self._event("battery_unread")
+        if missing >= b["unread_sit_s"] and b["enforce"] and self.mode in (ACTIVE, STANDING_UP):
+            self._event("battery_lost")
+            self._begin_sit(now)
 
     # ---------------------------------------------------------------- reporting
 
@@ -405,9 +448,10 @@ class Controller:
     def _snapshot(self, now, driver):
         g = self.gait
         battery = None
-        if self.volts is not None:
+        if self.volts is not None and not self.unread:
+            servo_state, pi_state = self._grades(self.volts)
             battery = {"servo": round(self.volts[0], 2), "pi": round(self.volts[1], 2),
-                       "servo_state": self._grade(self.volts[0]), "pi_state": self._grade(self.volts[1])}
+                       "servo_state": servo_state, "pi_state": pi_state}
         return {
             "t": "state", "time": round(now, 3), "mode": self.mode, "driver": driver,
             "speed": g.speed, "gait": g.pattern_name, "camera_mode": self.camera_mode,
@@ -418,7 +462,10 @@ class Controller:
             "head": [round(math.degrees(self.pan), 1), round(math.degrees(self.tilt), 1)],
             "feet": [[round(f.x, 1), round(f.y, 1), round(f.lift, 1), f.down] for f in g.feet],
             "odom": [round(self.odom[0]), round(self.odom[1]), round(math.degrees(self.odom[2]), 1)],
-            "battery": battery, "fits": self.fits, "fault": self.fault,
+            "battery": battery,
+            # None while the cells can be read; else what the robot does about it: "warn", or also "sit"
+            "unread": None if not self.unread else "sit" if self.model.battery["enforce"] else "warn",
+            "fits": self.fits, "fault": self.fault,
             "events": list(self._events),
         }
 
@@ -439,6 +486,4 @@ def _stepped(value, current, step):
         return current + step
     if value == "down":
         return current - step
-    if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
-        return value
-    return current
+    return value if is_number(value) else current

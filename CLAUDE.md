@@ -4,33 +4,25 @@ A Freenove Big Hexapod kit (FNK0052) on a Raspberry Pi 5, driven with an Xbox pa
 
 ## Where it stands
 
-- **As of 22 December 2026 nothing has run on a Pi or on the robot.** All tests are on a simulated robot. Update this line when that changes.
-- **Next is [bench-test.md](bench-test.md), from step 1b**, which needs only the Pi, the pad and the phones. The owner does the steps in person and brings back the "Numbers to bring back" table.
-- This robot's own settings live on the Pi in `local.toml` and `calibration.json`. `code/deploy.sh` copies code changes there without touching them.
-- The repository is private on GitHub (`olinesn/crab-robot`). Whether and when to make it public is the owner's to decide.
+- **As of 22 December 2026 this program has never moved the robot.** The tests, on a simulated robot, pass on the robot's own Pi too, and `check` has read its chips there. Update this line when that changes.
+- **Next is [bench-test.md](bench-test.md), from step 2.** Left over from step 1b: the iPhone, and 30 s of steady stick. **Before step 4, copy every open fix to the Pi** (how: "On the Pi" in that file): on 22 December 2026 it had only the pad fix of olinesn/crab-robot#18. The owner does the steps in person and brings back the "Numbers to bring back" table.
+- This robot's own settings live on the Pi in `local.toml` and `calibration.json`. `code/deploy.sh` copies code changes there without touching them, and restarts the robot program only when given `--restart`.
+- The repository is public on GitHub (`olinesn/crab-robot`), so anyone can read what is pushed.
 
 ## Rules for this repository
 
 - **Anything that moves the robot waits for the owner's "go" in chat**, with the robot on a box or on clear floor and their hand near switch S2. Two things move it:
   - **Powering the servos:** `pose`, `joint`, Stand up in the app, a pad.
-  - **Stopping or restarting the robot program once it is switched on** (bench step 9). A standing robot then sits down and goes limp. `code/deploy.sh` restarts the program, and bench commands such as `check` need it stopped, so from step 9 on these wait for the go too.
+  - **Stopping or restarting the robot program once it is switched on** (bench step 9). A standing robot then sits down and goes limp. `code/deploy.sh --restart` does that, and bench commands such as `check` need the program stopped, so from step 9 on these wait for the go too.
 - **Reading logs and running the tests never need a go-ahead.** Neither does copying or checking while the program is still switched off.
 - **Over ssh to the Pi** (the owner agreed on 22 December 2026, and gives the address): a session may copy files and read logs on its own. Everything under the first rule still waits for the go.
-- **Add nothing that only a simulator can check** until bench steps 1b to 11 have reported back. The list under "Open before the robot program is switched on" is the exception.
+- **Add nothing that only a simulator can check** until bench steps 1b to 11 have reported back.
 - **Before building anything new:** ask what is assembled and powered, test first what needs no robot, show the design in a few lines, and offer `/architect:review` before the first file.
-- **Tests** take about 15 seconds and need no robot. From `code/`:
-  `uv run --no-project --python 3.11 --with pytest --with aiohttp --with pillow python -m pytest -q`
-  On the owner's Mac a hook refuses that command unless it ends with `# rig: skip quick unit tests, about 15 s, not LUCID`.
+- **Tests** take under a minute and need no robot. From `code/`:
+  `uv run --no-project --python 3.11 --with pytest --with aiohttp --with pillow --with hypothesis python -m pytest -q`
+  Without `--with hypothesis` the random-input tests are skipped. On the owner's Mac a full run goes through the rig lock, in the background. A single test file may skip the lock: end that command with `# rig: skip one small test file, not LUCID`.
   The phone app's own tests: `node --test tests/js/`. A fix adds a test that fails before it; new behaviour comes with a test.
 - **Freenove's code is CC BY-NC-SA 3.0.** Read facts from it; never copy it. This repository is Apache-2.0. The reference servo angles in `code/tests/data/` are a hand copy of the kit's formulas, checked for real only by bench steps 4, 5 and 8.
-
-## Open before the robot program is switched on (bench step 9)
-
-Found by a review on 22 December 2026. Each needs a test that fails first. Remove an entry when it is done.
-
-1. **`code/deploy.sh` must not restart a standing robot.** Today it restarts the program whenever that is switched on. Restart only when the robot reports "resting", or only when asked with a flag.
-2. **A lost battery reading must warn, then sit** (the owner's choice). Banner, beep and rumble at once. If the reading stays missing for about 10 seconds, the robot sits down and won't stand until it can read the cells again. Today it carries on with only a "battery unread" label, and `test_an_unreadable_battery_does_not_stop_it` holds that old behaviour. Add the new row to "What stops the robot" in `design.md`.
-3. **The tests must not read the robot's own `local.toml` and `calibration.json`.** On the Pi they would: the bench commands' tests load them, and the whole-program test would meet the PIN. Once that is fixed, add `python3-pytest` to `code/setup_pi.sh` and a `python3 -m pytest -q` line to bench step 1b, so the Pi's own web library is tested on the Pi.
 
 ## How the work is split
 
@@ -48,6 +40,7 @@ The owner adopted this on 22 December 2026. Models and efforts follow the owner'
 | CI and pull request upkeep, status checks | a light session | Sonnet at Medium |
 
 - **Start fresh at each phase, and at each bench sitting.** A sitting ends by committing the filled rows of the "Numbers to bring back" table, so the next session starts from the repository.
+- **A fix that needs something only another open pull request has** (its CI, for example) starts from that pull request's branch, not from `main`: from `main` it would run without it. Say the same in a brief for another session.
 - **"Done" must be checkable:** the tests pass, the bench table has its numbers, and a review ran at plan time and before done.
 
 ## History

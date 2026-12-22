@@ -28,10 +28,10 @@ jobs:
       - name: Install Debian's packages
         run: |
           apt-get update
-          apt-get install -y python3 python3-aiohttp python3-pytest python3-pil rsync
+          apt-get install -y python3 python3-aiohttp python3-pytest python3-hypothesis python3-pil rsync
 
       - name: Versions
-        run: python3 -c 'import platform, aiohttp, pytest; print("Python", platform.python_version()); print("aiohttp", aiohttp.__version__); print("pytest", pytest.__version__)'
+        run: python3 -c 'import platform, aiohttp, hypothesis, pytest; print("Python", platform.python_version()); print("aiohttp", aiohttp.__version__); print("pytest", pytest.__version__); print("hypothesis", hypothesis.__version__)'
 
       - name: Python tests
         run: python3 -m pytest -q -rs --junitxml=/tmp/pytest.xml
@@ -52,6 +52,11 @@ jobs:
               print("::error::skipped:", c.get("classname"), c.get("name"), c.find("skipped").get("message"))
           sys.exit(1 if others or not cases else 0)
           EOF
+
+      # On the Pi, a PIN, settings and a calibration sit next to the program.
+      - name: The same tests in a copy with a robot's own settings
+        if: ${{ !cancelled() }}
+        run: bash tests/as_on_the_robot.sh
 
   # The newest of everything, and Node.js, so that the phone app's tests run too.
   current:
@@ -74,11 +79,11 @@ jobs:
           check-latest: true
 
       - name: Install the newest packages from PyPI
-        run: python -m pip install --upgrade pytest aiohttp pillow
+        run: python -m pip install --upgrade pytest aiohttp pillow hypothesis==6.177.3   # pinned: a new version makes up other inputs
 
       - name: Versions
         run: |
-          python -c 'import platform, aiohttp, pytest; print("Python", platform.python_version()); print("aiohttp", aiohttp.__version__); print("pytest", pytest.__version__)'
+          python -c 'import platform, aiohttp, hypothesis, pytest; print("Python", platform.python_version()); print("aiohttp", aiohttp.__version__); print("pytest", pytest.__version__); print("hypothesis", hypothesis.__version__)'
           echo "Node.js $(node --version)"
 
       - name: Phone app tests

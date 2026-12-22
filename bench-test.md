@@ -17,34 +17,45 @@ Keep a hand near switch **S2 (LOAD)**: it cuts servo power whatever the software
 
 This needs only the Pi 5, the Xbox pad and your phones. Do it first. It tries the parts most likely to go wrong (the pad on a Pi 5, the setup script, real phones) while a problem costs minutes.
 
-- [ ] **1b. The Pi drives a pretend robot:**
+- [ ] **1b. The Pi drives a pretend robot:** (done on 22 December 2026, except two things for the next sitting, both on the pretend robot: the second phone, an iPhone; and the full 30 s of steady stick with the new pad check, whose longest push so far was 16 s)
   - Copy the code to the Pi and run `bash setup_pi.sh` there, then reboot. Write down the PIN it shows at the end.
-  - `python3 -m crab check`. Pass for now: I2C speed 400 kHz. The servo boards and the battery reader read MISSING, because they are on the robot. The camera may read "none found" even when plugged in: Freenove's own setup, done when you build the kit, sets it up.
+  - `python3 -m pytest -q`: the program's own tests, with the web library the Pi really has. They move nothing and leave the PIN and settings alone. Pass: "passed", none "failed". About ten are skipped, which is right: the phone app's tests need Node.js, and two tests read this checklist; neither is on the Pi.
+  - `python3 -m crab check`. Pass for now: I2C speed 400 kHz. The servo boards and the battery reader read MISSING while the Pi is not on the robot's board. If it already is, they read found, also with no cells in: that is fine too. The camera may read "none found" even when plugged in: Freenove's own setup, done when you build the kit, sets it up.
   - Pair the pad with the Pi ([software.md](software.md)). `check` then lists it.
+  - With the Pi on the robot's board and no cells in, `check` calls both pairs of cells "absent": about 0.1 V for the servos and 4.0 V for the Pi, which is its USB supply.
   - `python3 -m crab --sim`, then open `http://<the Pi's name>.local:8080` on each phone, on the Wi-Fi the robot will use. Give the PIN.
   - Pass: A on the pad stands the drawn robot up and the pad rumbles; the left stick walks it and the right stick turns the test card; the screen says "the robot's pad is driving".
   - Do both checks of step 12 here: 30 s of steady stick, then the pad switched off mid-walk.
   - On each phone: note the delay shown, switch to another app for a minute and come back, and add the page to the Home Screen.
   - Drive by pad for 3 minutes without touching the phone. If the phone locks, the video stops: set its auto-lock longer.
+  - Run `check` once more with the pad on: under its name it says "answers when asked", and the camera reads "ov5647". If the pad doesn't answer, tell the session. The camera: on 22 December 2026 it read "none found" because its ribbon cable wasn't seated well, not because Freenove's setup was missing: shut the Pi down, unplug it, seat the cable again, and start the Pi. It only looks for a camera when it starts.
   - If a phone can't open the page at all, see "No shared Wi-Fi" in [software.md](software.md).
 
 ## On the Pi: robot on a box, feet in the air
 
 The kit is built, tested and calibrated with Freenove's tutorial. `setup_pi.sh` has run (step 1b). The robot program is not switched on yet, so the bench commands have the boards to themselves. If you did switch it on, stop it first: `sudo systemctl stop crab-robot`.
 
+**Before step 4, the first one that gives a servo power:**
+
+- **Put the current code on the Pi.** Merging a pull request doesn't do that: `bash code/deploy.sh <user>@<the Pi's name>.local` does. The owner chose on 22 December 2026 to have every open fix on it: merge the branches of all open pull requests in a throwaway copy, run the tests there, and copy from it. **Then run `bash setup_pi.sh` on the Pi again and restart it:** copying doesn't do that, and with olinesn/crab-robot#16 the script also makes the Pi notice a lost ssh connection. Run the tests there last.
+- **If the Wi-Fi or ssh goes while a servo has power, use switch S2 at once.** With olinesn/crab-robot#16 on the Pi, its setup script run and the Pi restarted, the servos let go by themselves after about 16 s. Without that they can stay powered for 2 hours or more. Once you can log in again, run `python3 -m crab release`.
+- **Run `pose` and `joint` from a terminal on the Pi:** log in with ssh first, then type the command there. A command sent as `ssh <the Pi> '<command>'` has no terminal, so losing the connection doesn't end it.
+- **Press Ctrl+C once only.**
+
 - [ ] **2. What is connected:**
   - `python3 -m crab check`. It moves nothing.
-  - Pass: both servo boards and the battery reader "found"; I2C speed 400 kHz; the camera named; the pad listed if it is paired and on.
+  - Pass: both servo boards and the battery reader "found"; I2C speed 400 kHz; the camera named; the pad listed if it is paired and on, with "answers when asked" under it.
   - Note which connection board the kit has, V1.0 or V2.0 (Freenove's README shows a picture of each). Their code treats both the same for the servos, the cells, servo power and the buzzer. Only the LED strip differs, and this program doesn't use it.
 - [ ] **3. Which battery reading is which:**
   - `check` shows both pairs, each 7 to 8.4 V on charged cells.
-  - Switch S2 (LOAD) off and run it again. Pass: "servo cells" now reads under 4 V, "Pi cells" is unchanged.
+  - Switch S2 (LOAD) off and run it again. Pass: "servo cells" now reads "absent", "Pi cells" is unchanged.
   - If neither changed, the board measures the cells ahead of the switch: take the servo pair's two cells out instead.
   - If the wrong one dropped, swap `servo_adc_channel` and `pi_adc_channel` under `[battery]` in `local.toml`.
   - With a multimeter: if a reading is off by more than 0.2 V, scale `adc_volts_per_count` under `[hardware]`.
 - [ ] **4. Assembly pose:**
   - `python3 -m crab pose assembly`
   - Pass: every leg straight out and level with the knee bent slightly down, head straight ahead: the pose the legs were fitted in. Ctrl+C lets every servo go limp.
+  - "Not moving: can't read the cells' voltage": step 3 has to pass first. "Can't read the cells' voltage any more" or "The servo cells are flat" while it holds: support the robot and press Ctrl+C, then find out why, or charge them.
   - A leg that points elsewhere: its horn is on a different notch than Freenove's `servo.py` pose, or a servo is on the wrong channel.
 - [ ] **5. Calibration:**
   - `python3 -m crab import-calibration <Freenove's folder>/Code/Server/point.txt`
@@ -65,7 +76,7 @@ The kit is built, tested and calibrated with Freenove's tutorial. `setup_pi.sh` 
   - These follow from a hand copy of the kit's formulas, made for this program's tests. A failure here means that copy is wrong or this robot differs from the kit: tell the session which joint, and which way it moved.
 - [ ] **9. Letting go:**
   - `python3 -m crab pose stand`, then Ctrl+C. Pass: every servo limp at once.
-  - Switch the robot program on: `sudo systemctl enable --now crab-robot`. From here on it starts at every boot. Open the app at `http://<the Pi's name>.local` (no `:8080` now, same PIN).
+  - Switch the robot program on: `sudo systemctl enable --now crab-robot`. From here on it starts at every boot, and `deploy.sh` leaves it running on the old code until you restart it: with the robot resting, `bash code/deploy.sh --restart <user>@<the Pi's name>.local` on your computer. Open the app at `http://<the Pi's name>.local` (no `:8080` now, same PIN).
   - Stand it up from the app, then `sudo systemctl stop crab-robot`. Pass: the legs lower, then go limp.
   - `sudo systemctl start crab-robot`, stand it up again, then `sudo systemctl kill -s KILL crab-robot`. Pass: limp within about a second, and the app is back within ten.
   - After each, push a leg gently. Note whether it is fully free or still powered (open question 7).
@@ -74,6 +85,7 @@ The kit is built, tested and calibrated with Freenove's tutorial. `setup_pi.sh` 
   - Pass: the legs wake one after another, opposite corners first, then all push down to the standing pose together.
   - Push the walk stick a little: the legs step in the air. Try all three gaits at speed 1, sideways, and turning.
   - STOP: everything limp.
+  - **A lost pad, before the robot is on the floor.** Switch the pad off and on again, stand the robot up with A, and keep rolling the left stick in circles, so that the legs step in the air. Then pull the pad's batteries out. Pass: the legs stand still within about 2 s. `journalctl -u crab-robot -n 30` says "the pad answers when asked" for each time it connected. It is the first time the pad is asked by the program as a service: if the legs step on for 3 s or more, stay off the floor and tell the session.
 
 ## On the floor
 
@@ -87,11 +99,12 @@ Clear two metres of floor. Start at speed 1.
     - **Legs not keeping up at speed 3** (short, hurried steps, the body sagging, a much lower speed than calculated) → the servos are too slow for it: lengthen the last `swing_s` entry.
     - **A banner "A leg is at the end of its reach"** → note what you were doing.
   - Note the lowest "servos" voltage shown while walking on fresh cells. A low-cells warning on fresh cells means the reading or the thresholds are off.
-- [ ] **12. Pad out of range** (the pad-quiet rule), with the pad paired to the Pi. Step 1b did this on the pretend robot; now the real one walks:
-  - Hold the left stick fully forward, as still as you can, for 30 s. Pass: the walk never hesitates, and the log has no "nothing from the pad" line.
-  - While walking with the stick held, switch the pad off (hold the Xbox button about 6 s) or pull its batteries. Pass: the robot stops within 2 s. Note the time.
-  - Repeat both with the pad paired to the phone and the page open.
-  - Hesitations → raise `pad_quiet_s` under `[safety]`. Never stops → tell the session: the rule's guess is wrong for this pad.
+- [ ] **12. Pad lost** (it is asked whether it is still there), with the pad paired to the Pi. Step 1b did this on the pretend robot; now the real one walks:
+  - Hold the left stick fully forward, as still as you can, for 30 s. Pass: the walk never hesitates, and the log has no "no news and no answer from the pad" line.
+  - While walking, keep rolling the stick in circles and pull the pad's batteries out. Pass: the robot stands still within about 2 s. Note the time. Also try it by walking away with the pad until it is out of range.
+  - While walking with the stick held, switch the pad off (hold the Xbox button about 6 s). Pass: it stops at once when the pad's light goes out.
+  - Skip this with the pad paired to a phone: the owner chose on 22 December 2026 to pair it only to the robot. A page can't ask the pad, so the walk would probably stutter when the stick is held very still (not measured).
+  - Hesitations with the pad paired to the Pi, or no stop → tell the session, with the last lines of the log.
 - [ ] **13. Losing the driver:**
   - Walk with a touch stick held, then lock the phone. Pass: stops at once.
   - Walk again from a laptop's browser with W held, then switch the laptop's Wi-Fi off with the mouse. Pass: stops within about half a second.
@@ -102,7 +115,8 @@ Clear two metres of floor. Start at speed 1.
   - Add it to the Home Screen and open it from there.
 - [ ] **15. Cells:**
   - Walk until the low-cells warning (6.8 V) and note the minutes. Stop there and charge.
-  - To see the stop rule without draining cells: under `[battery]` in `local.toml`, set `stop_v` to 0.2 V above the "servos" reading on screen, then `sudo systemctl restart crab-robot`. Pass: the screen says the cells are flat, it refuses to stand, and the buzzer sounds every 2 seconds. Remove the line afterwards and restart again.
+  - To see the stop rule without draining cells: under `[battery]` in `local.toml`, set `stop_v` to 0.2 V above the "servos" reading on screen, then, with the robot resting, `sudo systemctl restart crab-robot`. Pass: the screen says the cells are flat, it refuses to stand, and the buzzer sounds every 2 seconds. Remove the line afterwards and restart again.
+  - To see what a lost reading does: under `[hardware]` in `local.toml`, set `adc_address = 0x49`, where no chip answers, then, with the robot resting, `sudo systemctl restart crab-robot`. Pass: within about 3 seconds the screen says it can't read the cells' voltage, the buzzer beeps, and it refuses to stand. Remove the line afterwards and restart again. (Sitting down after 10 seconds without a reading can't be tried this way: only a simulated robot has done it.)
 - [ ] **16. Heat, after 10 minutes of walking:**
   - Touch the lift and knee servos: warm is fine, too hot to hold means shorter runs or a lower stance.
   - `vcgencmd measure_temp`: well under 80 °C, where a Pi 5 starts to slow itself down.
@@ -111,10 +125,11 @@ Clear two metres of floor. Start at speed 1.
 
 | Step | What | Value |
 |---|---|---|
-| 1b | Did the pad pair with the Pi and stay connected? | |
-| 1b | Seconds to stop after the pad is switched off; any hesitation in 30 s of steady stick? | |
-| 1b | Delay shown on each phone (ms); reconnect after switching apps? | |
-| 1b | Does the phone lock while you drive by pad? | |
+| 1b | The last line of `python3 -m pytest -q` on the Pi (passed, skipped, failed, seconds) | 331 passed, 10 skipped, none failed, 18.56 s |
+| 1b | Did the pad pair with the Pi and stay connected? | Yes, on the second try: the first said connected, but `check` didn't list the pad ([software.md](software.md) says what to do). Then no drop in 40 minutes, except when its batteries were pulled or it was switched off. |
+| 1b | Seconds to stop after the pad is switched off; any hesitation in 30 s of steady stick? | Switched off: Linux noticed at once. Batteries pulled out: standing still after 1.95 s. Hesitation: yes at first (it walked for only 28% of a 37 s push). None since the program asks the pad: a 16 s push, then 175 s of driving without a break. |
+| 1b | Delay shown on each phone (ms); reconnect after switching apps? | Galaxy Z Fold 7 with Brave: 5 to 14 ms; reconnects by itself, also after the screen went dark. iPhone: not tried yet. |
+| 1b | Does the phone lock while you drive by pad? | Yes: the Galaxy dimmed, then went dark after about 3 minutes. Set its screen timeout to 10 minutes. |
 | 2 | Connection board V1.0 or V2.0 | |
 | 3 | Battery channels as in the robot file, or swapped? | |
 | 6 | Rest height (mm) | |

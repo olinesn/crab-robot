@@ -16,6 +16,8 @@ How a walk is put together:
     unless the robot file turns it on.
   - The speed is what the sticks ask for, changed gradually, and held back whenever a foot on
     the floor would otherwise be dragged out of reach before its next step.
+  - A faster or slower setting chosen mid-walk changes the pace gradually too. At once, it would
+    put a raised foot somewhere else from one tick to the next.
   - When the sticks are let go, each foot returns to its rest spot and the cycle stops.
 
 This is the stock kit's biggest limit removed: its server walks one whole fixed step per
@@ -80,6 +82,7 @@ class Gait:
         self.idle = True
         self.twist = (0.0, 0.0, 0.0)    # the speed aimed for: forward, left (mm/s), turn (rad/s)
         self.held_back = 1.0            # share of that speed the legs allowed in the last tick
+        self._swing_s = self.cfg["swing_s"][self.speed - 1]     # follows the speed setting gradually
 
     # ---------------------------------------------------------------- settings
 
@@ -89,8 +92,8 @@ class Gait:
 
     @property
     def swing_s(self):
-        """Time one foot spends in the air."""
-        return self.cfg["swing_s"][self.speed - 1]
+        """Time one foot spends in the air, right now: on its way to what the speed setting says."""
+        return self._swing_s
 
     @property
     def period(self):
@@ -113,7 +116,10 @@ class Gait:
         return self.top_speed / max(math.hypot(x, y) for x, y in self.rest)
 
     def set_speed(self, speed):
+        """Choose the speed setting. If the robot is walking, its pace changes over accel_s."""
         self.speed = max(1, min(len(self.cfg["swing_s"]), int(speed)))
+        if self.idle:
+            self._swing_s = self.cfg["swing_s"][self.speed - 1]
 
     def set_pattern(self, name):
         """Change the pattern. If the robot is walking it stops first, then carries on."""
@@ -135,7 +141,10 @@ class Gait:
                 self.pattern_name, self._next_pattern = self._next_pattern, None
             else:
                 vx = vy = wz = 0.0                      # come to rest first
-        self.twist = self._ease(self._fit(vx, vy, wz), dt)
+        self._ease_pace(dt)
+        # Cut down again after easing: walking and turning fade separately, and while the pace slows
+        # each step gets longer, so the two together could ask for a longer step than allowed.
+        self.twist = self._fit(*self._ease(self._fit(vx, vy, wz), dt))
         vx, vy, wz = self.twist
         moving = math.hypot(vx, vy) > 0.5 or abs(wz) > 0.003
 
@@ -193,6 +202,7 @@ class Gait:
         if not moving and all(f.down and math.dist((f.x, f.y), r) <= SETTLED_MM
                               for f, r in zip(self.feet, self.rest)):
             self.idle, self.twist, self.held_back = True, (0.0, 0.0, 0.0), 1.0
+            self.set_speed(self.speed)                  # at rest the pace can change at once
         return ax, ay, aw
 
     # ---------------------------------------------------------------- the pieces
@@ -209,6 +219,12 @@ class Gait:
         dw = self.top_turn / self.cfg["accel_s"] * dt
         return tuple(now + max(-most, min(most, goal - now))
                      for now, goal, most in zip(self.twist, want, (dv, dv, dw)))
+
+    def _ease_pace(self, dt):
+        """Move the time of a step towards the speed setting's: from slowest to fastest in accel_s."""
+        times = self.cfg["swing_s"]
+        most = (max(times) - min(times)) / self.cfg["accel_s"] * dt
+        self._swing_s += max(-most, min(most, times[self.speed - 1] - self._swing_s))
 
     def _landing(self, rest, vx, vy, wz):
         """Where a foot should come down: half a stance's travel ahead of its rest spot."""
