@@ -139,7 +139,7 @@ From the repository's folder:
 cd code
 uv run --no-project --with pytest --with aiohttp --with pillow --with hypothesis python -m pytest -q
 ```
-That also runs the phone app's own tests (`node --test tests/js/`) when Node.js is installed. Nothing in them needs a robot, and time is a number the tests move forward themselves, so the whole suite takes about 25 seconds.
+That also runs the phone app's own tests (`node --test tests/js/`) when Node.js is installed. Nothing in them needs a robot, and time is a number the tests move forward themselves, so the whole suite takes under a minute.
 
 The files `tests/test_*_properties.py` state rules that must hold whatever the driver does, and Hypothesis makes up drives and messages to try them on: the same ones every time, unless `HYPOTHESIS_PROFILE=explore` asks for many new ones. Without Hypothesis these files are skipped.
 
