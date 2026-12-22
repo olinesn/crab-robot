@@ -161,7 +161,12 @@ warn_v = 6.8               # 3.4 V a cell: beep, show a warning
 stop_v = 6.4               # 3.2 V a cell: sit down, switch the servos off, refuse to stand
 absent_v = 4.0             # below this the set is switched off or missing, not flat
 smooth_s = 3.0             # readings are averaged over about this long (servo load makes them dip)
-enforce = true             # false = show the readings but never refuse to move
+unread_warn_s = 2          # no reading of the cells for this long: warn (banner, beep, rumble) and
+                           # don't stand up. Until then the last reading counts, so that one missed
+                           # reading is no alarm
+unread_sit_s = 10          # ...and for this long: sit down
+enforce = true             # false = show the readings, and warn when there are none, but never
+                           # refuse to move
 
 [safety]
 deadman_s = 0.5            # no message from whoever is driving for this long = sticks released

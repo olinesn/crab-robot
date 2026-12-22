@@ -313,6 +313,40 @@ def test_reader_survives_a_pad_it_cannot_make_sense_of(model, monkeypatch):
     assert 2.0 in rig.reader._quit.waits, "after a pause, not in a tight loop"
 
 
+def test_a_lost_battery_reading_shakes_the_pad_when_it_warns_and_harder_when_it_sits(model):
+    from types import SimpleNamespace
+
+    from crab.gamepad import PadReader
+    from helpers import Bench
+    shakes = []
+    evdev = SimpleNamespace(
+        ecodes=SimpleNamespace(FF_RUMBLE=80, EV_FF=21),
+        ff=SimpleNamespace(Trigger=lambda button, interval: None, Replay=lambda ms, delay: ms,
+                           Rumble=lambda strong_magnitude, weak_magnitude: strong_magnitude / 0xFFFF,
+                           EffectType=lambda ff_rumble_effect: ff_rumble_effect,
+                           Effect=lambda kind, number, direction, trigger, ms, strength: (strength, ms)))
+    pad = SimpleNamespace(erase_effect=lambda number: None, write=lambda *event: None,
+                          upload_effect=lambda effect: shakes.append(effect) or 1)
+    bench = Bench(model)
+    bench.stand()
+    reader = PadReader(bench.c)
+
+    def shaken(until):
+        """Run on until this event, let the pad hear of it, and -> how it was shaken meanwhile."""
+        shakes.clear()
+        bench.until(lambda: until in bench.events())
+        bench.run(0.2)
+        reader._rumble(evdev, pad)              # reads the events out of the robot's real state message
+        return list(shakes)
+
+    shaken("stood")
+    bench.hw.volts = None
+    (warned,) = shaken("battery_unread")
+    (sitting,) = shaken("battery_lost")
+    assert warned[0] >= 0.5 and warned[1] >= 200
+    assert sitting[0] > warned[0] and sitting[1] > warned[1]
+
+
 def test_finding_a_pad_skips_things_that_are_not_pads():
     keyboard = FakePad([], keys=[30, 31, 32], axes={})
     mouse_like = FakePad([], keys=[0x110], axes={ABS_X: (0, 1023), ABS_Y: (0, 1023)})

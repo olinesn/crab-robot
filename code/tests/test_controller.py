@@ -438,14 +438,131 @@ def test_enforce_off_shows_the_voltage_but_never_refuses(model):
     assert bench.hw.buzzing is False
 
 
-def test_an_unreadable_battery_does_not_stop_it(model):
-    class NoReader(SimHardware):
-        def read_battery(self):
-            return None
+def beeps_in(bench, seconds, intent=None):
+    """How often the buzzer starts to sound in this time."""
+    count = 0
+    for _ in range(round(seconds / DT)):
+        was = bench.hw.buzzing
+        bench.run(DT, intent)
+        count += bench.hw.buzzing and not was
+    return count
 
-    bench = Bench(model, NoReader())
+
+def test_a_lost_battery_reading_warns_then_sits_it_down_and_keeps_it_down(model):
+    """The cells are unprotected, so a robot that can't read them must not walk on for long."""
+    warn_s, sit_s = model.battery["unread_warn_s"], model.battery["unread_sit_s"]
+    late = 1.1      # asked twice a second: up to 0.5 s to the first missed read, and 0.5 s past the limit
+    bench = Bench(model)
     bench.stand()
-    assert bench.c.telemetry()["battery"] is None
+    bench.run(1.0, FORWARD)
+    assert bench.c.telemetry()["unread"] is None
+
+    bench.hw.volts = None                       # the battery reader stops answering, mid-walk
+    lost = bench.t
+    took = bench.until(lambda: "battery_unread" in bench.events(), intent=FORWARD)
+    assert warn_s <= took <= warn_s + late
+    assert bench.hw.buzzing, "it beeps at once"
+    bench.run(0.2, FORWARD)
+    assert bench.c.telemetry()["battery"] is None and bench.c.telemetry()["unread"] == "sit"
+    assert bench.c.mode == "active" and "battery_lost" not in bench.events(), "so far it only warns"
+
+    bench.until(lambda: bench.c.mode != "active", intent=FORWARD)
+    assert sit_s <= bench.t - lost <= sit_s + late
+    assert bench.c.mode == "sitting_down" and bench.events()[-1] == "battery_lost"
+    bench.until(lambda: bench.c.mode == "off", intent=FORWARD)
+    assert bench.hw.power is False
+    assert bench.events().count("battery_unread") == 1 and bench.events().count("battery_lost") == 1
+
+    bench.c.command("stand")
+    bench.run(0.5)
+    assert bench.c.mode == "off", "it refuses to stand on cells it can't read"
+    assert bench.events()[-1] == "battery_unread", "and says why"
+    assert 2 <= beeps_in(bench, 31) <= 3, "a short beep every 15 seconds"
+
+    bench.hw.volts = (7.9, 8.0)                 # the reader answers again
+    bench.run(1.0)
+    assert bench.c.telemetry()["battery"]["servo_state"] == "ok" and bench.c.telemetry()["unread"] is None
+    assert beeps_in(bench, 16) == 0
+    bench.stand()
+
+
+def test_one_missed_battery_read_is_no_alarm(model):
+    bench = Bench(model)
+    bench.stand()
+    bench.run(1.0, FORWARD)
+    seen = bench.events()
+    for _ in range(20):                         # every other read fails: a bad contact, say
+        bench.hw.volts = None
+        bench.run(0.5, FORWARD)
+        assert bench.c.telemetry()["battery"]["servo"] == 7.9, "the last reading counts until the alarm"
+        bench.hw.volts = (7.9, 8.0)
+        bench.run(0.5, FORWARD)
+    assert bench.c.mode == "active" and bench.events() == seen and not bench.hw.buzzing
+
+
+def test_a_dip_right_after_a_missed_read_is_not_mistaken_for_flat_cells(model):
+    bench = Bench(model)
+    bench.stand()
+    bench.run(1.0, FORWARD)
+    bench.hw.volts = None
+    bench.run(0.5, FORWARD)
+    bench.hw.volts = (5.9, 8.0)                 # eighteen servos pulling hard for a moment
+    bench.run(0.5, FORWARD)
+    bench.hw.volts = (7.9, 8.0)
+    bench.run(5.0, FORWARD)
+    assert bench.c.mode == "active"
+    assert "battery_flat" not in bench.events() and "battery_low" not in bench.events()
+
+
+def test_a_reading_that_returns_in_time_keeps_it_standing(model):
+    bench = Bench(model)
+    bench.stand()
+    bench.hw.volts = None
+    bench.run(model.battery["unread_sit_s"] - 1, FORWARD)
+    assert "battery_unread" in bench.events()
+    bench.hw.volts = (7.9, 8.0)
+    bench.run(model.battery["unread_sit_s"], FORWARD)
+    assert bench.c.mode == "active" and "battery_lost" not in bench.events()
+    bench.hw.volts = None                       # lost once more: the time counts from the start again
+    bench.run(model.battery["unread_sit_s"] - 1, FORWARD)
+    assert bench.c.mode == "active" and bench.events().count("battery_unread") == 2
+
+
+def test_a_robot_that_never_read_its_cells_refuses_to_stand(model):
+    bench = Bench(model, SimHardware())
+    bench.hw.volts = None
+    bench.run(3.0)
+    assert bench.events() == ["battery_unread"]
+    bench.run(10.0)
+    assert bench.events() == ["battery_unread"], "lying down already: nothing to sit down from"
+    bench.c.command("stand")
+    bench.run(0.5)
+    assert bench.c.mode == "off" and bench.hw.power is False
+
+
+def test_cells_lost_while_it_stands_up_sit_it_down_too(model):
+    bench = Bench(changed(model, battery={"unread_warn_s": 0.5, "unread_sit_s": 1.0}))
+    bench.run(0.1)
+    bench.hw.volts = None
+    bench.c.command("stand")
+    bench.run(0.1)
+    assert bench.c.mode == "standing_up"
+    bench.until(lambda: bench.c.mode == "sitting_down", limit_s=2)
+    bench.until(lambda: bench.c.mode == "off")
+    assert "stood" not in bench.events() and "battery_lost" in bench.events()
+
+
+def test_enforce_off_warns_about_unreadable_cells_but_never_stops(model):
+    bench = Bench(changed(model, battery={"enforce": False}))
+    bench.stand()
+    bench.hw.volts = None
+    assert beeps_in(bench, 3.0, FORWARD) >= 1
+    bench.run(30.0, FORWARD)
+    assert bench.c.mode == "active" and bench.events().count("battery_unread") == 1
+    assert bench.c.telemetry()["unread"] == "warn" and "battery_lost" not in bench.events()
+    bench.c.command("stop")
+    bench.run(0.1)
+    bench.stand()
 
 
 # ---------------------------------------------------------------- doing the safe thing unasked

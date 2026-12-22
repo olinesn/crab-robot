@@ -104,6 +104,7 @@ Clear two metres of floor. Start at speed 1.
 - [ ] **15. Cells:**
   - Walk until the low-cells warning (6.8 V) and note the minutes. Stop there and charge.
   - To see the stop rule without draining cells: under `[battery]` in `local.toml`, set `stop_v` to 0.2 V above the "servos" reading on screen, then, with the robot resting, `sudo systemctl restart crab-robot`. Pass: the screen says the cells are flat, it refuses to stand, and the buzzer sounds every 2 seconds. Remove the line afterwards and restart again.
+  - To see what a lost reading does: under `[hardware]` in `local.toml`, set `adc_address = 0x49`, where no chip answers, then, with the robot resting, `sudo systemctl restart crab-robot`. Pass: within about 3 seconds the screen says it can't read the cells' voltage, the buzzer beeps, and it refuses to stand. Remove the line afterwards and restart again. (Sitting down after 10 seconds without a reading can't be tried this way: only a simulated robot has done it.)
 - [ ] **16. Heat, after 10 minutes of walking:**
   - Touch the lift and knee servos: warm is fine, too hot to hold means shorter runs or a lower stance.
   - `vcgencmd measure_temp`: well under 80 °C, where a Pi 5 starts to slow itself down.

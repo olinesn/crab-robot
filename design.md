@@ -118,6 +118,7 @@ Top speeds follow from the settings in the robot file (longest step 70 mm). They
 | Nobody touches anything | sits down, servos off | 2 min (`idle_sit_s`) |
 | Servo cells under 6.8 V | warning on screen, rumble, a short beep every 15 s | — |
 | Servo cells under 6.4 V | sits down, refuses to stand, a long beep every 2 s | once the averaged reading is under 6.4 V: a few seconds |
+| The cells can't be read (the battery reader stops answering) | warning on screen, rumble, a beep at once and a short one every 15 s; refuses to stand. If it lasts, it sits down, servos off | warns after about 2 s (`unread_warn_s`), sits after about 10 s (`unread_sit_s`) |
 | A servo board stops answering | servo power off, "Fault" on screen | 0.5 s |
 | A servo board resets itself (its supply dipped) | servo power off, "Fault" on screen | 1 s |
 | Any error inside the control loop | servo power off, "Fault" on screen | the same update |
@@ -134,7 +135,8 @@ The cells are **unprotected**, so nothing but this software stops them being run
 - Warn at 6.8 V (3.4 V a cell). Stop at 6.4 V (3.2 V a cell): the robot sits down, cuts servo power and refuses to stand. The kit's own server only beeps, and only below 5.5 to 6 V.
 - Below 4.0 V a pair is taken as switched off or missing, not flat: the screen says "servos off".
 - The Pi's pair is shown and warned about, but never stops the walk: the Pi can't switch itself off.
-- All thresholds are in `[battery]` in the robot file. `enforce = false` shows the readings but never refuses to move.
+- If the cells can't be read at all, nothing would notice them running flat. So the robot warns, then sits down, and stands again only once a reading is back. One missed reading is no alarm: the last one counts for about 2 s.
+- All thresholds and times are in `[battery]` in the robot file. `enforce = false` shows the readings, and warns when there are none, but never refuses to move.
 - Charge the cells in a proper 18650 charger: the robot's USB port doesn't charge them. Don't leave cells in a robot you aren't using: the Pi's pair drains with S1 on.
 
 ## Why a web page instead of an app-store app

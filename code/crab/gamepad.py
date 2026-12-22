@@ -128,7 +128,8 @@ class PadReader(threading.Thread):
     """Finds a game pad on the robot, reads it, and keeps looking if it goes away."""
 
     RUMBLES = {"stood": (0.3, 120), "sat": (0.3, 120), "stopped": (1.0, 400), "fault": (1.0, 800),
-               "battery_low": (0.6, 300), "battery_flat": (1.0, 800), "servo_power_off": (0.6, 300)}
+               "battery_low": (0.6, 300), "battery_flat": (1.0, 800), "battery_unread": (0.6, 300),
+               "battery_lost": (1.0, 800), "servo_power_off": (0.6, 300)}
 
     def __init__(self, controller, clock=time.monotonic):
         super().__init__(name="pad", daemon=True)

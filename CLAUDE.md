@@ -16,19 +16,13 @@ A Freenove Big Hexapod kit (FNK0052) on a Raspberry Pi 5, driven with an Xbox pa
   - **Stopping or restarting the robot program once it is switched on** (bench step 9). A standing robot then sits down and goes limp. `code/deploy.sh --restart` does that, and bench commands such as `check` need the program stopped, so from step 9 on these wait for the go too.
 - **Reading logs and running the tests never need a go-ahead.** Neither does copying or checking while the program is still switched off.
 - **Over ssh to the Pi** (the owner agreed on 22 December 2026, and gives the address): a session may copy files and read logs on its own. Everything under the first rule still waits for the go.
-- **Add nothing that only a simulator can check** until bench steps 1b to 11 have reported back. The list under "Open before the robot program is switched on" is the exception.
+- **Add nothing that only a simulator can check** until bench steps 1b to 11 have reported back.
 - **Before building anything new:** ask what is assembled and powered, test first what needs no robot, show the design in a few lines, and offer `/architect:review` before the first file.
 - **Tests** take about 15 seconds and need no robot. From `code/`:
   `uv run --no-project --python 3.11 --with pytest --with aiohttp --with pillow python -m pytest -q`
   On the owner's Mac a hook refuses that command unless it ends with `# rig: skip quick unit tests, about 15 s, not LUCID`.
   The phone app's own tests: `node --test tests/js/`. A fix adds a test that fails before it; new behaviour comes with a test.
 - **Freenove's code is CC BY-NC-SA 3.0.** Read facts from it; never copy it. This repository is Apache-2.0. The reference servo angles in `code/tests/data/` are a hand copy of the kit's formulas, checked for real only by bench steps 4, 5 and 8.
-
-## Open before the robot program is switched on (bench step 9)
-
-Found by a review on 22 December 2026. Each needs a test that fails first. Remove an entry when it is done.
-
-1. **A lost battery reading must warn, then sit** (the owner's choice). Banner, beep and rumble at once. If the reading stays missing for about 10 seconds, the robot sits down and won't stand until it can read the cells again. Today it carries on with only a "battery unread" label, and `test_an_unreadable_battery_does_not_stop_it` holds that old behaviour. Add the new row to "What stops the robot" in `design.md`.
 
 ## How the work is split
 

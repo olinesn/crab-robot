@@ -33,7 +33,7 @@ JSON text over one WebSocket at `/ws`. **Any program that speaks these can drive
 | to the robot | `{"t":"cmd","name":"speed","value":"up"}` | a button. Names: `stand`, `sit`, `toggle`, `stop`, `speed` (up, down or 1–3), `height` (up, down or mm), `gait` (next or a name), `camera_mode` (toggle, true or false), `center`, `beep` |
 | to the robot | `{"t":"ping","id":7}` | once a second; answered with `pong`, which gives the delay shown on screen |
 | from the robot | `{"t":"hello","you":"app-1","robot":{…}}` | once: this screen's name, the robot's name, where its legs are, its gaits |
-| from the robot | `{"t":"state", …}` | 10 times a second: mode, who is driving, speed, gait, how fast it is really walking, head angles, every foot, cells, fault, recent events, pad, camera |
+| from the robot | `{"t":"state", …}` | 10 times a second: mode, who is driving, speed, gait, how fast it is really walking, head angles, every foot, cells (and whether they can't be read), fault, recent events, pad, camera |
 
 The video is `/video.mjpg`. `/api/info` and `/api/login` handle the PIN.
 
@@ -160,11 +160,11 @@ CI runs that script on Debian Bookworm and Trixie too.
 ## Tested here, and not yet
 
 **Tested here** (a Mac, simulated robot, 22 December 2026):
-- 322 Python tests pass on Python 3.11, 3.13 and 3.14, and 46 app tests on Node 26.
+- 330 Python tests pass on Python 3.11, 3.13 and 3.14, and 48 app tests on Node 26.
 - The servo angles match a hand copy of the kit's formulas to within 0.0001°, and to within 0.002° with a calibration loaded, over 120 foot positions. (The kit's code then rounds to whole degrees; this doesn't.) The copy itself is unchecked until bench steps 4, 5 and 8.
 - In all three gaits at all three speeds, and with the sticks thrown about at random: no foot on the floor slides, and no joint leaves its limits.
 - The whole program, started as a real process with `--sim`: stands, walks, streams video, and sits down when told to stop.
-- The page in a real browser at phone size against the simulated robot: stand, walk and aim the head by keys and by the on-screen sticks (with a mouse and with made-up finger events, not a real finger), STOP, help, PIN, low-cells warning, upright and sideways.
+- The page in a real browser at phone size against the simulated robot: stand, walk and aim the head by keys and by the on-screen sticks (with a mouse and with made-up finger events, not a real finger), STOP, help, PIN, low-cells warning, the warning and sitting down when the cells can't be read, upright and sideways.
 - A pad means the same on the phone as on the robot: the same stick positions give the same intent through both paths.
 
 **Not tested yet:**
