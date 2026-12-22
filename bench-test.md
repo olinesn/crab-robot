@@ -29,6 +29,7 @@ This needs only the Pi 5, the Xbox pad and your phones. Do it first. It tries th
   - On each phone: note the delay shown, switch to another app for a minute and come back, and add the page to the Home Screen.
   - Drive by pad for 3 minutes without touching the phone. If the phone locks, the video stops: set its auto-lock longer.
   - Run `check` once more with the pad on: under its name it says "answers when asked", and the camera reads "ov5647". If the pad doesn't answer, tell the session. The camera: on 22 December 2026 it read "none found" because its ribbon cable wasn't seated well, not because Freenove's setup was missing: shut the Pi down, unplug it, seat the cable again, and start the Pi. It only looks for a camera when it starts.
+  - The Pi's USB supply: a 3 A one was too weak for a moment just after the Pi started, twice on 22 December 2026 (about 2 s, then 6 s), and never later. The official one gives 5 A. `vcgencmd get_throttled` shows `0x0` if it has not happened since the last start.
   - If a phone can't open the page at all, see "No shared Wi-Fi" in [software.md](software.md).
 
 ## On the Pi: robot on a box, feet in the air
@@ -101,7 +102,7 @@ Clear two metres of floor. Start at speed 1.
   - Note the lowest "servos" voltage shown while walking on fresh cells. A low-cells warning on fresh cells means the reading or the thresholds are off.
 - [ ] **12. Pad lost** (it is asked whether it is still there), with the pad paired to the Pi. Step 1b did this on the pretend robot; now the real one walks:
   - Hold the left stick fully forward, as still as you can, for 30 s. Pass: the walk never hesitates, and the log has no "no news and no answer from the pad" line.
-  - While walking, keep rolling the stick in circles and pull the pad's batteries out. Pass: the robot stands still within about 2 s. Note the time. Also try it by walking away with the pad until it is out of range.
+  - While walking, keep rolling the stick in circles and pull the pad's batteries out. Pass: the robot stands still within about 2 s. Note the time. Also try it by walking away with the pad until it is out of range. **Let go of the stick before you come back:** with a stick held, the robot walks on as soon as the pad is back.
   - While walking with the stick held, switch the pad off (hold the Xbox button about 6 s). Pass: it stops at once when the pad's light goes out.
   - Skip this with the pad paired to a phone: the owner chose on 22 December 2026 to pair it only to the robot. A page can't ask the pad, so the walk would probably stutter when the stick is held very still (not measured).
   - Hesitations with the pad paired to the Pi, or no stop → tell the session, with the last lines of the log.
@@ -127,7 +128,7 @@ Clear two metres of floor. Start at speed 1.
 |---|---|---|
 | 1b | The last line of `python3 -m pytest -q` on the Pi (passed, skipped, failed, seconds) | 492 passed, 10 skipped, none failed, 66.82 s (`main` at 018434d) |
 | 1b | Did the pad pair with the Pi and stay connected? | Yes, on the second try: the first said connected, but `check` didn't list the pad ([software.md](software.md) says what to do). Then no drop in 40 minutes, except when its batteries were pulled or it was switched off. |
-| 1b | Seconds to stop after the pad is switched off; any hesitation in 30 s of steady stick? | Switched off: Linux noticed at once. Batteries pulled out: standing still after 1.95 s. Hesitation: yes at first (it walked for only 28% of a 37 s push). None since the program asks the pad: 175 s of driving without a break, and later a 40.6 s push. The pad said nothing for 38.3 s of that push, and the walk never slowed (159.1 mm/s in all 390 state messages, counted from 1.5 s after the push began). |
+| 1b | Seconds to stop after the pad is switched off; any hesitation in 30 s of steady stick? | Switched off: Linux noticed at once. Batteries pulled out: standing still after 1.95 s. Hesitation: yes at first (it walked for only 28% of a 37 s push). None since the program asks the pad: 175 s of driving without a break, and later a 40.6 s push. The pad said nothing for 38.3 s of that push, and the walk never slowed (159.1 mm/s in all 390 state messages, counted from 1.5 s after the push began). Walked out of range with the stick rolling: standing still 1.9 s after the pad's last word, while Linux took 7.6 s to notice. Back in range with the stick held, the walk went on within about 0.1 s. |
 | 1b | Delay shown on each phone (ms); reconnect after switching apps? | Galaxy Z Fold 7 with Brave: 5 to 14 ms; reconnects by itself, also after the screen went dark. iPhone: not tried yet. |
 | 1b | Does the phone lock while you drive by pad? | Yes: the Galaxy dimmed, then went dark after about 3 minutes. Set its screen timeout to 10 minutes. |
 | 2 | Connection board V1.0 or V2.0 | |
