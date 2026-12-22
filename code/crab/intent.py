@@ -11,7 +11,14 @@ Directions follow the usual robot convention: forward, left and counter-clockwis
 from __future__ import annotations
 
 import math
+import sys
 from dataclasses import dataclass
+
+
+def is_number(v):
+    """True for a number the robot can calculate with. False for true and false, NaN, the infinities,
+    and whole numbers too big for a float, which JSON allows and math.isfinite() fails on."""
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and abs(v) <= sys.float_info.max
 
 
 @dataclass(frozen=True)
@@ -35,13 +42,11 @@ class Intent:
         """Build an Intent from a decoded JSON message, ignoring anything that isn't a sane number."""
         def stick(key):
             v = msg.get(key, 0.0)
-            ok = isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
-            return max(-1.0, min(1.0, float(v))) if ok else 0.0
+            return max(-1.0, min(1.0, float(v))) if is_number(v) else 0.0
 
         def angle(key):
             v = msg.get(key)
-            ok = isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
-            return max(-math.pi, min(math.pi, float(v))) if ok else None
+            return max(-math.pi, min(math.pi, float(v))) if is_number(v) else None
 
         return cls(stick("forward"), stick("left"), stick("turn"), stick("pan"), stick("tilt"),
                    angle("pan_to"), angle("tilt_to"))

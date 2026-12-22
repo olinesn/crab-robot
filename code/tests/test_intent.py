@@ -27,6 +27,7 @@ def test_from_message_limits_and_drops_nonsense():
     assert intent.tilt == 0.0, "true is not a stick position"
     assert intent.pan_to == math.pi
     assert intent.tilt_to is None
+    assert Intent.from_message({"forward": 10 ** 400, "pan_to": -10 ** 400}) == NEUTRAL, "too big for a float"
     assert Intent.from_message({"forward": None, "left": [1], "turn": {"a": 1}}) == NEUTRAL
 
 
