@@ -453,6 +453,23 @@ def test_someone_else_guessing_does_not_lock_the_owner_out(model, monkeypatch):
     with_server(scenario, model, pin="2468")
 
 
+@pytest.mark.parametrize("origin", ["http://evil.example", "null"])
+def test_a_site_open_on_the_owners_phone_cannot_lock_that_phone_out(model, origin):
+    # Such a page can't read the answers, but it can send: its wrong PINs come from the phone's own address.
+    async def scenario(client, server, controller):
+        async with asyncio.timeout(0.9):                # turned away at once, not after a wrong PIN's wait
+            for _ in range(20):
+                reply = await client.post("/api/login", data='{"pin": "0000"}',
+                                          headers={"Origin": origin, "Content-Type": "text/plain"})
+                assert reply.status == 403
+        assert await let_in(client, right_cookie("2468")) is True
+        async with asyncio.timeout(0.5):
+            own = await client.post("/api/login", json={"pin": "2468"},
+                                    headers={"Origin": f"http://{client.host}:{client.port}"})
+        assert own.status == 200, "and the app itself can still give the PIN"
+    with_server(scenario, model, pin="2468")
+
+
 def test_the_list_of_guessers_does_not_grow_for_ever(model):
     async def scenario(client, server, controller):
         for n in range(5000):
