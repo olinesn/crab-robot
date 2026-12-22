@@ -17,10 +17,10 @@ Keep a hand near switch **S2 (LOAD)**: it cuts servo power whatever the software
 
 This needs only the Pi 5, the Xbox pad and your phones. Do it first. It tries the parts most likely to go wrong (the pad on a Pi 5, the setup script, real phones) while a problem costs minutes.
 
-- [ ] **1b. The Pi drives a pretend robot:** (done on 22 December 2026, except the second phone, an iPhone: its delay, reconnecting, and the Home Screen)
+- [ ] **1b. The Pi drives a pretend robot:** (done on 22 December 2026, except two things for the next sitting, both on the pretend robot: the second phone, an iPhone; and the full 30 s of steady stick with the new pad check, whose longest push so far was 16 s)
   - Copy the code to the Pi and run `bash setup_pi.sh` there, then reboot. Write down the PIN it shows at the end.
   - `python3 -m pytest -q`: the program's own tests, with the web library the Pi really has. They move nothing and leave the PIN and settings alone. Pass: "passed", none "failed". About ten are skipped, which is right: the phone app's tests need Node.js, and two tests read this checklist; neither is on the Pi.
-  - `python3 -m crab check`. Pass for now: I2C speed 400 kHz. The servo boards and the battery reader read MISSING while the Pi is not on the robot's board. If it already is, they read found, also with no cells in: that is fine too. The camera reads "ov5647". If it reads "none found" though it is plugged in: shut the Pi down, unplug it, seat the ribbon cable again, and start the Pi. It only looks for a camera when it starts.
+  - `python3 -m crab check`. Pass for now: I2C speed 400 kHz. The servo boards and the battery reader read MISSING while the Pi is not on the robot's board. If it already is, they read found, also with no cells in: that is fine too. The camera may read "none found" even when plugged in: Freenove's own setup, done when you build the kit, sets it up.
   - Pair the pad with the Pi ([software.md](software.md)). `check` then lists it.
   - With the Pi on the robot's board and no cells in, `check` calls both pairs of cells "absent": about 0.1 V for the servos and 4.0 V for the Pi, which is its USB supply.
   - `python3 -m crab --sim`, then open `http://<the Pi's name>.local:8080` on each phone, on the Wi-Fi the robot will use. Give the PIN.
@@ -28,15 +28,21 @@ This needs only the Pi 5, the Xbox pad and your phones. Do it first. It tries th
   - Do both checks of step 12 here: 30 s of steady stick, then the pad switched off mid-walk.
   - On each phone: note the delay shown, switch to another app for a minute and come back, and add the page to the Home Screen.
   - Drive by pad for 3 minutes without touching the phone. If the phone locks, the video stops: set its auto-lock longer.
+  - Run `check` once more with the pad on: under its name it says "answers when asked", and the camera reads "ov5647". If the pad doesn't answer, tell the session. The camera: on 22 December 2026 it read "none found" because its ribbon cable wasn't seated well, not because Freenove's setup was missing: shut the Pi down, unplug it, seat the cable again, and start the Pi. It only looks for a camera when it starts.
   - If a phone can't open the page at all, see "No shared Wi-Fi" in [software.md](software.md).
 
 ## On the Pi: robot on a box, feet in the air
 
 The kit is built, tested and calibrated with Freenove's tutorial. `setup_pi.sh` has run (step 1b). The robot program is not switched on yet, so the bench commands have the boards to themselves. If you did switch it on, stop it first: `sudo systemctl stop crab-robot`.
 
+**Before step 4, the first one that gives a servo power:**
+
+- **Put the current code on the Pi.** Merging a pull request doesn't do that: `bash code/deploy.sh <user>@<the Pi's name>.local` does. The owner chose on 22 December 2026 to have every open fix on it: merge the branches of all open pull requests in a throwaway copy, run the tests there, and copy from it. Then run `setup_pi.sh` again if it has changed, and the tests on the Pi.
+- **If ssh drops while a servo has power, it can stay powered.** Switch S2 off, or log in again and run `python3 -m crab release`. Press Ctrl+C once only. (olinesn/crab-robot#16 makes the servos let go by themselves, once it is on the Pi.)
+
 - [ ] **2. What is connected:**
   - `python3 -m crab check`. It moves nothing.
-  - Pass: both servo boards and the battery reader "found"; I2C speed 400 kHz; the camera named; the pad listed if it is paired and on.
+  - Pass: both servo boards and the battery reader "found"; I2C speed 400 kHz; the camera named; the pad listed if it is paired and on, with "answers when asked" under it.
   - Note which connection board the kit has, V1.0 or V2.0 (Freenove's README shows a picture of each). Their code treats both the same for the servos, the cells, servo power and the buzzer. Only the LED strip differs, and this program doesn't use it.
 - [ ] **3. Which battery reading is which:**
   - `check` shows both pairs, each 7 to 8.4 V on charged cells.
@@ -76,6 +82,7 @@ The kit is built, tested and calibrated with Freenove's tutorial. `setup_pi.sh` 
   - Pass: the legs wake one after another, opposite corners first, then all push down to the standing pose together.
   - Push the walk stick a little: the legs step in the air. Try all three gaits at speed 1, sideways, and turning.
   - STOP: everything limp.
+  - **A lost pad, before the robot is on the floor.** Switch the pad off and on again, stand the robot up with A, and keep rolling the left stick in circles, so that the legs step in the air. Then pull the pad's batteries out. Pass: the legs stand still within about 2 s. `journalctl -u crab-robot -n 30` says "the pad answers when asked" for each time it connected. It is the first time the pad is asked by the program as a service: if the legs step on for 3 s or more, stay off the floor and tell the session.
 
 ## On the floor
 
@@ -93,7 +100,7 @@ Clear two metres of floor. Start at speed 1.
   - Hold the left stick fully forward, as still as you can, for 30 s. Pass: the walk never hesitates, and the log has no "no news and no answer from the pad" line.
   - While walking, keep rolling the stick in circles and pull the pad's batteries out. Pass: the robot stands still within about 2 s. Note the time. Also try it by walking away with the pad until it is out of range.
   - While walking with the stick held, switch the pad off (hold the Xbox button about 6 s). Pass: it stops at once when the pad's light goes out.
-  - Repeat these with the pad paired to the phone and the page open. Expect the walk to stutter when the stick is held very still: a page can't ask the pad.
+  - Skip this with the pad paired to a phone: the owner chose on 22 December 2026 to pair it only to the robot. A page can't ask the pad, so the walk would probably stutter when the stick is held very still (not measured).
   - Hesitations with the pad paired to the Pi, or no stop → tell the session, with the last lines of the log.
 - [ ] **13. Losing the driver:**
   - Walk with a touch stick held, then lock the phone. Pass: stops at once.
