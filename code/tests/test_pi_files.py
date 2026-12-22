@@ -21,6 +21,7 @@ SERVICE = (CODE_DIR / "crab-robot.service").read_text()
 
 # What the program and its tests import that Python doesn't come with -> the Raspberry Pi OS package it is in.
 PACKAGES = {"aiohttp": "python3-aiohttp", "evdev": "python3-evdev", "gpiozero": "python3-gpiozero",
+            "dbus": "python3-dbus",     # asks a pad over Bluetooth whether it is still there
             "picamera2": "python3-picamera2", "libcamera": "python3-picamera2",     # comes with it
             "PIL": "python3-pil",       # the test card of --sim, which bench step 1b runs on the Pi
             "pytest": "python3-pytest", "_pytest": "python3-pytest"}        # step 1b runs the tests there too

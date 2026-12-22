@@ -97,7 +97,8 @@ def run(a, model):
     if not a.no_pad:
         if importlib.util.find_spec("evdev"):
             from .gamepad import PadReader
-            pad = PadReader(controller)
+            from .padlink import connect
+            pad = PadReader(controller, link_to=connect)
             pad.start()
         else:
             log.info("python3-evdev is not installed here, so a pad paired to this computer is "

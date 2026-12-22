@@ -1,0 +1,125 @@
+"""Asking the pad whether it is still there. The Bluetooth side is what a real Pi listed for a real pad."""
+import json
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from crab import padlink
+
+BLUEZ = json.loads((Path(__file__).parent / "data" / "xbox_pad_on_a_pi.json").read_text())["bluez"]
+ADDRESS = "00:00:5e:00:53:01"          # evdev gives it in small letters, BlueZ in capitals
+PAD = "/org/bluez/hci0/dev_00_00_5E_00_53_01"
+
+
+class FakeDbus:
+    """Stands where Python's dbus module would, with the real pad's objects on the bus."""
+
+    def __init__(self, objects=BLUEZ):
+        self.objects, self.reads, self.buses, self.gone = objects, [], [], False
+
+    def SystemBus(self, private):
+        assert private, "shared with nothing else: the asking thread uses it alone"
+        self.buses.append(SimpleNamespace(
+            get_object=lambda service, path, introspect=True: (service, str(path)), closed=False))
+        self.buses[-1].close = lambda bus=self.buses[-1]: setattr(bus, "closed", True)
+        return self.buses[-1]
+
+    def Dictionary(self, content, signature):
+        assert (content, signature) == ({}, "sv"), "BlueZ takes nothing else, and dbus can't guess it"
+        return content
+
+    def Interface(self, proxy, name):
+        service, path = proxy
+        assert service == "org.bluez"
+        if name == "org.freedesktop.DBus.ObjectManager":
+            assert path == "/"
+            return SimpleNamespace(GetManagedObjects=lambda: self.objects)
+        assert name in self.objects[path]
+
+        def read(options, timeout):
+            self.reads.append(path)
+            if self.gone:
+                raise RuntimeError("org.freedesktop.DBus.Error.NoReply")
+            return b"\x02\x5e\x04\x13\x0b\x09\x05"           # what the real pad answers
+        return SimpleNamespace(ReadValue=read)
+
+
+def test_it_finds_the_real_pads_product_number():
+    path = padlink.find_question(BLUEZ, ADDRESS)
+    assert path == PAD + "/service0009/char000c"
+    assert "read" in BLUEZ[path][padlink.CHARACTERISTIC]["Flags"]
+
+
+def test_it_never_asks_another_device():
+    other = {path.replace(PAD, PAD[:-2] + "02"): what for path, what in BLUEZ.items()}
+    other[PAD[:-2] + "02"] = {padlink.DEVICE: {"Address": "00:00:5E:00:53:02"}}
+    both = {**other, **BLUEZ}
+    assert padlink.find_question(both, ADDRESS).startswith(PAD + "/")
+    with pytest.raises(LookupError):
+        padlink.find_question(other, ADDRESS)
+    with pytest.raises(LookupError):
+        padlink.find_question({PAD: BLUEZ[PAD]}, ADDRESS)       # an old pad: paired, but nothing to read
+
+
+def test_an_answer_is_noted_with_its_time_and_no_answer_is_not():
+    dbus, now = FakeDbus(), [100.0]
+    link = padlink.PadLink(padlink.BluezQuestion(dbus, ADDRESS), clock=lambda: now[0])
+    assert link.answered is None
+    link.ask()
+    assert link.answered == 100.0
+    now[0], dbus.gone = 105.0, True
+    link.ask()
+    assert link.answered == 100.0, "the last sign of life was then"
+    now[0], dbus.gone = 106.0, False
+    link.ask()
+    assert link.answered == 106.0
+    assert len(dbus.reads) == 3 and len(dbus.buses) == 1
+
+
+def test_it_asks_only_when_wanted_and_closes_its_line_when_stopped():
+    dbus = FakeDbus()
+    link = padlink.PadLink(padlink.BluezQuestion(dbus, ADDRESS))
+    waits = []
+
+    class Wanted:                       # the test's own clockwork: wanted three times, then stopped
+        def wait(self):
+            waits.append("wanted")
+            if len(waits) == 4:
+                link.stop()
+
+        def set(self):
+            pass
+
+        clear = set
+
+    link._wanted = Wanted()
+    link._quit.wait = lambda seconds: waits.__setitem__(-1, seconds)
+    link.run()
+    assert len(dbus.reads) == 3
+    assert waits[:3] == [padlink.ASK_EVERY_S] * 3, "a pause after each question"
+    assert dbus.buses[0].closed
+
+
+def test_a_pad_on_a_cable_is_not_asked(monkeypatch):
+    monkeypatch.setitem(sys.modules, "dbus", FakeDbus())
+    assert padlink.connect(SimpleNamespace(info=SimpleNamespace(bustype=0x03), uniq=ADDRESS)) is None
+    assert padlink.connect(SimpleNamespace(info=SimpleNamespace(bustype=0x05), uniq="")) is None
+
+
+def test_without_the_dbus_package_the_pad_still_drives(monkeypatch, caplog):
+    monkeypatch.setitem(sys.modules, "dbus", None)              # importing it fails
+    assert padlink.connect(SimpleNamespace(info=SimpleNamespace(bustype=0x05), uniq=ADDRESS)) is None
+    assert "python3-dbus" in caplog.text
+
+
+def test_a_bluetooth_pad_gets_a_running_link(monkeypatch):
+    monkeypatch.setitem(sys.modules, "dbus", FakeDbus())
+    link = padlink.connect(SimpleNamespace(info=SimpleNamespace(bustype=0x05), uniq=ADDRESS))
+    try:
+        assert link.is_alive() and link.daemon, "it must not keep the program from ending"
+    finally:
+        link.stop()
+        link.join(5)
+    assert not link.is_alive()
