@@ -36,6 +36,8 @@ WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 STATE_EVERY_S = 0.1
 WRONG_PIN_DELAY_S = 1.0     # a wrong PIN is answered this slowly, which makes guessing slow
 FRAME_WAIT_S = 1.0          # how long a video viewer waits for a picture before checking it is still wanted
+VIEWER_STUCK_S = 10.0       # a video viewer that takes nothing in for this long is given up: out of range, or frozen
+HANG_UP_S = 2.0             # stopping: connections still open after this are cut. The robot sits down only afterwards
 COOKIE = "crab_session"
 PASS_ROUNDS = 100_000       # work spent turning the PIN into the cookie, so the cookie does not hand out the PIN
 COMMANDS = {"stand", "sit", "toggle", "stop", "speed", "height", "gait", "camera_mode", "center", "beep"}
@@ -178,16 +180,27 @@ class Server:
         self.camera.add_viewer()
         try:
             number = 0
-            while not self.camera.error and not self._closing:
+            while not self.camera.error and not self._closing and _connected(request):
                 number, jpeg = await loop.run_in_executor(None, self.camera.hub.wait, number, FRAME_WAIT_S)
                 if jpeg is not None:
-                    await response.write(b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: "
-                                         + str(len(jpeg)).encode() + b"\r\n\r\n" + jpeg + b"\r\n")
+                    await asyncio.wait_for(
+                        response.write(b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: "
+                                       + str(len(jpeg)).encode() + b"\r\n\r\n" + jpeg + b"\r\n"), VIEWER_STUCK_S)
+        except asyncio.TimeoutError:
+            log.info("a video viewer at %s stopped taking pictures: hung up", request.remote)
+            if _connected(request):
+                request.transport.abort()       # what is still waiting to be sent would never leave
         except (ConnectionError, asyncio.CancelledError):
             pass                                # the viewer went away
         finally:
             self.camera.remove_viewer()
         return response
+
+
+def _connected(request):
+    """False once the other end has hung up. A handler isn't told: without asking, it only finds out
+    when it next sends something."""
+    return request.transport is not None and not request.transport.is_closing()
 
 
 def _read(text):
@@ -223,4 +236,11 @@ async def serve(server, host, port, stop, ssl_context=None):
     try:
         await stop.wait()
     finally:
-        await runner.cleanup()
+        # A phone that dropped off the Wi-Fi would hold this up for minutes, with the robot still standing.
+        cleanup = asyncio.ensure_future(runner.cleanup())
+        await asyncio.wait([cleanup], timeout=HANG_UP_S)
+        if not cleanup.done():
+            for connection in runner.server.connections:
+                if connection.transport is not None:
+                    connection.transport.abort()
+        await cleanup
