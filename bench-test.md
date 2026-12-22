@@ -21,8 +21,8 @@ This needs only the Pi 5, the Xbox pad and your phones. Do it first. It tries th
   - Copy the code to the Pi and run `bash setup_pi.sh` there, then reboot. Write down the PIN it shows at the end.
   - `python3 -m pytest -q`: the program's own tests, with the web library the Pi really has. They move nothing and leave the PIN and settings alone. Pass: "passed", none "failed". About ten are skipped, which is right: the phone app's tests need Node.js, and two tests read this checklist; neither is on the Pi.
   - `python3 -m crab check`. Pass for now: I2C speed 400 kHz. The servo boards and the battery reader read MISSING while the Pi is not on the robot's board. If it already is, they read found, also with no cells in: that is fine too. The camera may read "none found" even when plugged in: Freenove's own setup, done when you build the kit, sets it up.
-  - Pair the pad with the Pi ([software.md](software.md)). `check` then lists it, and says that it answers when asked.
-  - The camera should read "ov5647". On 22 December 2026 it read "none found" because its ribbon cable wasn't seated well, not because Freenove's setup was missing: shut the Pi down, unplug it, seat the cable again, and start the Pi. It only looks for a camera when it starts.
+  - Pair the pad with the Pi ([software.md](software.md)). `check` then lists it.
+  - Under the pad's name, `check` says "answers when asked". The camera should read "ov5647". On 22 December 2026 it read "none found" because its ribbon cable wasn't seated well, not because Freenove's setup was missing: shut the Pi down, unplug it, seat the cable again, and start the Pi. It only looks for a camera when it starts.
   - `python3 -m crab --sim`, then open `http://<the Pi's name>.local:8080` on each phone, on the Wi-Fi the robot will use. Give the PIN.
   - Pass: A on the pad stands the drawn robot up and the pad rumbles; the left stick walks it and the right stick turns the test card; the screen says "the robot's pad is driving".
   - Do both checks of step 12 here: 30 s of steady stick, then the pad switched off mid-walk.
