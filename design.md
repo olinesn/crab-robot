@@ -103,7 +103,7 @@ Top speeds follow from the settings in the robot file (longest step 70 mm). They
 | wave | 1 | 2.8 cm/s | 3.9 cm/s | 5.0 cm/s |
 
 - Turning on the spot: 28, 39 and 50 °/s in tripod.
-- The fastest any servo is asked to turn while walking is about 190, 270 and 350 °/s at speeds 1, 2 and 3 (tripod). **Whether the kit's servos keep up at speed 3 is unknown**: their speed isn't published. Bench step 11 answers it.
+- The fastest any servo is asked to turn while walking is about 190, 270 and 350 °/s at speeds 1, 2 and 3 (tripod), and up to about 405 °/s when the sticks are moved about at random. **Whether the kit's servos keep up at speed 3 is unknown**: their speed isn't published. Bench step 11 answers it.
 - If feet scuff as they land, set `dwell` in the robot file (0.08 to 0.12): feet then come straight down for the last few millimetres, at the cost of 25–40 % more servo speed.
 
 ## What stops the robot
