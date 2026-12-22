@@ -166,14 +166,14 @@ CI runs that script on Debian Bookworm and Trixie too.
 - In all three gaits at all three speeds, and with the sticks thrown about at random: no foot on the floor slides, and no joint leaves its limits.
 - The whole program, started as a real process with `--sim`: stands, walks, streams video, and sits down when told to stop.
 - The page in a real browser at phone size against the simulated robot: stand, walk and aim the head by keys and by the on-screen sticks (with a mouse and with made-up finger events, not a real finger), STOP, help, PIN, low-cells warning, the warning and sitting down when the cells can't be read, upright and sideways.
+- **On the robot's own Pi** (Pi 5 with 8 GB, Raspberry Pi OS 64-bit, Trixie, 22 December 2026): `deploy.sh` copied the code, `setup_pi.sh` ran without errors, and the tests gave 320 passed, 10 skipped in 19 seconds. `check` found the servo boards and the battery reader.
 - A pad means the same on the phone as on the robot: the same stick positions give the same intent through both paths.
 
 **Not tested yet:**
-- **Anything on the real robot.** The board driver, the camera, the pins and the real pad reader have never run on a Pi.
+- **Anything that moves the robot.** On the Pi only `check` has used the board, and it only reads. The servos, the servo power switch, the buzzer, the camera and the real pad reader have never been used.
 - **A real Xbox pad**, on the Pi or through a phone. The research found no confirmed report of one on a Pi 5 over Bluetooth.
 - **Real phones.** The page has only run in a desktop browser.
-- **Raspberry Pi OS itself, on the Pi's own kind of processor (arm64).** The tests pass in CI with the web library of both Debian releases it is built on (aiohttp 3.8.4 on Bookworm, 3.11.16 on Trixie), but on ordinary PC processors. Bench step 1b runs them on the Pi.
-- **`setup_pi.sh`, the service file, and `deploy.sh` to a real Pi.** They are checked for syntax and against the program. The update script has run in full only against a pretend Pi on this Mac: real copying, stand-ins for `ssh` and `systemctl`.
+- **The robot program as a service, and `deploy.sh --restart`.** The service is installed on the Pi but has not been switched on. The restart has run only against a pretend Pi: real copying, stand-ins for `ssh`, `sudo` and `systemctl`.
 
 ## Open questions, and the fallback for each
 

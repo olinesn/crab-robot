@@ -4,7 +4,7 @@ A Freenove Big Hexapod kit (FNK0052) on a Raspberry Pi 5, driven with an Xbox pa
 
 ## Where it stands
 
-- **As of 22 December 2026 nothing has run on a Pi or on the robot.** All tests are on a simulated robot. Update this line when that changes.
+- **As of 22 December 2026 this program has never moved the robot.** The tests, on a simulated robot, pass on the robot's own Pi too, and `check` has read its chips there. Update this line when that changes.
 - **Next is [bench-test.md](bench-test.md), from step 1b**, which needs only the Pi, the pad and the phones. The owner does the steps in person and brings back the "Numbers to bring back" table.
 - This robot's own settings live on the Pi in `local.toml` and `calibration.json`. `code/deploy.sh` copies code changes there without touching them, and restarts the robot program only when given `--restart`.
 - The repository is public on GitHub (`olinesn/crab-robot`), so anyone can read what is pushed.

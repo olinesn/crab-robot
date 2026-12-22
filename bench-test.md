@@ -20,7 +20,7 @@ This needs only the Pi 5, the Xbox pad and your phones. Do it first. It tries th
 - [ ] **1b. The Pi drives a pretend robot:**
   - Copy the code to the Pi and run `bash setup_pi.sh` there, then reboot. Write down the PIN it shows at the end.
   - `python3 -m pytest -q`: the program's own tests, with the web library the Pi really has. They move nothing and leave the PIN and settings alone. Pass: "passed", none "failed". About ten are skipped, which is right: the phone app's tests need Node.js, and two tests read this checklist; neither is on the Pi.
-  - `python3 -m crab check`. Pass for now: I2C speed 400 kHz. The servo boards and the battery reader read MISSING, because they are on the robot. The camera may read "none found" even when plugged in: Freenove's own setup, done when you build the kit, sets it up.
+  - `python3 -m crab check`. Pass for now: I2C speed 400 kHz. The servo boards and the battery reader read MISSING while the Pi is not on the robot's board. If it already is, they read found, also with no cells in: that is fine too. The camera may read "none found" even when plugged in: Freenove's own setup, done when you build the kit, sets it up.
   - Pair the pad with the Pi ([software.md](software.md)). `check` then lists it.
   - `python3 -m crab --sim`, then open `http://<the Pi's name>.local:8080` on each phone, on the Wi-Fi the robot will use. Give the PIN.
   - Pass: A on the pad stands the drawn robot up and the pad rumbles; the left stick walks it and the right stick turns the test card; the screen says "the robot's pad is driving".
