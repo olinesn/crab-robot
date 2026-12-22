@@ -46,7 +46,7 @@ The kit is built, tested and calibrated with Freenove's tutorial. `setup_pi.sh` 
 - [ ] **4. Assembly pose:**
   - `python3 -m crab pose assembly`
   - Pass: every leg straight out and level with the knee bent slightly down, head straight ahead: the pose the legs were fitted in. Ctrl+C lets every servo go limp.
-  - "Not moving: can't read the cells' voltage": step 3 has to pass first. "Can't read the cells' voltage any more" while it holds: press Ctrl+C, then find out why before you go on.
+  - "Not moving: can't read the cells' voltage": step 3 has to pass first. "Can't read the cells' voltage any more" or "The servo cells are flat" while it holds: support the robot and press Ctrl+C, then find out why, or charge them.
   - A leg that points elsewhere: its horn is on a different notch than Freenove's `servo.py` pose, or a servo is on the wrong channel.
 - [ ] **5. Calibration:**
   - `python3 -m crab import-calibration <Freenove's folder>/Code/Server/point.txt`
