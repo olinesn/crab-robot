@@ -23,6 +23,7 @@ import hmac
 import json
 import logging
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -57,6 +58,9 @@ class Server:
         self._clients = 0
         self._sockets = set()
         self._closing = False
+        # Starting or stopping the camera can take seconds, and every screen's STOP comes through this
+        # server's one loop. So the camera is switched in a thread, one viewer at a time and in order.
+        self._camera_switch = ThreadPoolExecutor(max_workers=1, thread_name_prefix="camera-switch")
 
     def app(self):
         app = web.Application()
@@ -177,8 +181,10 @@ class Server:
         response = web.StreamResponse(headers={"Content-Type": "multipart/x-mixed-replace; boundary=frame"})
         await response.prepare(request)
         loop = asyncio.get_running_loop()
-        self.camera.add_viewer()
+        started = self._camera_switch.submit(self.camera.add_viewer)
         try:
+            while not started.done() and not self._closing and _connected(request):
+                await asyncio.sleep(0.02)
             number = 0
             while not self.camera.error and not self._closing and _connected(request):
                 number, jpeg = await loop.run_in_executor(None, self.camera.hub.wait, number, FRAME_WAIT_S)
@@ -193,7 +199,7 @@ class Server:
         except (ConnectionError, asyncio.CancelledError):
             pass                                # the viewer went away
         finally:
-            self.camera.remove_viewer()
+            self._camera_switch.submit(self.camera.remove_viewer)      # after add_viewer, even if that still runs
         return response
 
 

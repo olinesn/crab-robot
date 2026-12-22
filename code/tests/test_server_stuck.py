@@ -6,6 +6,7 @@ request when its connection closes; the server on the robot doesn't, so TestServ
 import asyncio
 import selectors
 import socket
+import threading
 
 import aiohttp
 import pytest
@@ -216,3 +217,79 @@ def test_a_viewer_who_leaves_is_noticed_even_when_no_pictures_come(running):
         await until(lambda: camera.viewers == 0, "the viewer to be missed", limit_s=10)
         await until(lambda: camera.stops, "the camera to go off")
     running(scenario, camera)
+
+
+class SlowToSwitch(Pictures):
+    """A camera that takes its time to start or to stop: until `go_on`, or 3 real seconds if that never comes."""
+
+    def __init__(self, slow_to):
+        super().__init__()
+        self.slow_to, self.busy, self.go_on, self.in_time = slow_to, threading.Event(), threading.Event(), None
+
+    def _slowly(self, what):
+        if what == self.slow_to:
+            self.busy.set()
+            self.in_time = self.go_on.wait(3)
+
+    def _start(self):
+        self._slowly("start")
+
+    def _stop(self):
+        super()._stop()
+        self._slowly("stop")
+
+
+async def ask_for_video(port):
+    reader, phone = await connect(port)
+    phone.write(b"GET /video.mjpg HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+    return reader, phone
+
+
+@pytest.mark.parametrize("slow_to", ["start", "stop"])
+def test_stop_works_while_the_camera_is_busy_with_someone_else(running, slow_to):
+    camera = SlowToSwitch(slow_to)
+
+    async def scenario(port, stop, serving, server):
+        server.controller.command = lambda name, value=None: name == "stop" and camera.go_on.set()
+        async with aiohttp.ClientSession() as session:
+            ws = await session.ws_connect(f"http://127.0.0.1:{port}/ws")
+            _, phone = await ask_for_video(port)
+            if slow_to == "stop":
+                await until(lambda: camera.viewers, "the video request")
+                phone.close()                        # the camera goes off a little later...
+            await until(camera.busy.is_set, "the camera")
+            if slow_to == "stop":
+                _, phone = await ask_for_video(port)     # ...and someone wants it back just then
+                await asyncio.sleep(1.0)
+            await ws.send_json({"t": "cmd", "name": "stop"})
+            await until(lambda: camera.in_time is not None, "the camera to be done")
+            phone.close()
+    running(scenario, camera)
+    assert camera.in_time, "STOP was not even read until the camera was done"
+
+
+def test_a_viewer_who_leaves_while_the_camera_starts_is_not_counted(running):
+    camera = SlowToSwitch("start")
+
+    async def scenario(port, *_):
+        _, phone = await ask_for_video(port)
+        await until(camera.busy.is_set, "the camera")
+        phone.close()
+        await asyncio.sleep(1.0)
+        camera.go_on.set()
+        await until(lambda: camera.stops, "the camera to go off again", limit_s=20)
+        assert camera.viewers == 0
+    running(scenario, camera)
+
+
+def test_stopping_does_not_wait_for_a_camera_that_hangs(running):
+    camera = SlowToSwitch("start")
+
+    async def scenario(port, stop, serving, _):
+        _, phone = await ask_for_video(port)
+        await until(camera.busy.is_set, "the camera")
+        took = await time_to_stop(stop, serving)
+        camera.go_on.set()
+        phone.close()
+        return took
+    assert running(scenario, camera) < A_FEW_SECONDS
