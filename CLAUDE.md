@@ -18,6 +18,7 @@ A Freenove Big Hexapod kit (FNK0052) on a Raspberry Pi 5, driven with an Xbox pa
 - **Over ssh to the Pi** (the owner agreed on 22 December 2026, and gives the address): a session may copy files and read logs on its own. Everything under the first rule still waits for the go.
 - **Add nothing that only a simulator can check** until bench steps 1b to 11 have reported back.
 - **Before building anything new:** ask what is assembled and powered, test first what needs no robot, show the design in a few lines, and offer `/architect:review` before the first file.
+- **Before a pull request is marked ready,** the session that wrote it runs `/architect:review quick` with that pull request as its focus (it can run while CI does). It answers every finding and writes in the pull request's "Checks run" that the review ran. The owner asked for this on 22 December 2026. The owner merges; sessions never do.
 - **Tests** take under a minute and need no robot. From `code/`:
   `uv run --no-project --python 3.11 --with pytest --with aiohttp --with pillow --with hypothesis python -m pytest -q`
   Without `--with hypothesis` the random-input tests are skipped. On the owner's Mac a full run goes through the rig lock, in the background. A single test file may skip the lock: end that command with `# rig: skip one small test file, not LUCID`.
