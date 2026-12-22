@@ -12,6 +12,7 @@
 | `controller.py` | the 50 Hz loop: stand, sit, walk, head, batteries, every stop rule |
 | `intent.py` | the "what the driver wants" message, and who is driving when several devices are connected |
 | `gamepad.py` | reads an Xbox pad paired to the Pi |
+| `padlink.py` | asks that pad whether it is still there, while a stick is held and it says nothing |
 | `server.py` | web server: the app's files, the WebSocket, the video, the PIN |
 | `camera.py` | Pi camera → JPEG stream. The camera runs only while someone is watching |
 | `hardware/pi.py` | the kit's board: servo drivers, battery reader, servo power switch, buzzer |
@@ -124,6 +125,7 @@ trust <address>
 connect <address>  # usually not needed
 ```
 - From then on, tap the Xbox button to reconnect. Don't press the pair button again: it wipes the pad's key.
+- If it says connected but `check` doesn't list it, Linux got a broken description of the pad (`journalctl -k` then says "unbalanced collection"). `remove <address>`, press the pad's pair button again and pair once more, with `scan off` before `pair`. This happened on the first try with a real pad, and the second pairing worked.
 - If it says connected but keeps blinking and drops after a couple of minutes, set `Privacy = device` and `JustWorksRepairing = confirm` under `[General]` in `/etc/bluetooth/main.conf`, restart Bluetooth, `remove <address>` and pair again.
 - `python3 -m crab check` lists the pad once it is connected. The program finds it by itself, whenever it connects.
 - The phone is then only a screen. If it locks, the video stops and the robot keeps driving.
@@ -154,7 +156,7 @@ CI runs that script on Debian Bookworm and Trixie too.
 | `test_gait.py` | as a floor would: feet on the ground never slide, enough feet are down, the body's middle stays over them, no joint is asked for more than it can do |
 | `test_controller.py`, `test_intent.py` | standing, sitting, driving, every stop rule, batteries, faults |
 | `test_hardware_pi.py` | the board driver against stand-ins that behave like the real chips, register by register |
-| `test_gamepad.py`, `test_camera.py`, `test_server.py` | the pad reader, the camera, and the server over real HTTP and WebSocket on this computer |
+| `test_gamepad.py`, `test_padlink.py`, `test_camera.py`, `test_server.py` | the pad reader (with 37 s recorded from a real pad), asking a pad whether it is still there, the camera, and the server over real HTTP and WebSocket on this computer |
 | `test_model.py`, `test_cli.py`, `test_pi_files.py` | the robot file, the command line (including one run of the whole program), the Pi setup files, and the update script: copying to a folder on this computer, and to a pretend Pi whose program it must not restart unasked |
 | `tests/js/`, `test_app_js.py` | the phone app in a stand-in browser, and the app against the robot's real messages in both directions |
 
@@ -170,8 +172,8 @@ CI runs that script on Debian Bookworm and Trixie too.
 - A pad means the same on the phone as on the robot: the same stick positions give the same intent through both paths.
 
 **Not tested yet:**
-- **Anything that moves the robot.** On the Pi only `check` has used the board, and it only reads. The servos, the servo power switch, the buzzer, the camera and the real pad reader have never been used.
-- **A real Xbox pad**, on the Pi or through a phone. The research found no confirmed report of one on a Pi 5 over Bluetooth.
+- **Anything that moves the robot.** On the Pi only `check` has used the board, and it only reads. The servos, the servo power switch, the buzzer and the camera have never been used.
+- **A real Xbox pad through a phone.** On the Pi, a real one (model 1914, firmware 5.09) drives the pretend robot.
 - **Real phones.** The page has only run in a desktop browser.
 - **The robot program as a service, and `deploy.sh --restart`.** The service is installed on the Pi but has not been switched on. The restart has run only against a pretend Pi: real copying, stand-ins for `ssh`, `sudo` and `systemctl`.
 
@@ -180,8 +182,8 @@ CI runs that script on Debian Bookworm and Trixie too.
 | # | Question | If the answer is bad |
 |---|---|---|
 | **1** | **Do the kit's servos keep up at speed 3?** Their speed isn't published; the walk asks for up to about 350 °/s. | Stay on speeds 1–2, or lengthen the last entry of `swing_s` in the robot file. |
-| **2** | **Does the pad-quiet rule misfire?** A stick held very steady might report nothing for 1.5 s and stop the walk for a moment. | Raise `pad_quiet_s`, or set it to 0. With 0, a pad that walks out of range keeps the robot walking until Linux drops the link (some seconds). |
-| **3** | **Does the Xbox pad pair and stay paired with a Pi 5?** | Pair it with the phone and drive through the page. Or try the xpadneo driver; the program already handles its stick layout. |
+| **2** | **Does the pad-quiet rule misfire with the pad paired to a phone?** With the pad paired to the Pi it did, and the program now asks the pad instead. A page can't ask. | Pair the pad to the Pi. Or set `pad_quiet_s` to 0, which also stops the asking: a pad that is gone then keeps the robot walking for about 3 s. |
+| **3** | **Does the Xbox pad stay paired with a Pi 5?** It pairs, and reconnects after its batteries were out. Longer use is not tried yet. | Pair it with the phone and drive through the page. Or try the xpadneo driver; the program already handles its stick layout. |
 | 4 | Do the head servos turn the way the robot file guesses? | Flip `sign` in `local.toml` (bench step 7). |
 | 5 | Which battery reading is which pair? | Swap the two channels in `local.toml` (bench step 3). |
 | 6 | Is the rest height right? | Measure it and set `rest_height_mm` (bench step 6). Too high makes the robot hop as it wakes. |

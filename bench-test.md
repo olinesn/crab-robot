@@ -88,11 +88,12 @@ Clear two metres of floor. Start at speed 1.
     - **Legs not keeping up at speed 3** (short, hurried steps, the body sagging, a much lower speed than calculated) → the servos are too slow for it: lengthen the last `swing_s` entry.
     - **A banner "A leg is at the end of its reach"** → note what you were doing.
   - Note the lowest "servos" voltage shown while walking on fresh cells. A low-cells warning on fresh cells means the reading or the thresholds are off.
-- [ ] **12. Pad out of range** (the pad-quiet rule), with the pad paired to the Pi. Step 1b did this on the pretend robot; now the real one walks:
-  - Hold the left stick fully forward, as still as you can, for 30 s. Pass: the walk never hesitates, and the log has no "nothing from the pad" line.
-  - While walking with the stick held, switch the pad off (hold the Xbox button about 6 s) or pull its batteries. Pass: the robot stops within 2 s. Note the time.
-  - Repeat both with the pad paired to the phone and the page open.
-  - Hesitations → raise `pad_quiet_s` under `[safety]`. Never stops → tell the session: the rule's guess is wrong for this pad.
+- [ ] **12. Pad lost** (it is asked whether it is still there), with the pad paired to the Pi. Step 1b did this on the pretend robot; now the real one walks:
+  - Hold the left stick fully forward, as still as you can, for 30 s. Pass: the walk never hesitates, and the log has no "no news and no answer from the pad" line.
+  - While walking, keep rolling the stick in circles and pull the pad's batteries out. Pass: the robot stands still within about 2 s. Note the time. Also try it by walking away with the pad until it is out of range.
+  - While walking with the stick held, switch the pad off (hold the Xbox button about 6 s). Pass: it stops at once when the pad's light goes out.
+  - Repeat these with the pad paired to the phone and the page open. Expect the walk to stutter when the stick is held very still: a page can't ask the pad.
+  - Hesitations with the pad paired to the Pi, or no stop → tell the session, with the last lines of the log.
 - [ ] **13. Losing the driver:**
   - Walk with a touch stick held, then lock the phone. Pass: stops at once.
   - Walk again from a laptop's browser with W held, then switch the laptop's Wi-Fi off with the mouse. Pass: stops within about half a second.
