@@ -103,7 +103,7 @@ Top speeds follow from the settings in the robot file (longest step 70 mm). They
 | wave | 1 | 2.8 cm/s | 3.9 cm/s | 5.0 cm/s |
 
 - Turning on the spot: 28, 39 and 50 °/s in tripod.
-- The fastest any servo is asked to turn on the tests' set drive (forward, left, turning and a mix) is about 210, 270 and 375 °/s at speeds 1, 2 and 3 (tripod, body 45 mm up). With the sticks moved about at random it is up to about 410 °/s at speed 3. **Whether the kit's servos keep up at speed 3 is unknown**: their speed isn't published. Bench step 11 answers it.
+- The fastest any servo is asked to turn on the tests' set drive (forward, left, turning and a mix) is about 210, 270 and 375 °/s at speeds 1, 2 and 3 (tripod, body 45 mm up). With the sticks moved about at random it is up to about 410 °/s at speed 3. With the body raised to its highest (100 mm), the set drive asks for about 470 °/s at speed 3. **Whether the kit's servos keep up at speed 3 is unknown**: their speed isn't published. Bench step 11 answers it.
 - If feet scuff as they land, set `dwell` in the robot file (0.08 to 0.12): feet then come straight down for the last few millimetres, at the cost of 25–40 % more servo speed.
 
 ## What stops the robot
@@ -125,7 +125,7 @@ Top speeds follow from the settings in the robot file (longest step 70 mm). They
 | Any error inside the control loop | servo power off, "Fault" on screen | the same update |
 | The control loop hangs | systemd ends the program, then runs `python3 -m crab release` | 5 s |
 | The program is stopped (`systemctl stop`, Ctrl+C, the Pi shutting down) | sits down, then servos off. Pressing Ctrl+C again does not cut this short: use S2 | a few seconds |
-| The program or `pose` was started by hand over ssh, and the connection drops | the same as Ctrl+C | at once if the ssh window is closed; about 16 s if the Wi-Fi goes, once `setup_pi.sh` has set that up and the Pi has restarted (before that, hours). **S2 is quicker.** A command given as `ssh <pi> '<command>'` has no terminal and is not ended at all: use `ssh -t` |
+| The program or `pose` was started by hand over ssh, and the connection drops | the same as Ctrl+C | at once if the ssh window is closed; about 16 s if the Wi-Fi goes (13 s with a frozen connection), once `setup_pi.sh` has set that up and the Pi has restarted (before that, hours). **S2 is quicker.** A command given as `ssh <pi> '<command>'` has no terminal and is not ended at all: use `ssh -t` |
 
 - **A silent pad is asked whether it is still there.** A pad that is gone keeps its last stick position until Linux notices, about 3 s later, so the usual "no messages" rule doesn't catch it. Silence alone proves nothing: a real Xbox pad reports only changes, and one held still said nothing for 18 s. So while a stick is held and the pad is silent, the program asks it for its product number over Bluetooth, about four times a second. Neither news nor an answer for `pad_quiet_s` counts as let go. Measured on the pretend robot: it stood still 1.95 s after the pad's batteries were pulled out, and 4.0 s with the rule off.
 - **A pad that can't be asked is left to Linux to notice** (about 3 s): one that never answers, or a Pi without `python3-dbus`. A pad on a cable needs no asking: pulling it out is noticed at once.
