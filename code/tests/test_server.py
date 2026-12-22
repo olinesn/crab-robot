@@ -15,7 +15,7 @@ from crab.controller import Controller
 from crab.hardware import SimHardware
 from crab.intent import NEUTRAL
 from crab.server import COMMANDS, WEB_DIR, Server
-from helpers import read_head
+from helpers import Bench, read_head
 
 NOW = 50.0      # the server's clock in these tests: it never moves
 
@@ -166,6 +166,33 @@ def test_rubbish_is_ignored_and_the_link_stays_up(model):
         assert list(controller._commands) == []
         intent, driver = controller.mux.current(NOW)
         assert (intent.forward, intent.left, intent.turn, intent.pan, intent.tilt) == (0, 0, 0, 1.0, -1.0)
+    with_server(scenario, model)
+
+
+def test_no_message_can_fault_a_standing_robot(model):
+    # Found by fuzzing. A whole number too big for a float is good JSON; as a speed it raised inside
+    # the control loop, which lets go of the servos: one message dropped a standing robot.
+    huge = "1" + "0" * 400
+    bench = Bench(model)
+    bench.stand()
+
+    async def scenario(client, server, controller):
+        server.controller, server.clock = bench.c, lambda: bench.t
+        ws = await client.ws_connect("/ws")
+        for text in ('{"t": "cmd", "name": "speed", "value": %s}' % huge,
+                     '{"t": "cmd", "name": "height", "value": -%s}' % huge,
+                     '{"t": "intent", "forward": %s, "pan_to": -%s}' % (huge, huge),
+                     '{"t": "cmd", "name": ["stand"]}', '{"t": "cmd", "name": {"stop": 1}}',
+                     '{"t": "ping", "id": %s}' % huge, "[" * 4000, '{"t": ' * 600):
+            await ws.send_str(text)
+            await settled(ws)                      # and the sender is not cut off
+            bench.run(0.1)
+        assert (bench.c.mode, bench.c.fault) == ("active", None)
+
+        await ws.send_str('{"t": "cmd", "name": "stop", "value": %s}' % huge)
+        await settled(ws)
+        bench.run(0.02)
+        assert bench.c.mode == "off", "STOP counts whatever comes with it"
     with_server(scenario, model)
 
 
