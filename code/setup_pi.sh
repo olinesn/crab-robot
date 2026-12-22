@@ -24,6 +24,14 @@ sudo tee /etc/NetworkManager/conf.d/wifi-powersave-off.conf >/dev/null <<'NM'
 wifi.powersave = 2
 NM
 
+# A bench command such as `pose` holds the servos for as long as it runs. If the Wi-Fi goes while one runs
+# over ssh, the Pi would not notice for hours. Ask the other end every 4 s: with 3 unanswered, the connection
+# is closed at the next (16 s), which ends the command, and that lets go of the servos.
+sudo tee /etc/ssh/sshd_config.d/10-crab-robot.conf >/dev/null <<'SSH'
+ClientAliveInterval 4
+ClientAliveCountMax 3
+SSH
+
 # Let this user reach the servo boards, the pins, the game pad and the camera without sudo.
 sudo usermod -aG i2c,gpio,input,video "$USER"
 
