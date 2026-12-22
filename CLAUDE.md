@@ -5,7 +5,7 @@ A Freenove Big Hexapod kit (FNK0052) on a Raspberry Pi 5, driven with an Xbox pa
 ## Where it stands
 
 - **As of 22 December 2026 this program has never moved the robot.** The tests, on a simulated robot, pass on the robot's own Pi too, and `check` has read its chips there. Update this line when that changes.
-- **Next is [bench-test.md](bench-test.md), from step 2.** Left over from step 1b: the iPhone, and 30 s of steady stick. **Before step 4, copy every open fix to the Pi** (how: "On the Pi" in that file): on 22 December 2026 it had only the pad fix of olinesn/crab-robot#18. The owner does the steps in person and brings back the "Numbers to bring back" table.
+- **Next is [bench-test.md](bench-test.md), from step 2.** It needs the kit built and calibrated, with charged cells. Left over from step 1b: only the iPhone. On 22 December 2026 the Pi got `main` at 018434d, and its setup script was run again. **Before step 4, copy any newer fix to the Pi** (how: "On the Pi" in that file). The owner does the steps in person and brings back the "Numbers to bring back" table.
 - This robot's own settings live on the Pi in `local.toml` and `calibration.json`. `code/deploy.sh` copies code changes there without touching them, and restarts the robot program only when given `--restart`.
 - The repository is public on GitHub (`olinesn/crab-robot`), so anyone can read what is pushed.
 
@@ -18,6 +18,7 @@ A Freenove Big Hexapod kit (FNK0052) on a Raspberry Pi 5, driven with an Xbox pa
 - **Over ssh to the Pi** (the owner agreed on 22 December 2026, and gives the address): a session may copy files and read logs on its own. Everything under the first rule still waits for the go.
 - **Add nothing that only a simulator can check** until bench steps 1b to 11 have reported back.
 - **Before building anything new:** ask what is assembled and powered, test first what needs no robot, show the design in a few lines, and offer `/architect:review` before the first file.
+- **Before a pull request is marked ready,** the session that wrote it runs `/architect:review quick` with that pull request as its focus (it can run while CI does). It answers every finding and writes in the pull request's "Checks run" that the review ran. The owner asked for this on 22 December 2026. The owner merges; sessions never do.
 - **Tests** take under a minute and need no robot. From `code/`:
   `uv run --no-project --python 3.11 --with pytest --with aiohttp --with pillow --with hypothesis python -m pytest -q`
   Without `--with hypothesis` the random-input tests are skipped. On the owner's Mac a full run goes through the rig lock, in the background. A single test file may skip the lock: end that command with `# rig: skip one small test file, not LUCID`.

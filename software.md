@@ -172,7 +172,7 @@ CI runs that script on Debian Bookworm and Trixie too.
 - In all three gaits at all three speeds, and with the sticks thrown about at random: no foot on the floor slides, and no joint leaves its limits.
 - The whole program, started as a real process with `--sim`: stands, walks, streams video, and sits down when told to stop.
 - The page in a real browser at phone size against the simulated robot: stand, walk and aim the head by keys and by the on-screen sticks (with a mouse and with made-up finger events, not a real finger), STOP, help, PIN, low-cells warning, the warning and sitting down when the cells can't be read, upright and sideways.
-- **On the robot's own Pi** (Pi 5 with 8 GB, Raspberry Pi OS 64-bit, Trixie, 22 December 2026): `deploy.sh` copied the code, `setup_pi.sh` ran without errors, and the tests gave 320 passed, 10 skipped in 19 seconds. `check` found the servo boards and the battery reader.
+- **On the robot's own Pi** (Pi 5 with 8 GB, Raspberry Pi OS 64-bit, Trixie, 22 December 2026): `deploy.sh` copied `main` at 018434d, `setup_pi.sh` was run again without errors and the Pi restarted, and then the tests gave 492 passed, 10 skipped in 67 seconds. `check` found the servo boards, the battery reader, the motion sensor and the camera, and the pad answered it.
 - A pad means the same on the phone as on the robot: the same stick positions give the same intent through both paths.
 
 **Not tested yet:**
@@ -185,8 +185,8 @@ CI runs that script on Debian Bookworm and Trixie too.
 
 | # | Question | If the answer is bad |
 |---|---|---|
-| **1** | **Do the kit's servos keep up at speed 3?** Their speed isn't published; the walk asks for up to about 350 °/s. | Stay on speeds 1–2, or lengthen the last entry of `swing_s` in the robot file. |
-| **2** | **Does the pad-quiet rule misfire with the pad paired to a phone?** With the pad paired to the Pi it did, and the program now asks the pad instead. A page can't ask. Not measured: the owner drives with the pad paired only to the robot. | Pair the pad to the Pi. Or set `pad_quiet_s` to 0, which also stops the asking: a pad that is gone then keeps the robot walking for about 3 s. |
+| **1** | **Do the kit's servos keep up at speed 3?** Their speed isn't published; the walk asks for up to about 375 °/s on the tests' set drive, and about 410 °/s with the sticks moved about at random. With the body raised to its highest (100 mm), these become about 470 and 540 °/s. | Stay on speeds 1–2, or lengthen the last entry of `swing_s` in the robot file. |
+| **2** | **Does the pad-quiet rule misfire with the pad paired to a phone?** With the pad paired to the Pi it did, and the program now asks the pad instead. A page can't ask. Not measured: the owner drives with the pad paired only to the robot. | Pair the pad to the Pi. Or set `pad_quiet_s` to 0, which also stops the asking: a pad that is gone then keeps the robot walking until Linux notices: about 3 s with its batteries out, 7.6 s when it was carried out of range. |
 | **3** | **Does the Xbox pad stay paired with a Pi 5?** It pairs, and reconnects after its batteries were out. Longer use is not tried yet. | Pair it with the phone and drive through the page. Or try the xpadneo driver; the program already handles its stick layout. |
 | 4 | Do the head servos turn the way the robot file guesses? | Flip `sign` in `local.toml` (bench step 7). |
 | 5 | Which battery reading is which pair? | Swap the two channels in `local.toml` (bench step 3). |

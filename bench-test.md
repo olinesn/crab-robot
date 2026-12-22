@@ -17,7 +17,7 @@ Keep a hand near switch **S2 (LOAD)**: it cuts servo power whatever the software
 
 This needs only the Pi 5, the Xbox pad and your phones. Do it first. It tries the parts most likely to go wrong (the pad on a Pi 5, the setup script, real phones) while a problem costs minutes.
 
-- [ ] **1b. The Pi drives a pretend robot:** (done on 22 December 2026, except two things for the next sitting, both on the pretend robot: the second phone, an iPhone; and the full 30 s of steady stick with the new pad check, whose longest push so far was 16 s)
+- [ ] **1b. The Pi drives a pretend robot:** (done on 22 December 2026, except one thing for a later sitting, on the pretend robot: the second phone, an iPhone)
   - Copy the code to the Pi and run `bash setup_pi.sh` there, then reboot. Write down the PIN it shows at the end.
   - `python3 -m pytest -q`: the program's own tests, with the web library the Pi really has. They move nothing and leave the PIN and settings alone. Pass: "passed", none "failed". About ten are skipped, which is right: the phone app's tests need Node.js, and two tests read this checklist; neither is on the Pi.
   - `python3 -m crab check`. Pass for now: I2C speed 400 kHz. The servo boards and the battery reader read MISSING while the Pi is not on the robot's board. If it already is, they read found, also with no cells in: that is fine too. The camera may read "none found" even when plugged in: Freenove's own setup, done when you build the kit, sets it up.
@@ -29,6 +29,7 @@ This needs only the Pi 5, the Xbox pad and your phones. Do it first. It tries th
   - On each phone: note the delay shown, switch to another app for a minute and come back, and add the page to the Home Screen.
   - Drive by pad for 3 minutes without touching the phone. If the phone locks, the video stops: set its auto-lock longer.
   - Run `check` once more with the pad on: under its name it says "answers when asked", and the camera reads "ov5647". If the pad doesn't answer, tell the session. The camera: on 22 December 2026 it read "none found" because its ribbon cable wasn't seated well, not because Freenove's setup was missing: shut the Pi down, unplug it, seat the cable again, and start the Pi. It only looks for a camera when it starts.
+  - The Pi's USB supply: a 3 A one was too weak for a moment just after the Pi started, twice on 22 December 2026 (about 2 s, then 6 s), and never later. The official one gives 5 A. `vcgencmd get_throttled` shows `0x0` if it has not happened since the last start.
   - If a phone can't open the page at all, see "No shared Wi-Fi" in [software.md](software.md).
 
 ## On the Pi: robot on a box, feet in the air
@@ -37,8 +38,8 @@ The kit is built, tested and calibrated with Freenove's tutorial. `setup_pi.sh` 
 
 **Before step 4, the first one that gives a servo power:**
 
-- **Put the current code on the Pi.** Merging a pull request doesn't do that: `bash code/deploy.sh <user>@<the Pi's name>.local` does. The owner chose on 22 December 2026 to have every open fix on it: merge the branches of all open pull requests in a throwaway copy, run the tests there, and copy from it. **Then run `bash setup_pi.sh` on the Pi again and restart it:** copying doesn't do that, and with olinesn/crab-robot#16 the script also makes the Pi notice a lost ssh connection. Run the tests there last.
-- **If the Wi-Fi or ssh goes while a servo has power, use switch S2 at once.** With olinesn/crab-robot#16 on the Pi, its setup script run and the Pi restarted, the servos let go by themselves after about 16 s. Without that they can stay powered for 2 hours or more. Once you can log in again, run `python3 -m crab release`.
+- **Put the current code on the Pi.** Merging a pull request doesn't do that: `bash code/deploy.sh <user>@<the Pi's name>.local` does. The owner chose on 22 December 2026 to have every open fix on it: merge the branches of all open pull requests in a throwaway copy, run the tests there, and copy from it. **Then run `bash setup_pi.sh` on the Pi again and restart it:** copying doesn't do that, and the script also makes the Pi notice a lost ssh connection. Run the tests there last. On 22 December 2026 all of this was done with `main` at 018434d. Copy again only when there is something newer: a change on `main`, or a fix in an open pull request.
+- **If the Wi-Fi or ssh goes while a servo has power, use switch S2 at once.** With the setup script run and the Pi restarted, the servos let go by themselves after about 16 s. Without that they can stay powered for 2 hours or more. Measured on the Pi on 22 December 2026, with a stand-in for the robot's board and a frozen connection (the Wi-Fi stayed on): `pose stand` let go after about 13 s, both times. Once you can log in again, run `python3 -m crab release`.
 - **Run `pose` and `joint` from a terminal on the Pi:** log in with ssh first, then type the command there. A command sent as `ssh <the Pi> '<command>'` has no terminal, so losing the connection doesn't end it.
 - **Press Ctrl+C once only.**
 
@@ -101,7 +102,7 @@ Clear two metres of floor. Start at speed 1.
   - Note the lowest "servos" voltage shown while walking on fresh cells. A low-cells warning on fresh cells means the reading or the thresholds are off.
 - [ ] **12. Pad lost** (it is asked whether it is still there), with the pad paired to the Pi. Step 1b did this on the pretend robot; now the real one walks:
   - Hold the left stick fully forward, as still as you can, for 30 s. Pass: the walk never hesitates, and the log has no "no news and no answer from the pad" line.
-  - While walking, keep rolling the stick in circles and pull the pad's batteries out. Pass: the robot stands still within about 2 s. Note the time. Also try it by walking away with the pad until it is out of range.
+  - While walking, keep rolling the stick in circles and pull the pad's batteries out. Pass: the robot stands still within about 2 s. Note the time. Also try it by walking away with the pad until it is out of range. **Let go of the stick before you come back:** with a stick held, the robot walks on as soon as the pad is back.
   - While walking with the stick held, switch the pad off (hold the Xbox button about 6 s). Pass: it stops at once when the pad's light goes out.
   - Skip this with the pad paired to a phone: the owner chose on 22 December 2026 to pair it only to the robot. A page can't ask the pad, so the walk would probably stutter when the stick is held very still (not measured).
   - Hesitations with the pad paired to the Pi, or no stop → tell the session, with the last lines of the log.
@@ -125,9 +126,9 @@ Clear two metres of floor. Start at speed 1.
 
 | Step | What | Value |
 |---|---|---|
-| 1b | The last line of `python3 -m pytest -q` on the Pi (passed, skipped, failed, seconds) | 331 passed, 10 skipped, none failed, 18.56 s |
+| 1b | The last line of `python3 -m pytest -q` on the Pi (passed, skipped, failed, seconds) | 492 passed, 10 skipped, none failed, 66.82 s (`main` at 018434d) |
 | 1b | Did the pad pair with the Pi and stay connected? | Yes, on the second try: the first said connected, but `check` didn't list the pad ([software.md](software.md) says what to do). Then no drop in 40 minutes, except when its batteries were pulled or it was switched off. |
-| 1b | Seconds to stop after the pad is switched off; any hesitation in 30 s of steady stick? | Switched off: Linux noticed at once. Batteries pulled out: standing still after 1.95 s. Hesitation: yes at first (it walked for only 28% of a 37 s push). None since the program asks the pad: a 16 s push, then 175 s of driving without a break. |
+| 1b | Seconds to stop after the pad is switched off; any hesitation in 30 s of steady stick? | Switched off: Linux noticed at once. Batteries pulled out: standing still after 1.95 s. Hesitation: yes at first (it walked for only 28% of a 37 s push). None since the program asks the pad: 175 s of driving without a break, and later a 40.6 s push. The pad said nothing for 38.3 s of that push, and the walk never slowed (159.1 mm/s in all 390 state messages, counted from 1.5 s after the push began). Walked out of range with the stick rolling: standing still 1.9 s after the pad's last word, while Linux took 7.6 s to notice. Back in range with the stick held, the walk went on within about 0.1 s. |
 | 1b | Delay shown on each phone (ms); reconnect after switching apps? | Galaxy Z Fold 7 with Brave: 5 to 14 ms; reconnects by itself, also after the screen went dark. iPhone: not tried yet. |
 | 1b | Does the phone lock while you drive by pad? | Yes: the Galaxy dimmed, then went dark after about 3 minutes. Set its screen timeout to 10 minutes. |
 | 2 | Connection board V1.0 or V2.0 | |
