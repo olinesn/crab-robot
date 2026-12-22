@@ -5,6 +5,9 @@ registers, with the rules that matter (a PCA9685 only takes a new divider while 
 only steps through its registers when told to). What the servos would see is then read back
 out of those registers as pulse widths.
 """
+import sys
+import types
+
 import pytest
 
 from crab.controller import Controller
@@ -210,6 +213,37 @@ def test_a_lost_message_is_sent_again_next_time():
     assert bus.chips[0x40].pulse_us(3) == pytest.approx(1500, abs=2.45)
 
 
+def test_a_board_left_driving_servos_is_quieted_when_the_program_starts():
+    # the program was killed while the robot stood; the chip never lost its power or its settings
+    bus = FakeBus()
+    PCA9685(bus, 0x40, sleep=lambda s: None).set({3: 90, 4: 45})
+    chip = bus.chips[0x40]
+    assert chip.pulse_us(3) is not None
+    PCA9685(bus, 0x40, sleep=lambda s: None)
+    assert all(chip.pulse_us(c) is None for c in range(16))
+
+
+def test_going_back_to_the_angles_before_a_lost_message_sends_them_again():
+    bus = FakeBus()
+    board = PCA9685(bus, 0x40, sleep=lambda s: None)
+    board.set({3: 90})
+    bus.fail = 1
+    with pytest.raises(OSError):
+        board.set({3: 120})             # how much of this arrived, nobody knows
+    count = len(bus.writes)
+    board.set({3: 90})
+    assert len(bus.writes) == count + 1
+
+
+def test_a_board_is_running_only_if_awake_and_stepping_through_its_registers():
+    bus = FakeBus()
+    board = PCA9685(bus, 0x40, sleep=lambda s: None)
+    chip = bus.chips[0x40]
+    for mode, running in ((AUTO_INCREMENT, True), (AUTO_INCREMENT | SLEEP, False), (0, False), (SLEEP, False)):
+        chip.reg[MODE1] = mode
+        assert board.running() is running, hex(mode)
+
+
 # ---------------------------------------------------------------- the battery reader
 
 def test_battery_reader_asks_for_the_right_inputs():
@@ -240,6 +274,23 @@ def test_startup_leaves_the_servo_supply_off(rig, model):
     assert pins["buzzer"].high is False
     for address in model.hardware["pca9685"]:
         assert all(bus.chips[address].pulse_us(c) is None for c in range(16))
+
+
+def test_the_real_pins_start_with_the_servo_supply_off(model, monkeypatch):
+    """Without this the servos would have power, and nobody in charge of them, from the moment the
+    program starts. gpiozero's OutputDevice sets the pin to initial_value as it is made."""
+    made = []
+
+    class OutputDevice(FakePin):
+        def __init__(self, pin, initial_value=False):
+            super().__init__(high=initial_value)
+            made.append((pin, self))
+
+    monkeypatch.setitem(sys.modules, "gpiozero", types.SimpleNamespace(OutputDevice=OutputDevice))
+    PiHardware(model, bus=FakeBus(), sleep=lambda s: None)
+    (power_pin, power), (buzzer_pin, buzzer) = made
+    assert (power_pin, power.high) == (model.hardware["servo_power_pin"], True), "high = servo supply off"
+    assert (buzzer_pin, buzzer.high) == (model.hardware["buzzer_pin"], False)
 
 
 def test_servo_power_pin_is_low_for_on(rig):
@@ -350,6 +401,31 @@ def test_a_glitch_or_two_is_ridden_out_but_a_dead_bus_is_an_error(rig):
         for n in range(100):
             hw.write_servos({15: 90 + n % 2})
     assert 20 <= hw.bad_writes - 3 <= 30, "about half a second of failures before giving up"
+
+
+def test_failures_before_standing_up_do_not_count_against_the_new_stand(rig):
+    hw, bus, pins = rig
+    hw.set_servo_power(True)
+    bus.fail = 20
+    for _ in range(20):
+        hw.write_servos({15: 90})
+    hw.release()
+    hw.set_servo_power(True)
+    bus.fail = 10                               # 30 in all, but only 10 since it stood up
+    for _ in range(10):
+        hw.write_servos({15: 90})
+    hw.write_servos({15: 90})
+    assert bus.chips[0x41].pulse_us(15) == pytest.approx(1500, abs=2.45)
+
+
+def test_release_is_sent_even_to_a_board_that_should_be_quiet_already(rig):
+    hw, bus, pins = rig
+    hw.release()
+    chip = bus.chips[0x41]
+    chip.reg[LED0_ON_L + 4 * 15 + 3] = 0x01     # one channel switched on by a glitch
+    assert chip.pulse_us(15) is not None
+    hw.release()
+    assert chip.pulse_us(15) is None
 
 
 def test_unchanged_angles_are_sent_again_every_second(rig):
