@@ -377,11 +377,23 @@ def _hold(a, model, angles, title):
 
 
 def _hold_until_told(hw, model, angles):
+    enforce, warn_s = model.battery["enforce"], model.battery["unread_warn_s"]
     volts = hw.read_battery()
-    if volts is not None:
+    waited = 0.0
+    while volts is None and waited < warn_s:        # one missed reading is no reason not to move
+        time.sleep(0.1)
+        waited += 0.1
+        volts = hw.read_battery()
+    if volts is None and enforce:
+        print("Not moving: can't read the cells' voltage, so nothing would notice them running flat.\n"
+              "`python3 -m crab check` says whether the battery reader answers.")
+        return 1
+    if volts is None:
+        print("Can't read the cells' voltage, so nothing warns you when they run low.")
+    else:
         state = model.battery_state(volts[0])
         print(f"Servo cells {volts[0]:.1f} V ({state}), Pi cells {volts[1]:.1f} V.")
-        if model.battery["enforce"] and state in ("flat", "absent"):
+        if enforce and state in ("flat", "absent"):
             print("Not moving: the servo cells are flat." if state == "flat" else
                   "Not moving: the servo supply reads as off. Is the LOAD switch on?")
             return 1
@@ -392,9 +404,21 @@ def _hold_until_told(hw, model, angles):
         hw.write_servos(sent)
         time.sleep(0.05)
     print("Holding. Ctrl+C lets go.")
+    told, unread_s = volts is None, 0.0
     while True:
         time.sleep(0.5)
         hw.write_servos(sent)
+        volts = hw.read_battery()
+        if volts is not None and model.battery_state(volts[0]) != "absent":
+            if told:
+                print("The cells can be read again.")
+            told, unread_s = False, 0.0
+            continue
+        unread_s += 0.5
+        if unread_s >= warn_s and not told:         # only a warning: letting go could drop the robot
+            print("Can't read the cells' voltage any more, so nothing warns you when they run low. "
+                  "Still holding. Ctrl+C lets go.")
+            told = True
 
 
 def make_pin(a, model):
