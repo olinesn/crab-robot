@@ -172,7 +172,7 @@ CI runs that script on Debian Bookworm and Trixie too.
 - A pad means the same on the phone as on the robot: the same stick positions give the same intent through both paths.
 
 **Not tested yet:**
-- **Anything that moves the robot.** On the Pi only `check` has used the board, and it only reads. The servos, the servo power switch, the buzzer and the camera have never been used.
+- **Anything that moves the robot.** On the Pi only `check` has used the board, and it only reads. The servos, the servo power switch and the buzzer have never been used. The camera gives pictures through the program's own code (640 × 480, 20 a second, the first about 0.6 s after it is switched on), but nobody has watched them on a phone yet.
 - **A real Xbox pad through a phone.** On the Pi, a real one (model 1914, firmware 5.09) drives the pretend robot.
 - **An iPhone.** A Galaxy Z Fold 7 with Brave has run the page against the pretend robot.
 - **The robot program as a service, and `deploy.sh --restart`.** The service is installed on the Pi but has not been switched on. The restart has run only against a pretend Pi: real copying, stand-ins for `ssh`, `sudo` and `systemctl`.
