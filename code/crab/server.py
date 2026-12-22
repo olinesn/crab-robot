@@ -111,7 +111,7 @@ class Server:
 
     @staticmethod
     def _same_site(request):
-        """A web page on some other site must not be able to open a socket to the robot.
+        """A web page on some other site must not be able to open a socket to the robot, or guess its PIN.
         Browsers always say which page is asking (Origin); other programs don't send it."""
         origin = request.headers.get("Origin")
         return origin is None or urlsplit(origin).netloc == request.host
@@ -121,6 +121,8 @@ class Server:
                                   "allowed": self._allowed(request)})
 
     async def login(self, request):
+        if not self._same_site(request):        # or a page open on the owner's phone could keep that phone waiting
+            raise web.HTTPForbidden(text="this page is not from the robot")
         try:
             given = str((await request.json()).get("pin", ""))
         except (ValueError, AttributeError, LookupError, RecursionError):     # not JSON, or not as the app sends it
