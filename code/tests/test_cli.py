@@ -12,6 +12,7 @@ import signal
 import socket
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import aiohttp
@@ -369,3 +370,97 @@ def test_the_whole_program_stands_walks_streams_and_sits_down_when_told_to_stop(
     for event in ("stood", "sat"):
         assert f"event: {event}" in log, f"{event}: told to stop, it sits down before letting go\n{log}"
     assert "Traceback" not in log, log
+
+
+async def stand_up(base):
+    async with aiohttp.ClientSession() as session:
+        for _ in range(200):
+            try:
+                ws = await session.ws_connect(f"{base}/ws")
+                break
+            except aiohttp.ClientConnectorError:
+                await asyncio.sleep(0.05)
+        await ws.send_json({"t": "cmd", "name": "stand"})
+        while (await ws.receive_json(timeout=10)).get("mode") != "active":
+            pass
+
+
+@pytest.mark.parametrize("sig", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP], ids=["Ctrl+C", "systemd", "ssh lost"])
+def test_pressing_ctrl_c_again_and_again_does_not_stop_it_from_sitting_down(tmp_path, sig):
+    # A second press used to end the program half way down, with the servos never let go of. So did a lost
+    # ssh connection, at the first signal.
+    port = free_port()
+    program = subprocess.Popen(
+        [sys.executable, "-m", "crab", "--sim", "--no-pad", "--no-camera", "--host", "127.0.0.1", "--port", str(port)],
+        cwd=installed(tmp_path / "crab-robot"), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        asyncio.run(asyncio.wait_for(stand_up(f"http://127.0.0.1:{port}"), 60))
+        presses = 0
+        while program.poll() is None and presses < 100:
+            program.send_signal(sig)
+            presses += 1
+            time.sleep(0.2)
+        _, log = program.communicate(timeout=10)
+    finally:
+        if program.poll() is None:
+            program.kill()
+            program.communicate()
+    assert presses > 3, "it does take a while to sit down"
+    assert "event: sat" in log and "Traceback" not in log, log
+    assert program.returncode == 0
+
+
+class HeldBody:
+    """A body that notes when it gets power and when it is let go of."""
+
+    def __init__(self):
+        self.done = []
+
+    def read_battery(self):
+        return 7.9, 8.0
+
+    def set_servo_power(self, on):
+        self.done.append("power on" if on else "power off")
+
+    def write_servos(self, angles):
+        pass
+
+    def close(self):
+        os.kill(os.getpid(), signal.SIGINT)         # an impatient second Ctrl+C, right here
+        self.done.append("let go")
+
+
+@pytest.mark.parametrize("sig", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP], ids=["Ctrl+C", "kill", "ssh lost"])
+@pytest.mark.parametrize("command", [["pose", "stand"], ["joint", "RF.femur", "20"]], ids=["pose", "joint"])
+def test_a_held_pose_is_let_go_of_however_the_command_is_ended(monkeypatch, command, sig):
+    body = HeldBody()
+    monkeypatch.setattr(cli, "_real_body", lambda model: body)
+    before = {s: signal.getsignal(s) for s in cli.ENDINGS}
+    if sig == signal.SIGHUP:                        # where nothing catches it, it would end the tests themselves
+        monkeypatch.setattr(cli.time, "sleep", lambda s: s == 0.5 and (
+            signal.getsignal(sig) != signal.SIG_DFL or pytest.fail("a lost ssh connection would end it here")) and
+            os.kill(os.getpid(), sig))
+    else:
+        monkeypatch.setattr(cli.time, "sleep", lambda s: s == 0.5 and os.kill(os.getpid(), sig))
+    assert cli.main(command) == 0
+    assert body.done == ["power on", "let go"]
+    assert {s: signal.getsignal(s) for s in cli.ENDINGS} == before
+
+
+def test_a_program_told_to_outlive_the_ssh_connection_does(monkeypatch):
+    before = signal.signal(signal.SIGHUP, signal.SIG_IGN)       # what nohup does
+    try:
+        with cli._ended_by(signal.default_int_handler):
+            assert signal.getsignal(signal.SIGHUP) == signal.SIG_IGN
+            assert signal.getsignal(signal.SIGTERM) == signal.default_int_handler
+    finally:
+        signal.signal(signal.SIGHUP, before)
+
+
+def test_without_its_web_library_the_program_ends_and_says_so(tmp_path):
+    # It used to print the error and then stay, with the control loop running and no way to reach it.
+    ended = subprocess.run(
+        [sys.executable, "-c", "import sys; sys.modules['aiohttp'] = None; sys.argv = ['crab', '--sim', '--no-pad', "
+                               "'--no-camera']; from crab.__main__ import main; sys.exit(main())"],
+        cwd=installed(tmp_path / "crab-robot"), capture_output=True, text=True, timeout=10)
+    assert ended.returncode != 0 and "aiohttp" in ended.stderr

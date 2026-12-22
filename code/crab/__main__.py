@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import glob
 import importlib.util
 import logging
@@ -84,6 +85,7 @@ def main(argv=None):
 # -------------------------------------------------------------------- run
 
 def run(a, model):
+    from .server import Server, serve       # first: without the web library it ends here, with nothing started
     cfg = model.cfg
     if a.sim:
         hw = SimHardware(servo_volts=a.sim_volts)
@@ -108,38 +110,60 @@ def run(a, model):
     notify = watchdog.notifier()
     beat = (lambda: notify("WATCHDOG=1")) if notify else None
     loop = threading.Thread(target=controller.run, name="control", kwargs={"stop": stop, "beat": beat})
-    loop.start()
-
-    from .server import Server, serve
     pin = a.pin if a.pin is not None else str(cfg["server"].get("pin", ""))
     port = a.port or cfg["server"]["port"]
     code = 0
-    try:
-        tls = None
-        if a.cert:
-            tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-            tls.load_cert_chain(a.cert, a.key)
-        asyncio.run(_serve(Server(controller, camera, pad, pin), serve, a.host, port, tls))
-    except OSError as e:
-        print(f"crab: could not serve on port {port}: {e}", file=sys.stderr)
-        code = 1
-    finally:
-        stop.set()
-        loop.join(timeout=2.0)
-        controller.shutdown(beat=beat)  # sits down first if it was standing
-        if pad:
-            pad.stop()
-        if camera:
-            camera.close()
-        hw.close()
+    with _ended_by(signal.default_int_handler):
+        try:
+            loop.start()
+            tls = None
+            if a.cert:
+                tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                tls.load_cert_chain(a.cert, a.key)
+            asyncio.run(_serve(Server(controller, camera, pad, pin), serve, a.host, port, tls))
+        except OSError as e:
+            print(f"crab: could not serve on port {port}: {e}", file=sys.stderr)
+            code = 1
+        finally:
+            _catch(signal.SIG_IGN)          # asked once is enough: a second Ctrl+C must not cut this short
+            stop.set()
+            loop.join(timeout=2.0)
+            controller.shutdown(beat=beat)  # sits down first if it was standing
+            if pad:
+                pad.stop()
+            if camera:
+                camera.close()
+            hw.close()
     return code
+
+
+# Ctrl+C, systemd or kill, and the terminal going away (an ssh connection that dropped). The servos hold their
+# last position without the program, so each of these has to end in letting go of them.
+ENDINGS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+
+
+def _catch(handler):
+    for sig in ENDINGS:
+        if sig != signal.SIGHUP or signal.getsignal(sig) != signal.SIG_IGN:     # nohup: told to outlive the terminal
+            signal.signal(sig, handler)
+
+
+@contextlib.contextmanager
+def _ended_by(handler):
+    before = {sig: signal.getsignal(sig) for sig in ENDINGS}
+    _catch(handler)
+    try:
+        yield
+    finally:
+        for sig, old in before.items():
+            signal.signal(sig, old)
 
 
 async def _serve(server, serve, host, port, tls):
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
-    for sig in (signal.SIGINT, signal.SIGTERM):
-        loop.add_signal_handler(sig, stop.set)
+    # Not asyncio's own handlers: those go when its loop ends, which is before the robot has sat down.
+    _catch(lambda *_: loop.is_closed() or loop.call_soon_threadsafe(stop.set))
     for url in _urls(host, port, tls):
         log.info("the app is at %s", url)
     if server.pin and not tls:
@@ -324,31 +348,36 @@ def _hold(a, model, angles, title):
     hw = _real_body(model)
     if hw is None:
         return 1
-    signal.signal(signal.SIGTERM, signal.default_int_handler)
-    try:
-        volts = hw.read_battery()
-        if volts is not None:
-            state = model.battery_state(volts[0])
-            print(f"Servo cells {volts[0]:.1f} V ({state}), Pi cells {volts[1]:.1f} V.")
-            if model.battery["enforce"] and state in ("flat", "absent"):
-                print("Not moving: the servo cells are flat." if state == "flat" else
-                      "Not moving: the servo supply reads as off. Is the LOAD switch on?")
-                return 1
-        hw.set_servo_power(True)
-        sent = {}
-        for channel, angle in angles.items():       # one more servo at a time: spreads the current surge
-            sent[channel] = angle
-            hw.write_servos(sent)
-            time.sleep(0.05)
-        print("Holding. Ctrl+C lets go.")
-        while True:
-            time.sleep(0.5)
-            hw.write_servos(sent)
-    except KeyboardInterrupt:
-        print()
-        return 0
-    finally:
-        hw.close()
+    with _ended_by(signal.default_int_handler):
+        try:
+            return _hold_until_told(hw, model, angles)
+        except KeyboardInterrupt:
+            print()
+            return 0
+        finally:
+            _catch(signal.SIG_IGN)          # a second Ctrl+C must not cut letting go short
+            hw.close()
+
+
+def _hold_until_told(hw, model, angles):
+    volts = hw.read_battery()
+    if volts is not None:
+        state = model.battery_state(volts[0])
+        print(f"Servo cells {volts[0]:.1f} V ({state}), Pi cells {volts[1]:.1f} V.")
+        if model.battery["enforce"] and state in ("flat", "absent"):
+            print("Not moving: the servo cells are flat." if state == "flat" else
+                  "Not moving: the servo supply reads as off. Is the LOAD switch on?")
+            return 1
+    hw.set_servo_power(True)
+    sent = {}
+    for channel, angle in angles.items():       # one more servo at a time: spreads the current surge
+        sent[channel] = angle
+        hw.write_servos(sent)
+        time.sleep(0.05)
+    print("Holding. Ctrl+C lets go.")
+    while True:
+        time.sleep(0.5)
+        hw.write_servos(sent)
 
 
 def make_pin(a, model):
