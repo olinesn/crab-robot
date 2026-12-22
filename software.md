@@ -174,7 +174,7 @@ CI runs that script on Debian Bookworm and Trixie too.
 **Not tested yet:**
 - **Anything that moves the robot.** On the Pi only `check` has used the board, and it only reads. The servos, the servo power switch, the buzzer and the camera have never been used.
 - **A real Xbox pad through a phone.** On the Pi, a real one (model 1914, firmware 5.09) drives the pretend robot.
-- **Real phones.** The page has only run in a desktop browser.
+- **An iPhone.** A Galaxy Z Fold 7 with Brave has run the page against the pretend robot.
 - **The robot program as a service, and `deploy.sh --restart`.** The service is installed on the Pi but has not been switched on. The restart has run only against a pretend Pi: real copying, stand-ins for `ssh`, `sudo` and `systemctl`.
 
 ## Open questions, and the fallback for each
@@ -191,4 +191,4 @@ CI runs that script on Debian Bookworm and Trixie too.
 | 8 | Does an iPhone reconnect after the page has been in the background? | iOS 26 can hang such a reconnect. The page reloads itself when it can reach the robot but can't open the socket three times running. |
 | 9 | Do all chips answer at 400 kHz I2C? | Remove the `i2c_arm_baudrate` line that `setup_pi.sh` added to `/boot/firmware/config.txt`. Updates then take about 12 ms of each 20 ms. |
 | 10 | Can the phone reach the robot on the network it will live on? | See "No shared Wi-Fi" above. Bench step 1b finds out before the robot is built. |
-| 11 | Does the phone lock while you drive by pad? | Lengthen its auto-lock. Or serve https (`--cert`, `--key`), so the page can keep the screen on. |
+| 11 | Does the phone lock while you drive by pad? A Galaxy Z Fold 7 did, after about 3 minutes. An iPhone is not tried yet. | Lengthen its auto-lock. Or serve https (`--cert`, `--key`), so the page can keep the screen on. |

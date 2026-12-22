@@ -17,7 +17,7 @@ Keep a hand near switch **S2 (LOAD)**: it cuts servo power whatever the software
 
 This needs only the Pi 5, the Xbox pad and your phones. Do it first. It tries the parts most likely to go wrong (the pad on a Pi 5, the setup script, real phones) while a problem costs minutes.
 
-- [ ] **1b. The Pi drives a pretend robot:**
+- [ ] **1b. The Pi drives a pretend robot:** (done on 22 December 2026, except the second phone, an iPhone: its delay, reconnecting, and the Home Screen)
   - Copy the code to the Pi and run `bash setup_pi.sh` there, then reboot. Write down the PIN it shows at the end.
   - `python3 -m pytest -q`: the program's own tests, with the web library the Pi really has. They move nothing and leave the PIN and settings alone. Pass: "passed", none "failed". About ten are skipped, which is right: the phone app's tests need Node.js, and two tests read this checklist; neither is on the Pi.
   - `python3 -m crab check`. Pass for now: I2C speed 400 kHz. The servo boards and the battery reader read MISSING while the Pi is not on the robot's board. If it already is, they read found, also with no cells in: that is fine too. The camera may read "none found" even when plugged in: Freenove's own setup, done when you build the kit, sets it up.
@@ -114,11 +114,11 @@ Clear two metres of floor. Start at speed 1.
 
 | Step | What | Value |
 |---|---|---|
-| 1b | The last line of `python3 -m pytest -q` on the Pi (passed, skipped, failed, seconds) | |
-| 1b | Did the pad pair with the Pi and stay connected? | |
-| 1b | Seconds to stop after the pad is switched off; any hesitation in 30 s of steady stick? | |
-| 1b | Delay shown on each phone (ms); reconnect after switching apps? | |
-| 1b | Does the phone lock while you drive by pad? | |
+| 1b | The last line of `python3 -m pytest -q` on the Pi (passed, skipped, failed, seconds) | 331 passed, 10 skipped, none failed, 18.56 s |
+| 1b | Did the pad pair with the Pi and stay connected? | Yes, on the second try: the first said connected, but `check` didn't list the pad ([software.md](software.md) says what to do). Then no drop in 40 minutes, except when its batteries were pulled or it was switched off. |
+| 1b | Seconds to stop after the pad is switched off; any hesitation in 30 s of steady stick? | Switched off: Linux noticed at once. Batteries pulled out: standing still after 1.95 s. Hesitation: yes at first (it walked for only 28% of a 37 s push). None since the program asks the pad: a 16 s push, then 175 s of driving without a break. |
+| 1b | Delay shown on each phone (ms); reconnect after switching apps? | Galaxy Z Fold 7 with Brave: 5 to 14 ms; reconnects by itself, also after the screen went dark. iPhone: not tried yet. |
+| 1b | Does the phone lock while you drive by pad? | Yes: the Galaxy dimmed, then went dark after about 3 minutes. Set its screen timeout to 10 minutes. |
 | 2 | Connection board V1.0 or V2.0 | |
 | 3 | Battery channels as in the robot file, or swapped? | |
 | 6 | Rest height (mm) | |

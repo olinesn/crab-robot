@@ -147,7 +147,7 @@ The cells are **unprotected**, so nothing but this software stops them being run
 - **One app for iPhone and Android**, with nothing to install, sign or keep updated: the robot serves the page, so the app always matches the robot's software.
 - **Open source, and small enough to read:** [code/web/](code/web/) is about 1,100 lines of plain JavaScript, HTML and CSS with no build step and no outside packages, under the Apache-2.0 licence ([LICENSE](LICENSE)).
 - **The browser already reads an Xbox pad** paired to the phone (the Gamepad API), on both systems.
-- **"Add to Home Screen"** gives it an icon. On iPhone it then opens full screen. On Android over plain http, expect a plain shortcut that opens in the browser (not checked yet: bench step 1b).
+- **"Add to Home Screen"** gives it an icon. On iPhone it then opens full screen. On Android over plain http, it is a plain shortcut that opens in the browser: Brave on a Galaxy says "This app cannot be installed" and offers "Create shortcut".
 
 What this costs:
 - The page must stay open and on screen while you drive. The screen can dim and lock, because browsers allow "keep the screen awake" only over https. Set the phone's auto-lock longer, or see https below.
