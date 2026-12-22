@@ -42,7 +42,7 @@ The video is `/video.mjpg`. `/api/info` and `/api/login` handle the PIN.
 **With no robot**, on any computer with Python 3.11 or later. Everything runs: the walk, the page, the video (a drawn test card that pans with the head).
 From the repository's folder:
 ```bash
-cd crab-robot/code
+cd code
 uv run --no-project --with aiohttp --with pillow python -m crab --sim
 ```
 - Open <http://localhost:8080>. The keyboard works: Space stands, W A S D walks.
@@ -52,7 +52,7 @@ uv run --no-project --with aiohttp --with pillow python -m crab --sim
 **On the Pi** (Raspberry Pi OS 64-bit). Steps 1–3 need only the Pi, so do them before the kit is built:
 1. Copy the code to the Pi, from your computer. It lands in `~/crab-robot` there:
 ```bash
-bash crab-robot/code/deploy.sh <user>@<the Pi's name>.local
+bash code/deploy.sh <user>@<the Pi's name>.local
 ```
 2. On the Pi, in that folder: `bash setup_pi.sh`, then reboot. It ends by showing the PIN the phone app will ask for.
 3. Do step 1b of [bench-test.md](bench-test.md): the pad and the phones against a pretend robot.
@@ -131,7 +131,7 @@ connect <address>  # usually not needed
 
 From the repository's folder:
 ```bash
-cd crab-robot/code
+cd code
 uv run --no-project --with pytest --with aiohttp --with pillow python -m pytest -q
 ```
 That also runs the phone app's own tests (`node --test tests/js/`) when Node.js is installed. Nothing in them needs a robot, and time is a number the tests move forward themselves, so the whole suite takes about 15 seconds.

@@ -10,6 +10,7 @@ A Freenove Big Hexapod kit (FNK0052) on a Raspberry Pi 5, driven with an Xbox co
 - [software.md](software.md): what the code does, how to run it with or without a robot, pairing the pad, what is tested
 - [bench-test.md](bench-test.md): first power-up checklist for the real robot
 - [roadmap.md](roadmap.md): the later features (bigger body, crab legs, claws, force feedback, stairs by AI, MicroDuck, Steam controller and headset) and what each one needs
+- [CLAUDE.md](CLAUDE.md): notes for Claude sessions working here, and how the work is split across models
 - [code/](code/): `crab/` (runs on the Pi), `web/` (the phone app), `config/` (the robot as one file), `tests/`, `setup_pi.sh` (once, on the Pi), `deploy.sh` (copies changes to the Pi)
 
 Copyright 2026 olinesn. Licensed under the Apache License, Version 2.0: see [LICENSE](LICENSE). Nothing here is copied from Freenove's code, which is CC BY-NC-SA 3.0; only facts about the kit were read from it.
