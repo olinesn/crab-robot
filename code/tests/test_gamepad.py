@@ -1,0 +1,331 @@
+"""A pad paired to the robot: raw Linux input events -> what the driver wants.
+
+The two layouts below are how an Xbox Wireless Controller reports itself on Linux, taken from
+the kernel's hid-microsoft driver (Bluetooth) and from xpadneo / USB (see crab/gamepad.py).
+"""
+import sys
+import types
+
+import pytest
+
+from crab.gamepad import (ABS_BRAKE, ABS_GAS, ABS_HAT0X, ABS_HAT0Y, ABS_RX, ABS_RY, ABS_RZ, ABS_X, ABS_Y,
+                          ABS_Z, BTN_EAST, BTN_MODE, BTN_NORTH, BTN_SELECT, BTN_SOUTH, BTN_START,
+                          BTN_THUMBL, BTN_THUMBR, BTN_TL, BTN_TR, BTN_WEST, DEADZONE, EV_ABS, EV_KEY,
+                          PadMap, stick)
+from crab.intent import NEUTRAL
+from crab.server import COMMANDS
+
+EV_SYN = 0
+KERNEL = {ABS_X: (0, 65535), ABS_Y: (0, 65535), ABS_Z: (0, 65535), ABS_RZ: (0, 65535),
+          ABS_GAS: (0, 1023), ABS_BRAKE: (0, 1023), ABS_HAT0X: (-1, 1), ABS_HAT0Y: (-1, 1)}
+XPADNEO = {ABS_X: (-32768, 32767), ABS_Y: (-32768, 32767), ABS_RX: (-32768, 32767), ABS_RY: (-32768, 32767),
+           ABS_Z: (0, 1023), ABS_RZ: (0, 1023), ABS_HAT0X: (-1, 1), ABS_HAT0Y: (-1, 1)}
+LAYOUTS = {
+    "kernel": (KERNEL, dict(rx=ABS_Z, ry=ABS_RZ, lt=ABS_BRAKE, rt=ABS_GAS)),
+    "xpadneo": (XPADNEO, dict(rx=ABS_RX, ry=ABS_RY, lt=ABS_Z, rt=ABS_RZ)),
+}
+
+
+@pytest.fixture(params=LAYOUTS)
+def pad(request):
+    axes, names = LAYOUTS[request.param]
+    return PadMap(axes), axes, names
+
+
+def push(pad_map, axes, code, share):
+    """Move an axis to share (0-1) of the way from its lowest to its highest value."""
+    lo, hi = axes[code]
+    assert pad_map.event(EV_ABS, code, round(lo + (hi - lo) * share)) == []
+
+
+def test_a_pad_at_rest_asks_for_nothing(pad):
+    pad_map, axes, names = pad
+    assert pad_map.intent() == NEUTRAL
+    assert not pad_map.intent().active
+
+
+def test_left_stick_walks(pad):
+    pad_map, axes, names = pad
+    push(pad_map, axes, ABS_Y, 0.0)                         # pads report "up" as the low end
+    assert pad_map.intent().forward == pytest.approx(1.0, abs=1e-3)
+    push(pad_map, axes, ABS_Y, 1.0)
+    assert pad_map.intent().forward == pytest.approx(-1.0, abs=1e-3)
+    push(pad_map, axes, ABS_Y, 0.5)
+    push(pad_map, axes, ABS_X, 1.0)                         # to the right
+    intent = pad_map.intent()
+    assert intent.left == pytest.approx(-1.0, abs=1e-3) and intent.forward == pytest.approx(0, abs=1e-3)
+    assert intent.pan == 0 and intent.tilt == 0 and intent.turn == 0
+
+
+def test_right_stick_aims_the_head(pad):
+    pad_map, axes, names = pad
+    push(pad_map, axes, names["rx"], 0.0)                   # to the left
+    assert pad_map.intent().pan == pytest.approx(1.0, abs=1e-3)
+    push(pad_map, axes, names["rx"], 0.5)
+    push(pad_map, axes, names["ry"], 0.0)                   # up
+    intent = pad_map.intent()
+    assert intent.tilt == pytest.approx(1.0, abs=1e-3) and intent.pan == pytest.approx(0, abs=1e-3)
+    assert intent.forward == 0 and intent.left == 0
+
+
+def test_triggers_turn_the_body(pad):
+    pad_map, axes, names = pad
+    push(pad_map, axes, names["lt"], 1.0)
+    assert pad_map.intent().turn == pytest.approx(1.0), "LT turns left (counter-clockwise)"
+    push(pad_map, axes, names["rt"], 1.0)
+    assert pad_map.intent().turn == pytest.approx(0.0), "both together cancel"
+    push(pad_map, axes, names["lt"], 0.0)
+    push(pad_map, axes, names["rt"], 0.5)
+    assert pad_map.intent().turn == pytest.approx(-0.5, abs=1e-3)
+    assert pad_map.intent().forward == 0 and pad_map.intent().pan == 0, "a trigger is not a stick"
+
+
+def test_slack_around_the_middle_is_ignored(pad):
+    pad_map, axes, names = pad
+    push(pad_map, axes, ABS_X, 0.5 + 0.9 * DEADZONE / 2)
+    push(pad_map, axes, names["ry"], 0.5 - 0.9 * DEADZONE / 2)
+    assert not pad_map.intent().active
+    push(pad_map, axes, ABS_X, 0.5 + 1.5 * DEADZONE / 2)
+    assert 0 < -pad_map.intent().left < 0.1, "just past the slack the walk starts gently, not with a jump"
+
+
+def test_stick_scaling():
+    assert stick(0, 0) == (0, 0)
+    assert stick(DEADZONE, 0) == (0, 0)
+    assert stick(1, 0) == pytest.approx((1, 0))
+    assert stick(0, -1) == pytest.approx((0, -1))
+    x, y = stick(1, 1)                                      # a corner of a square-ish stick
+    assert (x * x + y * y) ** 0.5 == pytest.approx(1.0), "never more than a full push"
+    halfway = stick(0.5 * (1 + DEADZONE), 0)[0]
+    assert halfway == pytest.approx(0.5)
+
+
+def test_buttons(pad):
+    pad_map, axes, names = pad
+    press = lambda code: pad_map.event(EV_KEY, code, 1)
+    assert press(BTN_SOUTH) == [("toggle", None)]           # A
+    assert press(BTN_START) == [("toggle", None)]           # Menu
+    assert press(BTN_EAST) == [("stop", None)]              # B
+    assert press(BTN_NORTH) == [("gait", "next")]           # X
+    assert press(BTN_WEST) == [("camera_mode", "toggle")]   # Y
+    assert press(BTN_TL) == [("speed", "down")]
+    assert press(BTN_TR) == [("speed", "up")]
+    assert press(BTN_THUMBR) == [("center", None)]
+    for unused in (BTN_SELECT, BTN_MODE, BTN_THUMBL):
+        assert press(unused) == []
+    assert pad_map.event(EV_KEY, BTN_SOUTH, 0) == [], "letting go does nothing"
+    assert pad_map.event(EV_KEY, BTN_SOUTH, 2) == [], "nor does a key repeat"
+
+
+def test_every_button_command_is_one_the_robot_knows(pad):
+    from crab.gamepad import BUTTONS
+    assert {name for name, _ in BUTTONS.values()} <= COMMANDS
+
+
+def test_dpad_sets_the_height(pad):
+    pad_map, axes, names = pad
+    assert pad_map.event(EV_ABS, ABS_HAT0Y, -1) == [("height", "up")]
+    assert pad_map.event(EV_ABS, ABS_HAT0Y, -1) == [], "held, not pressed again"
+    assert pad_map.event(EV_ABS, ABS_HAT0Y, 0) == []
+    assert pad_map.event(EV_ABS, ABS_HAT0Y, 1) == [("height", "down")]
+    assert pad_map.event(EV_ABS, ABS_HAT0X, 1) == [], "left and right are free for later"
+
+
+def test_other_events_are_ignored(pad):
+    pad_map, axes, names = pad
+    assert pad_map.event(EV_SYN, 0, 0) == []
+    assert pad_map.event(4, 4, 589825) == []                # EV_MSC scan codes
+    assert pad_map.event(EV_ABS, 0x28, 7) == []             # an axis this pad never announced
+    assert pad_map.intent() == NEUTRAL
+
+
+def test_layout_is_told_apart_by_the_trigger_axes():
+    assert PadMap(KERNEL).right == (ABS_Z, ABS_RZ)
+    assert PadMap(XPADNEO).right == (ABS_RX, ABS_RY)
+
+
+# ---------------------------------------------------------------- the reader thread, on a pretend pad
+
+class Info:
+    def __init__(self, lo, hi, value, fuzz=255):
+        self.min, self.max, self.value, self.fuzz = lo, hi, value, fuzz
+
+
+class Event:
+    def __init__(self, kind, code, value):
+        self.type, self.code, self.value = kind, code, value
+
+
+GONE = "gone"       # in a script: the pad is switched off or out of range, and Linux has noticed
+STEP_S = 0.0625     # each wake-up of the reader takes this long on the pretend clock
+
+
+class FakePad:
+    """Stands where evdev.InputDevice would. script: one item per wake-up of the reader: a
+    list of Events, None for nothing to read, or GONE."""
+    name = "Xbox Wireless Controller"
+    fd = 99
+
+    def __init__(self, script, keys=(BTN_SOUTH, BTN_EAST), axes=KERNEL):
+        self.script, self.keys, self.axes = list(script), list(keys), axes
+        self.closed = False
+        self.fuzz_cleared = []
+        self.pending = None
+
+    def capabilities(self):
+        return {EV_KEY: self.keys,
+                EV_ABS: [(code, Info(lo, hi, lo if code in (ABS_GAS, ABS_BRAKE) else (lo + hi) // 2))
+                         for code, (lo, hi) in self.axes.items()]}
+
+    def set_absinfo(self, code, fuzz=None):
+        assert fuzz == 0
+        self.fuzz_cleared.append(code)
+
+    def read(self):
+        if self.pending == GONE:
+            raise OSError(19, "No such device")
+        return self.pending
+
+    def close(self):
+        self.closed = True
+
+
+class Quit:
+    """Stands in for the reader's stop flag, so no test waits out a real pause."""
+
+    def __init__(self):
+        self.flag, self.waits = False, []
+
+    def set(self):
+        self.flag = True
+
+    def is_set(self):
+        return self.flag
+
+    def wait(self, seconds):
+        self.waits.append(seconds)
+        return self.flag
+
+
+class ReaderRig:
+    """A PadReader fed from scripts, on a clock that moves STEP_S per wake-up."""
+
+    def __init__(self, model, monkeypatch, *scripts, **settings):
+        from crab import gamepad
+        from crab.controller import Controller
+        from crab.hardware import SimHardware
+        from helpers import changed
+
+        self.now = 100.0
+        self.pads = [FakePad(script) for script in scripts]
+        self.offered = list(self.pads)
+        self.controller = Controller(changed(model, safety=settings) if settings else model, SimHardware())
+        self.sent = []                           # (time, intent) for everything the reader submitted
+        real_submit = self.controller.submit
+
+        def submit(source, intent, now):
+            self.sent.append((now, intent))
+            real_submit(source, intent, now)
+
+        self.controller.submit = submit
+        self.reader = gamepad.PadReader(self.controller, clock=lambda: self.now)
+        self.reader._quit = Quit()
+        monkeypatch.setattr(gamepad.select, "select", self.select)
+        self.evdev = types.SimpleNamespace(list_devices=self.list_devices, InputDevice=self.open)
+
+    def list_devices(self):
+        if not self.offered:
+            self.reader.stop()                   # nothing left to plug in: the test is over
+            return []
+        return ["/dev/input/event7"]
+
+    def open(self, path):
+        return self.offered.pop(0)
+
+    def select(self, readable, w, x, timeout):
+        pad = next(p for p in self.pads if p.fd == readable[0] and not p.closed)
+        self.now += STEP_S
+        if not pad.script:
+            self.reader.stop()                   # script finished without the pad going away
+            return [], [], []
+        pad.pending = pad.script.pop(0)
+        return (readable if pad.pending is not None else []), [], []
+
+    def run(self, monkeypatch):
+        monkeypatch.setitem(sys.modules, "evdev", self.evdev)
+        self.reader.run()                        # in this thread: it returns when the scripts run out
+        return self
+
+
+FORWARD_PUSH = [Event(EV_ABS, ABS_Y, 0)]
+WOBBLE = [Event(EV_ABS, ABS_X, 32900)]           # the thumb shifts a hair: still inside the dead zone
+
+
+def test_reader_passes_on_buttons_and_sticks(model, monkeypatch):
+    rig = ReaderRig(model, monkeypatch, [[Event(EV_KEY, BTN_SOUTH, 1)], FORWARD_PUSH, None, None]).run(monkeypatch)
+    assert list(rig.controller._commands) == [("toggle", None)], "A was pressed"
+    assert [i.forward for _, i in rig.sent] == pytest.approx([0, 1, 1, 1, 1], abs=1e-3)
+    assert all(b - a == STEP_S for (a, _), (b, _) in zip(rig.sent, rig.sent[1:]))
+    assert sorted(rig.pads[0].fuzz_cleared) == sorted(KERNEL), "asked Linux for every small stick change"
+
+
+def test_a_pad_that_leaves_is_dropped_at_once(model, monkeypatch):
+    rig = ReaderRig(model, monkeypatch, [FORWARD_PUSH, None, GONE]).run(monkeypatch)
+    assert rig.sent[-1][1].forward == pytest.approx(1.0, abs=1e-3), "it was walking when the pad vanished"
+    assert rig.controller.mux.current(rig.now) == (NEUTRAL, None), "no waiting for the deadman time"
+    assert rig.pads[0].closed and rig.reader.connected is None
+
+
+def test_a_held_stick_with_no_news_is_taken_as_let_go(model, monkeypatch):
+    """Out of radio range, a pad says nothing and Linux keeps its last stick position for seconds."""
+    silence = [None] * 40                                           # 2.5 s
+    rig = ReaderRig(model, monkeypatch, [FORWARD_PUSH] + silence + [WOBBLE, None, None]).run(monkeypatch)
+    pushed_at = rig.sent[0][0]
+    walking = [t - pushed_at for t, i in rig.sent[:41] if i.active]
+    stopped = [t - pushed_at for t, i in rig.sent[:41] if not i.active]
+    assert max(walking) == pytest.approx(1.5, abs=STEP_S), "keeps going for pad_quiet_s"
+    assert min(stopped) > max(walking) and len(stopped) > 10, "then stops, and stays stopped"
+    assert all(i.active for _, i in rig.sent[41:]), "back in range: the first sign of life and it drives again"
+
+
+def test_a_thumb_that_keeps_moving_never_trips_it(model, monkeypatch):
+    steady_hold = [FORWARD_PUSH] + [None if n % 16 else WOBBLE for n in range(1, 160)]     # 10 s
+    rig = ReaderRig(model, monkeypatch, steady_hold).run(monkeypatch)
+    assert all(i.forward == pytest.approx(1.0, abs=1e-3) for _, i in rig.sent)
+
+
+def test_a_pad_at_rest_can_stay_silent_for_ever(model, monkeypatch):
+    rig = ReaderRig(model, monkeypatch, [None] * 100 + [FORWARD_PUSH, None]).run(monkeypatch)
+    assert [i.active for _, i in rig.sent[-2:]] == [True, True], "and still answers the moment it is used"
+
+
+def test_the_quiet_rule_can_be_switched_off(model, monkeypatch):
+    rig = ReaderRig(model, monkeypatch, [FORWARD_PUSH] + [None] * 60, pad_quiet_s=0).run(monkeypatch)
+    assert all(i.active for _, i in rig.sent)
+    assert rig.pads[0].fuzz_cleared == []
+
+
+def test_reader_survives_a_pad_it_cannot_make_sense_of(model, monkeypatch):
+    odd = [[Event(EV_ABS, ABS_Y, "not a number")], None]            # makes the stick sums fail
+    rig = ReaderRig(model, monkeypatch, odd, [FORWARD_PUSH, None]).run(monkeypatch)
+    assert rig.pads[0].closed, "the confusing pad is let go of"
+    assert rig.sent[-1][1].forward == pytest.approx(1.0, abs=1e-3), "and the next one works"
+    assert 2.0 in rig.reader._quit.waits, "after a pause, not in a tight loop"
+
+
+def test_finding_a_pad_skips_things_that_are_not_pads():
+    keyboard = FakePad([], keys=[30, 31, 32], axes={})
+    mouse_like = FakePad([], keys=[0x110], axes={ABS_X: (0, 1023), ABS_Y: (0, 1023)})
+    pad = FakePad([])
+    devices = {"/dev/input/event0": keyboard, "/dev/input/event1": mouse_like,
+               "/dev/input/event2": None, "/dev/input/event3": pad}
+
+    def open_device(path):
+        if devices[path] is None:
+            raise PermissionError(13, "Permission denied")
+        return devices[path]
+
+    from crab.gamepad import find_pads
+    found = find_pads(types.SimpleNamespace(list_devices=lambda: list(devices), InputDevice=open_device))
+    assert found == [pad]
+    assert keyboard.closed and mouse_like.closed and not pad.closed

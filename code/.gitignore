@@ -1,0 +1,6 @@
+# This robot's own settings and calibration stay on the robot.
+local.toml
+calibration.json
+
+.pytest_cache/
+node_modules/

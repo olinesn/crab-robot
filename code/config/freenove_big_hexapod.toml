@@ -1,0 +1,188 @@
+# The robot in one file: its shape, the order of its joints, which servo is on which channel,
+# and its limits. The walking code, the phone app's leg picture and (later) a simulator model
+# all read this file, so a bigger body or extra joints start here.
+#
+# Units: millimetres, degrees, seconds, volts.
+# Body frame: x forward, y left, z up. Origin: the middle of the body, level with the hips.
+# "stock" = the number comes from Freenove's server code for this kit (control.py, servo.py,
+# adc.py, buzzer.py as of March 2026). Per-robot changes go in local.toml, not here.
+
+name = "Freenove Big Hexapod (FNK0052), as built from the kit"
+
+[leg]                      # all six legs are the same
+coxa_mm = 33               # hip turn axis to hip lift axis (stock l1)
+femur_mm = 90              # hip lift axis to knee (stock l2)
+tibia_mm = 110             # knee to foot tip (stock l3)
+
+[stance]
+foot_radius_mm = 140       # foot distance from its hip turn axis when standing (stock)
+height_mm = 45             # hips above the floor when standing (stock stands at 39 to 44)
+height_min_mm = 25
+height_max_mm = 100
+height_step_mm = 10        # one press of "higher" or "lower"
+rest_height_mm = 20        # hips above the floor when the body lies on its belly. A GUESS:
+                           # measure it (bench test step 6). Too low is harmless, too high makes
+                           # the robot jump when it wakes.
+
+[gait]
+stride_mm = 70             # longest foot travel on the floor in one step (stock: 2 x 35)
+reach_mm = 50              # a foot is never asked to go further than this from its rest spot
+lift_mm = 35               # how high a foot is raised (stock: 40)
+dwell = 0.0                # share of a foot's time in the air, at each end, spent going straight up
+                           # or down over one spot on the floor. 0 = one smooth curve, which is
+                           # easiest on the servos. If feet scuff as they land, try 0.08 to 0.12
+                           # (the last 2 to 5 mm become straight down); the fastest joint then has
+                           # to turn about 25 to 40 % faster.
+swing_s = [0.50, 0.36, 0.28]   # time a foot spends in the air at speed 1, 2 and 3
+default_speed = 2
+accel_s = 0.4              # time to go from standing to full speed
+default_pattern = "tripod"
+
+# Each pattern: "steps" lists the groups of legs that step together, in the order they take
+# their turn, evenly spaced through the cycle. "duty" is the share of a cycle each foot spends
+# on the floor: more duty means more feet down at once, and a slower walk.
+[gait.patterns.tripod]     # three legs at a time: fastest
+duty = 0.55
+steps = [["RF", "RR", "LM"], ["RM", "LR", "LF"]]
+
+[gait.patterns.ripple]     # two legs in the air at a time, back to front on each side: steadier
+duty = 0.667
+steps = [["RR"], ["LF"], ["RM"], ["LR"], ["RF"], ["LM"]]
+
+[gait.patterns.wave]       # one leg at a time: slowest, five feet always down
+duty = 0.834
+steps = [["RR"], ["RM"], ["RF"], ["LR"], ["LM"], ["LF"]]
+
+# Joint angles, as the walking code counts them:
+#   coxa   0 = the leg points straight out from the body, + = it swings counter-clockwise
+#          seen from above
+#   femur  0 = level, + = up
+#   tibia  0 = in line with the femur, + = folded down
+# Servo angle (0 to 180) = zero_deg + sign x (joint angle + calibration offset).
+# These signs and zeros reproduce the stock code's servo angles exactly (tests/test_stock.py).
+[servo.right]
+coxa = { sign = -1, zero_deg = 90 }
+femur = { sign = 1, zero_deg = 90 }
+tibia = { sign = 1, zero_deg = 0 }
+
+[servo.left]
+coxa = { sign = -1, zero_deg = 90 }
+femur = { sign = -1, zero_deg = 90 }
+tibia = { sign = -1, zero_deg = 180 }
+
+[limits]                   # joint angles the walking code may ask for
+coxa = [-60, 60]
+femur = [-80, 90]
+tibia = [0, 170]
+
+[assembly]                 # the pose the servo horns are fitted in (the kit's servo.py): every
+joints_deg = [0, 0, 10]    # leg straight out and level with the knee bent 10 degrees, head ahead
+
+# The legs, in THE joint order used everywhere (coxa, femur, tibia for each leg, then the head).
+# mount_angle_deg: the direction the leg points, from straight ahead, + = towards the left.
+# mount_radius_mm: hip turn axis to the middle of the body.
+[[legs]]
+name = "RF"                # right front, stock leg 1
+side = "right"
+mount_angle_deg = -36
+mount_radius_mm = 94
+channels = { coxa = 15, femur = 14, tibia = 13 }
+
+[[legs]]
+name = "RM"                # right middle, stock leg 2
+side = "right"
+mount_angle_deg = -90
+mount_radius_mm = 85
+channels = { coxa = 12, femur = 11, tibia = 10 }
+
+[[legs]]
+name = "RR"                # right rear, stock leg 3
+side = "right"
+mount_angle_deg = -144
+mount_radius_mm = 94
+channels = { coxa = 9, femur = 8, tibia = 31 }
+
+[[legs]]
+name = "LR"                # left rear, stock leg 4
+side = "left"
+mount_angle_deg = 144
+mount_radius_mm = 94
+channels = { coxa = 22, femur = 23, tibia = 27 }
+
+[[legs]]
+name = "LM"                # left middle, stock leg 5
+side = "left"
+mount_angle_deg = 90
+mount_radius_mm = 85
+channels = { coxa = 19, femur = 20, tibia = 21 }
+
+[[legs]]
+name = "LF"                # left front, stock leg 6
+side = "left"
+mount_angle_deg = 36
+mount_radius_mm = 94
+channels = { coxa = 16, femur = 17, tibia = 18 }
+
+# The head. The stock client limits the up/down servo (channel 0) to 50-180 and the left/right
+# servo (channel 1) to 0-180, both resting at 90. The signs are GUESSES from that client:
+# check them on the bench (step 7) and flip them in local.toml if the head moves the wrong way.
+[head]
+stick_rate_deg_s = 120     # how fast a fully pushed stick turns the head
+slew_deg_s = 300           # the head is never asked to turn faster than this
+
+[head.pan]                 # + = looks left
+channel = 1
+sign = 1
+zero_deg = 90
+limits = [-90, 90]
+
+[head.tilt]                # + = looks up
+channel = 0
+sign = 1
+zero_deg = 90
+limits = [-40, 90]
+
+[hardware]
+i2c_bus = 1
+pca9685 = [0x41, 0x40]     # servo channels 0-15 are on the first board, 16-31 on the second (stock)
+pwm_hz = 50
+pulse_us = [500, 2500]     # pulse width at servo angle 0 and 180 (stock)
+servo_power_pin = 4        # GPIO: low = servo power on, high = off (stock)
+buzzer_pin = 17            # GPIO (stock)
+adc_address = 0x48         # ADS7830 (stock)
+adc_volts_per_count = 0.058824   # 5 V reference / 255 counts x 3 (the board's divider) (stock)
+
+# Two sets of two 18650 cells: one set for the servos, one for the Pi. They are unprotected
+# cells, so this code is the only thing that stops them being run flat.
+[battery]
+servo_adc_channel = 0      # stock reads channel 0 as the "load" (servo) set...
+pi_adc_channel = 4         # ...and channel 4 as the Pi set. Check on the bench (step 3).
+warn_v = 6.8               # 3.4 V a cell: beep, show a warning
+stop_v = 6.4               # 3.2 V a cell: sit down, switch the servos off, refuse to stand
+absent_v = 4.0             # below this the set is switched off or missing, not flat
+smooth_s = 3.0             # readings are averaged over about this long (servo load makes them dip)
+enforce = true             # false = show the readings but never refuse to move
+
+[safety]
+deadman_s = 0.5            # no message from whoever is driving for this long = sticks released
+idle_sit_s = 120           # nobody touching anything for this long = sit down and relax the servos
+pad_quiet_s = 1.5          # a game pad with a stick held that reports no change at all for this
+                           # long = sticks released. A pad that goes out of radio range keeps its
+                           # last stick position for seconds before the link is declared lost; a
+                           # thumb is never that still. If walking stutters while you hold a stick
+                           # steady, raise this; 0 turns the rule off. (A guess: bench-test.md step 12.)
+
+[control]
+rate_hz = 50
+
+[camera]
+width = 640
+height = 480
+fps = 20
+quality = 70               # JPEG quality, 1-100
+hflip = false
+vflip = false
+
+[server]
+port = 8080
+pin = ""                   # set a PIN in local.toml to make the phone app and the video ask for it

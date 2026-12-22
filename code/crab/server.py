@@ -1,0 +1,201 @@
+"""The robot's web server: it hands the phone its app, carries the app's commands to the
+controller, and streams the camera.
+
+  GET  /              the app (the files in ../web)
+  GET  /ws            WebSocket, JSON text messages:
+                        app -> robot   {"t":"intent","forward":0.6,"left":0,"turn":0,"pan":0,"tilt":0}
+                                       {"t":"cmd","name":"toggle"}  {"t":"cmd","name":"speed","value":"up"}
+                                       {"t":"ping","id":7}
+                        robot -> app   {"t":"hello", ...}  once, with the robot's shape
+                                       {"t":"state", ...}  ten times a second (controller._snapshot)
+                                       {"t":"pong","id":7}
+  GET  /video.mjpg    the camera, as a stream of JPEGs that an <img> tag can show
+  GET  /api/info      does this robot want a PIN, and has this browser given it
+  POST /api/login     {"pin":"1234"}
+
+Any program that speaks the /ws messages can drive the robot: that is the whole interface.
+"""
+from __future__ import annotations
+
+import asyncio
+import hmac
+import json
+import logging
+import secrets
+import time
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from aiohttp import WSMsgType, web
+
+from .intent import Intent
+
+log = logging.getLogger("crab.server")
+
+WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+STATE_EVERY_S = 0.1
+WRONG_PIN_DELAY_S = 1.0     # a wrong PIN is answered this slowly, which makes guessing slow
+FRAME_WAIT_S = 1.0          # how long a video viewer waits for a picture before checking it is still wanted
+COOKIE = "crab_session"
+COMMANDS = {"stand", "sit", "toggle", "stop", "speed", "height", "gait", "camera_mode", "center", "beep"}
+
+
+class Server:
+    def __init__(self, controller, camera=None, pad=None, pin="", clock=time.monotonic):
+        self.controller, self.camera, self.pad = controller, camera, pad
+        self.pin = str(pin or "")
+        self.clock = clock
+        self._sessions = set()
+        self._clients = 0
+        self._sockets = set()
+        self._closing = False
+
+    def app(self):
+        app = web.Application()
+        app.router.add_get("/", self.index)
+        app.router.add_get("/ws", self.ws)
+        app.router.add_get("/video.mjpg", self.video)
+        app.router.add_get("/api/info", self.info)
+        app.router.add_post("/api/login", self.login)
+        app.router.add_static("/", WEB_DIR)
+        app.on_response_prepare.append(_no_store)
+        app.on_shutdown.append(self._hang_up)
+        return app
+
+    async def _hang_up(self, app):
+        """The program is stopping: end every open connection, or stopping waits a minute for them."""
+        self._closing = True
+        for ws in list(self._sockets):
+            await ws.close(code=1001, message=b"robot shutting down")
+
+    # ---------------------------------------------------------------- who may connect
+
+    def _allowed(self, request):
+        return not self.pin or request.cookies.get(COOKIE) in self._sessions
+
+    @staticmethod
+    def _same_site(request):
+        """A web page on some other site must not be able to open a socket to the robot.
+        Browsers always say which page is asking (Origin); other programs don't send it."""
+        origin = request.headers.get("Origin")
+        return origin is None or urlsplit(origin).netloc == request.host
+
+    async def info(self, request):
+        return web.json_response({"name": self.controller.model.name, "pin": bool(self.pin),
+                                  "allowed": self._allowed(request)})
+
+    async def login(self, request):
+        try:
+            given = str((await request.json()).get("pin", ""))
+        except (ValueError, AttributeError):
+            given = ""
+        if not self.pin or not hmac.compare_digest(given.encode(), self.pin.encode()):
+            await asyncio.sleep(WRONG_PIN_DELAY_S)
+            raise web.HTTPForbidden(text="wrong PIN")
+        token = secrets.token_urlsafe(24)
+        self._sessions.add(token)
+        response = web.json_response({"allowed": True})
+        response.set_cookie(COOKIE, token, max_age=30 * 86400, httponly=True, samesite="Strict")
+        return response
+
+    # ---------------------------------------------------------------- the app's files
+
+    async def index(self, request):
+        return web.FileResponse(WEB_DIR / "index.html")
+
+    # ---------------------------------------------------------------- commands and state
+
+    async def ws(self, request):
+        if not self._same_site(request):
+            raise web.HTTPForbidden(text="cross-site request")
+        if not self._allowed(request):
+            raise web.HTTPUnauthorized(text="PIN needed")
+        # compress=False: the messages are tiny, and uncompressed frames go out whole, which is
+        # what lets the state sender and the pong below share one socket safely.
+        ws = web.WebSocketResponse(heartbeat=5.0, max_msg_size=4096, compress=False, timeout=2.0)
+        await ws.prepare(request)
+        self._clients += 1
+        source = f"app-{self._clients}"
+        log.info("%s connected from %s", source, request.remote)
+        await ws.send_json({"t": "hello", "you": source, "robot": self.controller.describe()})
+        self._sockets.add(ws)
+        sender = asyncio.ensure_future(self._send_state(ws))
+        try:
+            async for msg in ws:
+                if msg.type != WSMsgType.TEXT:
+                    continue
+                try:
+                    data = json.loads(msg.data)
+                except ValueError:
+                    continue
+                if not isinstance(data, dict):
+                    continue
+                kind = data.get("t")
+                if kind == "intent":
+                    self.controller.submit(source, Intent.from_message(data), self.clock())
+                elif kind == "cmd" and data.get("name") in COMMANDS:
+                    self.controller.command(data["name"], data.get("value"))
+                elif kind == "ping":
+                    await ws.send_json({"t": "pong", "id": data.get("id")})
+        finally:
+            sender.cancel()
+            self._sockets.discard(ws)
+            self.controller.drop(source)
+            log.info("%s disconnected", source)
+        return ws
+
+    async def _send_state(self, ws):
+        try:
+            while not ws.closed:
+                state = dict(self.controller.telemetry())
+                state["pad"] = self.pad.connected if self.pad else None
+                state["camera"] = self._camera_state()
+                await ws.send_json(state)
+                await asyncio.sleep(STATE_EVERY_S)
+        except (ConnectionError, RuntimeError, asyncio.CancelledError):
+            pass
+
+    def _camera_state(self):
+        if self.camera is None:
+            return "none"
+        return f"error: {self.camera.error}" if self.camera.error else "ok"
+
+    # ---------------------------------------------------------------- video
+
+    async def video(self, request):
+        if not self._allowed(request):
+            raise web.HTTPUnauthorized(text="PIN needed")
+        if self.camera is None:
+            raise web.HTTPServiceUnavailable(text="this robot has no camera set up")
+        response = web.StreamResponse(headers={"Content-Type": "multipart/x-mixed-replace; boundary=frame"})
+        await response.prepare(request)
+        loop = asyncio.get_running_loop()
+        self.camera.add_viewer()
+        try:
+            number = 0
+            while not self.camera.error and not self._closing:
+                number, jpeg = await loop.run_in_executor(None, self.camera.hub.wait, number, FRAME_WAIT_S)
+                if jpeg is not None:
+                    await response.write(b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: "
+                                         + str(len(jpeg)).encode() + b"\r\n\r\n" + jpeg + b"\r\n")
+        except (ConnectionError, asyncio.CancelledError):
+            pass                                # the viewer went away
+        finally:
+            self.camera.remove_viewer()
+        return response
+
+
+async def _no_store(request, response):
+    """Phones cache hard. The app is tiny and comes from the robot itself, so always fetch it fresh."""
+    response.headers.setdefault("Cache-Control", "no-store")
+
+
+async def serve(server, host, port, stop, ssl_context=None):
+    """Run the web server until `stop` (an asyncio.Event) is set."""
+    runner = web.AppRunner(server.app(), access_log=None)
+    await runner.setup()
+    await web.TCPSite(runner, host, port, ssl_context=ssl_context).start()
+    try:
+        await stop.wait()
+    finally:
+        await runner.cleanup()

@@ -1,0 +1,22 @@
+[Unit]
+Description=Crab robot: walking, game pad and phone app
+After=network.target bluetooth.target
+
+[Service]
+User=__USER__
+WorkingDirectory=__DIR__
+# Port 80, so the phone needs no port number: http://<the Pi's name>.local
+ExecStart=/usr/bin/python3 -m crab --port 80
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+Restart=always
+RestartSec=2
+# The control loop reports in twice a second. If it goes quiet for 5 s, systemd ends the program...
+WatchdogSec=5
+NotifyAccess=main
+# ...and however the program ended, the servos are let go.
+ExecStopPost=/usr/bin/python3 -m crab release
+# Walking first, if the Pi gets busy.
+Nice=-5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,9 @@
+{
+  "name": "crab-robot-app",
+  "description": "Only here so Node reads web/*.js as modules when it runs the phone app's tests. The app itself needs no build step and no packages.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/js/"
+  }
+}

@@ -1,0 +1,159 @@
+# Driving the Freenove hexapod from an Xbox pad and a phone
+
+The kit's own server walks one whole fixed step for each command it receives, so the robot can't change direction mid-step or walk and turn at once. This replaces it with one program on the Pi that owns the servos and walks continuously: speed and direction follow the sticks at every moment. The Xbox pad and the phone app both send the same small message ("walk this way, look that way"), and the program decides who is driving.
+
+Other files: [software.md](software.md) (code, how to run, what is tested) · [bench-test.md](bench-test.md) (first power-up) · [roadmap.md](roadmap.md) (later features) · [code/](code/)
+
+## How it connects
+
+```mermaid
+flowchart LR
+  PAD["Xbox controller"]
+  subgraph Phone["phone: iPhone or Android"]
+    APP["driving page in the browser<br/>touch sticks, video, buttons"]
+  end
+  subgraph Robot["on the robot"]
+    subgraph Pi["Raspberry Pi 5: python3 -m crab"]
+      PADR["pad reader"]
+      WEB["web server<br/>the page, /ws, /video.mjpg"]
+      CTL["controller, 50 times a second:<br/>picks the driver, walks,<br/>aims the head, watches the cells"]
+    end
+    PCA["2 x PCA9685 servo boards"]
+    SERVOS["18 leg servos + 2 head servos"]
+    ADC["ADS7830 battery reader"]
+    CAM["OV5647 camera on the head"]
+  end
+  PAD -. "Bluetooth, paired to the Pi" .-> PADR
+  PAD -. "or Bluetooth, paired to the phone" .-> APP
+  APP -. "Wi-Fi: sticks and buttons (WebSocket)" .-> WEB
+  WEB -. "Wi-Fi: state 10 x a second, video (MJPEG)" .-> APP
+  PADR -- intent --> CTL
+  WEB -- intent --> CTL
+  CTL -- "I2C: 2 messages per update" --> PCA
+  PCA --> SERVOS
+  ADC -- I2C --> CTL
+  CAM --> WEB
+```
+
+- The pad works either way round: paired to the **Pi** (works with no phone and no Wi-Fi), or paired to the **phone** (the page reads it and passes it on).
+- The phone needs only a browser on the same Wi-Fi as the robot. See "Why a web page" below.
+
+## Controls
+
+| Action | Xbox pad | Phone screen | Keyboard |
+|---|---|---|---|
+| Walk forward/back and side to side | left stick | left half: a stick appears under your thumb | W A S D |
+| Aim the head camera | right stick (press it to centre) | right half ("centre head" button) | arrows (H centres) |
+| Turn the body | LT / RT | hold ⟲ / ⟳ | Q / E |
+| Stand up / sit down | A or Menu | the big button | Space |
+| **STOP: servos off at once** | **B** | **STOP** | **Esc** |
+| Next gait | X | "gait" button | G |
+| Follow camera on/off | Y | "follow camera" | C |
+| Slower / faster | LB / RB | speed − + | − = |
+| Body lower / higher | D-pad down / up | height − + | F / R |
+
+- **Why turning is on the triggers:** the left stick walks in both directions and the right stick aims the camera, as asked, which uses all four stick axes.
+- **Follow camera** is the two-thumb way to go anywhere: "forward" becomes where the camera is looking, and the body turns to keep up with the head (it starts turning once the head is 15° off centre).
+- STOP drops the robot onto its belly, a fall of two or three centimetres. That is the point: it is the one control that never waits.
+- The pad rumbles, the phone buzzes and the screen says what happened: stood, stopped, cells low, fault. iPhones don't let a web page vibrate the phone or a pad paired to it; a pad paired to the Pi rumbles with any phone.
+
+## The kit, as read from Freenove's code
+
+Hardware numbers come from Freenove's server code (`control.py`, `servo.py`, `adc.py`, March 2026). None of their code is copied here: it is licensed CC BY-NC-SA 3.0, and only the facts below were taken.
+
+| Part | Fact |
+|---|---|
+| Servo boards | two PCA9685: channels 0–15 at I2C address 0x41, 16–31 at 0x40; 50 Hz; servo angle 0–180° = pulse 500–2500 µs |
+| Leg | hip turn axis → hip lift axis 33 mm, → knee 90 mm, → foot tip 110 mm |
+| Leg servo channels (turn, lift, knee) | RF 15, 14, 13 · RM 12, 11, 10 · RR 9, 8, 31 · LR 22, 23, 27 · LM 19, 20, 21 · LF 16, 17, 18 |
+| Head | channel 1 turns left/right, channel 0 tilts up/down |
+| Servo power | GPIO4: low = on, high = off |
+| Buzzer | GPIO17 |
+| Battery reader | ADS7830 at 0x48: channel 0 = servo cells, channel 4 = Pi cells (to be confirmed, bench step 3) |
+| Motion sensor | MPU6050 at 0x68. Not used yet |
+| Cells | four 18650, unprotected, flat-top: two for the Pi (switch S1, "CTRL") and two for the servos (S2, "LOAD"); 7–8.4 V per pair |
+| Not published | servo model, torque and speed; camera field of view; weight |
+
+Not used by this software yet: the ultrasonic sensor, the LED board and the motion sensor.
+
+## How one update works (50 times a second)
+
+1. **Buttons** that arrived since the last update are carried out (stand, STOP, speed…).
+2. **Who is driving?** Every device sends an *intent*: forward, left, turn, pan, tilt, each from −1 to 1. Whoever first holds a stick keeps control until they let go. A device that sends nothing for 0.5 s counts as let go.
+3. **The cells** are read twice a second and averaged over about 3 s, because servo load makes the reading dip.
+4. **The walk** ([code/crab/gait.py](code/crab/gait.py)) turns "move at this speed" into where each foot should be:
+   - A foot on the floor moves exactly against the body's motion, so it doesn't slide. Walking and turning blend, because each foot follows its own small arc.
+   - A foot in the air is steered to where its next stance should start, and meets the floor moving at the floor's speed.
+   - Speed builds up over 0.4 s, and is held back whenever a foot on the floor would otherwise be dragged out of reach before its next step.
+   - When the sticks are let go, every foot returns to its rest spot and the legs stop.
+5. **The joints** ([code/crab/kinematics.py](code/crab/kinematics.py)) are solved for each foot, then turned into servo angles with the kit's signs, the joint limits and this robot's calibration.
+6. **The servos** get their angles: one I2C message per board, two in all, so every servo on a board changes at the same moment. At 400 kHz that takes about 3 ms (the kit's code sends four messages per servo).
+
+**Frame and order.** x is forward, y is left, z is up, from the middle of the body. The joints have one fixed order, used everywhere: for each leg RF, RM, RR, LR, LM, LF its turn, lift and knee joint, then head pan, head tilt. The whole robot is described in one file, [code/config/freenove_big_hexapod.toml](code/config/freenove_big_hexapod.toml); a bigger body or more joints start there.
+
+### Gaits and speeds
+
+Top speeds follow from the settings in the robot file (longest step 70 mm). They are calculated, not measured on the robot.
+
+| Gait | Legs in the air at once | Speed 1 | Speed 2 (default) | Speed 3 |
+|---|---|---|---|---|
+| tripod | 3 | 11.5 cm/s | 15.9 cm/s | 20.5 cm/s |
+| ripple | 2 | 7.0 cm/s | 9.7 cm/s | 12.5 cm/s |
+| wave | 1 | 2.8 cm/s | 3.9 cm/s | 5.0 cm/s |
+
+- Turning on the spot: 28, 39 and 50 °/s in tripod.
+- The fastest any servo is asked to turn while walking is about 190, 270 and 350 °/s at speeds 1, 2 and 3 (tripod). **Whether the kit's servos keep up at speed 3 is unknown**: their speed isn't published. Bench step 11 answers it.
+- If feet scuff as they land, set `dwell` in the robot file (0.08 to 0.12): feet then come straight down for the last few millimetres, at the cost of 25–40 % more servo speed.
+
+## What stops the robot
+
+| What happens | What the robot does | How soon |
+|---|---|---|
+| B on the pad, STOP on the screen, Esc | servo power off, servos limp | the next update (20 ms) |
+| The driver lets go | feet go back to their rest spots, it stands still | within one step |
+| The driver's messages stop: app closed, Wi-Fi gone, pad switched off | counts as let go | 0.5 s (`deadman_s`) |
+| The phone locks, or another app comes to the front | the page sends "let go" | at once |
+| A pad with a stick held reports nothing new at all (out of radio range) | counts as let go | 1.5 s (`pad_quiet_s`) |
+| Nobody touches anything | sits down, servos off | 2 min (`idle_sit_s`) |
+| Servo cells under 6.8 V | warning on screen, rumble, a short beep every 15 s | — |
+| Servo cells under 6.4 V | sits down, refuses to stand, a long beep every 2 s | once the averaged reading is under 6.4 V: a few seconds |
+| A servo board stops answering | servo power off, "Fault" on screen | 0.5 s |
+| A servo board resets itself (its supply dipped) | servo power off, "Fault" on screen | 1 s |
+| Any error inside the control loop | servo power off, "Fault" on screen | the same update |
+| The control loop hangs | systemd ends the program, then runs `python3 -m crab release` | 5 s |
+| The program is stopped (`systemctl stop`, Ctrl+C, the Pi shutting down) | sits down, then servos off | a few seconds |
+
+- **The pad-quiet rule is a guess.** A pad that walks out of radio range keeps its last stick position for some seconds before Linux or the phone declares the link lost, so the usual "no messages" rule doesn't catch it. The guess is that a thumb holding a stick is never perfectly still, so a real pad always has something new to report. If walking stutters while you hold a stick steady, raise `pad_quiet_s`, or set it to 0 to switch the rule off. Bench step 12 checks it.
+- **Last resort:** if the program and the I2C bus are both dead, nothing in software can stop the servo boards sending their last pulses. Switch S2 (LOAD) cuts servo power whatever the software is doing.
+
+## Batteries
+
+The cells are **unprotected**, so nothing but this software stops them being run flat. A cell taken below about 3 V is damaged, and can be dangerous to recharge.
+
+- Warn at 6.8 V (3.4 V a cell). Stop at 6.4 V (3.2 V a cell): the robot sits down, cuts servo power and refuses to stand. The kit's own server only beeps, and only below 5.5 to 6 V.
+- Below 4.0 V a pair is taken as switched off or missing, not flat: the screen says "servos off".
+- The Pi's pair is shown and warned about, but never stops the walk: the Pi can't switch itself off.
+- All thresholds are in `[battery]` in the robot file. `enforce = false` shows the readings but never refuses to move.
+- Charge the cells in a proper 18650 charger: the robot's USB port doesn't charge them. Don't leave cells in a robot you aren't using: the Pi's pair drains with S1 on.
+
+## Why a web page instead of an app-store app
+
+- **One app for iPhone and Android**, with nothing to install, sign or keep updated: the robot serves the page, so the app always matches the robot's software.
+- **It is open source by nature:** [code/web/](code/web/) is about 1,100 lines of plain JavaScript, HTML and CSS with no build step and no outside packages.
+- **The browser already reads an Xbox pad** paired to the phone (the Gamepad API), on both systems.
+- **"Add to Home Screen"** gives it an icon and a full-screen window.
+
+What this costs:
+- The page must stay open and on screen while you drive. The screen can dim and lock, because browsers allow "keep the screen awake" only over https. Set the phone's auto-lock longer, or see https below.
+- No vibration on iPhone.
+- Video is MJPEG: simple and low-delay on a home network, but heavy on data (an estimated 3–6 Mbit/s at 640×480, 20 frames a second).
+
+**Who can drive it.** Anyone on the same Wi-Fi who opens the page. A PIN can be set (`local.toml`, see [software.md](software.md)); over plain http it keeps other people's browsers out but is not a lock. `--cert`/`--key` serve https instead, which the VR headset will need anyway ([roadmap.md](roadmap.md)).
+
+## Built with the later features in mind
+
+- **One file describes the robot**, and the walking code, the app's leg drawing and the tests all read it.
+- **The walk knows nothing about servos**, so a learned policy can later replace or correct it.
+- **The body is behind a small interface** ([code/crab/hardware/](code/crab/hardware/)) with a `read_feedback()` that returns nothing today. Servos that report position and current slot in there.
+- **Every input speaks the same intent message.** A Steam controller or a VR page is one more sender. The intent already carries an absolute head angle (`pan_to`, `tilt_to`) for a headset.
+- **50 updates a second**, the same rate MicroDuck's walking policies run at.

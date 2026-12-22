@@ -1,0 +1,228 @@
+"""The Freenove connection board on a Raspberry Pi: two PCA9685 servo drivers, an ADS7830
+battery reader, a servo power switch and a buzzer.
+
+The stock code sends four separate I2C messages per servo, 72 for a set of leg angles. Here
+each board gets all 16 of its channels in one message, so a full update is two messages
+(about 3 ms at 400 kHz) and every servo changes at the same moment.
+
+Nothing here needs a library: I2C goes through Linux's own /dev/i2c-N. The GPIO pins use
+gpiozero, which Raspberry Pi OS already has.
+"""
+from __future__ import annotations
+
+import fcntl
+import logging
+import os
+import time
+
+log = logging.getLogger("crab.hardware")
+
+I2C_SLAVE = 0x0703          # ioctl: choose which device this file handle talks to
+
+# PCA9685 registers and bits (NXP datasheet, sections 7.3.1 and 7.3.5)
+MODE1, PRESCALE, LED0_ON_L = 0x00, 0xFE, 0x06
+SLEEP, AUTO_INCREMENT = 0x10, 0x20
+OSCILLATOR_HZ = 25_000_000
+NO_SIGNAL = bytes((0, 0, 0, 0x10))   # the channel's "always off" bit: no pulses, servo goes limp
+REFRESH_EVERY = 50                   # every this many updates (1 s): check the boards, resend everything
+MAX_BAD_WRITES = 25                  # this many failed writes in a row = stop trying (0.5 s)
+
+
+class BoardReset(RuntimeError):
+    """A servo board lost its settings while in use. Not an OSError on purpose: the write
+    loop rides out OSErrors as bus glitches, and this must stop the robot instead."""
+
+
+class LinuxI2C:
+    """An I2C bus through /dev/i2c-N: write(address, bytes) and read(address, n)."""
+
+    def __init__(self, bus=1):
+        self.path = f"/dev/i2c-{bus}"
+        self._handles = {}
+
+    def _handle(self, address):
+        if address not in self._handles:
+            fd = os.open(self.path, os.O_RDWR)
+            fcntl.ioctl(fd, I2C_SLAVE, address)
+            self._handles[address] = fd
+        return self._handles[address]
+
+    def write(self, address, data):
+        os.write(self._handle(address), data)
+
+    def read(self, address, n):
+        return os.read(self._handle(address), n)
+
+    def close(self):
+        for fd in self._handles.values():
+            os.close(fd)
+        self._handles = {}
+
+
+class PCA9685:
+    """One 16-channel servo driver board."""
+
+    def __init__(self, bus, address, hz=50, pulse_us=(500, 2500), sleep=time.sleep):
+        self.bus, self.address = bus, address
+        self.pulse_us = pulse_us
+        self._divider = round(OSCILLATOR_HZ / (4096 * hz)) - 1
+        self.count_us = (self._divider + 1) * 1e6 / OSCILLATOR_HZ    # length of one of the 4096 counts
+        self._sleep = sleep
+        self._sent = None
+        self.start()
+
+    def start(self):
+        """Put the chip in a known state: right frequency, awake, every servo limp."""
+        write, address = self.bus.write, self.address
+        write(address, bytes((MODE1, SLEEP | AUTO_INCREMENT)))       # the divider only changes asleep
+        write(address, bytes((PRESCALE, self._divider)))
+        write(address, bytes((MODE1, AUTO_INCREMENT)))               # wake up
+        self._sleep(0.001)                                           # its oscillator needs 0.5 ms
+        self.set({}, force=True)
+
+    def running(self):
+        """False if the chip has lost its settings, which is how it looks after resetting itself
+        (a dip in its supply): asleep, and no longer stepping through its registers."""
+        self.bus.write(self.address, bytes((MODE1,)))
+        return self.bus.read(self.address, 1)[0] & (SLEEP | AUTO_INCREMENT) == AUTO_INCREMENT
+
+    def set(self, angles, force=False):
+        """angles: {channel 0-15: servo angle 0-180}. Channels left out get no signal."""
+        block = bytearray((LED0_ON_L,))
+        lo, hi = self.pulse_us
+        for channel in range(16):
+            angle = angles.get(channel)
+            if angle is None:
+                block += NO_SIGNAL
+            else:
+                angle = min(180.0, max(0.0, angle))      # never a pulse outside the servo's range
+                counts = round((lo + (hi - lo) * angle / 180.0) / self.count_us)
+                block += bytes((0, 0, counts & 0xFF, counts >> 8))     # pulse starts at count 0
+        if force or block != self._sent:
+            self._sent = None
+            self.bus.write(self.address, bytes(block))
+            self._sent = block
+
+
+class ADS7830:
+    """The 8-channel, 8-bit voltage reader the board uses for its two battery sets."""
+
+    def __init__(self, bus, address, volts_per_count):
+        self.bus, self.address, self.volts_per_count = bus, address, volts_per_count
+
+    def read(self, channel):
+        select = ((channel << 2) | (channel >> 1)) & 0x07      # the chip's odd channel numbering
+        self.bus.write(self.address, bytes((0x84 | (select << 4),)))
+        last = self.bus.read(self.address, 1)[0]
+        for _ in range(4):                                      # like the stock code: two readings
+            value = self.bus.read(self.address, 1)[0]           # in a row must agree
+            if value == last:
+                break
+            last = value
+        return last * self.volts_per_count
+
+
+def _gpiozero_pins(power_pin, buzzer_pin):
+    from gpiozero import OutputDevice
+    return (OutputDevice(power_pin, initial_value=True),     # high = servo supply off
+            OutputDevice(buzzer_pin, initial_value=False))
+
+
+class PiHardware:
+    def __init__(self, model, bus=None, pins=None, sleep=time.sleep):
+        hw = model.hardware
+        self.bus = bus or LinuxI2C(hw["i2c_bus"])
+        self._power, self._buzzer = (pins or _gpiozero_pins)(hw["servo_power_pin"], hw["buzzer_pin"])
+        self.boards = [PCA9685(self.bus, a, hw["pwm_hz"], hw["pulse_us"], sleep) for a in hw["pca9685"]]
+        self.adc = ADS7830(self.bus, hw["adc_address"], hw["adc_volts_per_count"])
+        self._battery_channels = (model.battery["servo_adc_channel"], model.battery["pi_adc_channel"])
+        self.bad_writes = 0          # failed I2C writes since start
+        self._bad_run = 0
+        self._writes = 0
+
+    def set_servo_power(self, on):
+        if on:
+            # Both boards are set up afresh, every channel off, before the servos get power. A
+            # board that can't be reached raises here, and the supply then stays off.
+            for board in self.boards:
+                board.start()
+            self._bad_run = 0
+            self._power.off()        # low = on
+        else:
+            self._power.on()
+
+    def write_servos(self, angles):
+        per_board = [{} for _ in self.boards]
+        for channel, angle in angles.items():
+            per_board[channel // 16][channel % 16] = angle
+        self._writes += 1
+        # Once a second, and on every update after one that failed: check that the boards are
+        # still set up, and send every channel again whether or not its angle changed.
+        check = self._writes % REFRESH_EVERY == 0 or self._bad_run > 0
+        try:
+            for board, mine in zip(self.boards, per_board):
+                # Asked twice before believing it: one misread must not drop the robot.
+                if check and not board.running() and not board.running():
+                    raise BoardReset(f"the servo board at 0x{board.address:02x} reset itself: "
+                                     "its supply dipped. Check the cells and the board's power.")
+                board.set(mine, force=check)
+            self._bad_run = 0
+        except OSError:
+            # One lost message is not worth falling over for: the next update tries again. Half
+            # a second of nothing but failures is a board that is no longer under control.
+            self.bad_writes += 1
+            self._bad_run += 1
+            if self._bad_run > MAX_BAD_WRITES:
+                raise
+
+    def release(self):
+        """Servo supply off, and no signal on any channel."""
+        self.set_servo_power(False)             # first: the switch works even if the I2C bus doesn't
+        error = None
+        for board in self.boards:
+            try:
+                board.set({}, force=True)
+            except OSError as e:                # carry on to the other board before complaining
+                error = error or e
+        if error:
+            raise error
+
+    def read_battery(self):
+        try:
+            return tuple(self.adc.read(c) for c in self._battery_channels)
+        except OSError:
+            return None
+
+    def read_feedback(self):
+        return None      # hobby servos report nothing (see crab/hardware/__init__.py)
+
+    def buzzer(self, on):
+        self._buzzer.on() if on else self._buzzer.off()
+
+    def close(self):
+        try:
+            self.release()
+            self.buzzer(False)
+        finally:
+            for pin in (self._power, self._buzzer):
+                pin.close()
+            if hasattr(self.bus, "close"):
+                self.bus.close()
+
+
+def probe(model):
+    """Look for each chip on the I2C bus. -> {name: True/False}, for `python3 -m crab check`."""
+    hw = model.hardware
+    bus = LinuxI2C(hw["i2c_bus"])
+    wanted = {f"servo board 0x{a:02x}": a for a in hw["pca9685"]}
+    wanted[f"battery reader 0x{hw['adc_address']:02x}"] = hw["adc_address"]
+    wanted["motion sensor 0x68 (not used yet)"] = 0x68
+    found = {}
+    for name, address in wanted.items():
+        try:
+            bus.read(address, 1)
+            found[name] = True
+        except OSError:
+            found[name] = False
+    bus.close()
+    return found

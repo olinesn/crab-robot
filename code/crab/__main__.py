@@ -1,0 +1,363 @@
+"""Run the robot, or check its parts on the bench.
+
+  python3 -m crab                       run the robot: control loop, game pad, web app
+  python3 -m crab --sim                 the same without a robot, to try the app on any computer
+  python3 -m crab check                 look for the chips, batteries, camera and pads. Moves nothing.
+  python3 -m crab release               servos limp and unpowered, now
+  python3 -m crab pose assembly         hold the pose the servo horns are fitted in
+  python3 -m crab pose calibration      hold every foot on its mark of the kit's calibration sheet
+  python3 -m crab pose stand            stand still at the walking height
+  python3 -m crab joint RF.femur 20     hold one joint at an angle in degrees; the others stay limp
+  python3 -m crab import-calibration point.txt     take over the kit's own calibration file
+
+Add --sim to pose or joint to print the servo angles they would send, without a robot.
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import glob
+import importlib.util
+import logging
+import math
+import signal
+import socket
+import ssl
+import sys
+import threading
+import time
+from pathlib import Path
+
+from . import watchdog
+from .controller import Controller
+from .hardware import SimHardware
+from .model import (CALIBRATION, STOCK_CALIBRATION_POINT, RobotModel, offsets_from_stock_points,
+                    save_calibration)
+
+log = logging.getLogger("crab")
+
+COMMANDS = ("run", "check", "release", "pose", "joint", "import-calibration")
+POSES = ("assembly", "calibration", "stand")
+BUSY_HINT = ("Is the robot program already running? Stop it first:  sudo systemctl stop crab-robot")
+
+
+def parser():
+    p = argparse.ArgumentParser(prog="python3 -m crab", description=__doc__,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("command", nargs="?", default="run", choices=COMMANDS, help=argparse.SUPPRESS)
+    p.add_argument("args", nargs="*", help=argparse.SUPPRESS)
+    p.add_argument("--sim", action="store_true",
+                   help="no robot: a pretend body, and a drawn test card instead of the camera")
+    p.add_argument("--config", help="the robot file (default: config/freenove_big_hexapod.toml)")
+    p.add_argument("--port", type=int, help="web port (default: [server] port in the robot file)")
+    p.add_argument("--host", help="address to listen on (default: every address this computer has)")
+    p.add_argument("--pin", help="make the app and the video ask for this PIN")
+    p.add_argument("--cert", help="certificate file: serve https instead of http")
+    p.add_argument("--key", help="the certificate's key file")
+    p.add_argument("--no-camera", action="store_true", help="don't offer video")
+    p.add_argument("--no-pad", action="store_true", help="don't look for a game pad on this computer")
+    p.add_argument("--sim-volts", type=float, default=7.9, metavar="V",
+                   help="with --sim: what the servo cells read (try 6.7 and 6.3)")
+    p.add_argument("-v", "--verbose", action="store_true")
+    return p
+
+
+def main(argv=None):
+    a = parser().parse_intermixed_args(argv)
+    logging.basicConfig(level=logging.DEBUG if a.verbose else logging.INFO,
+                        format="%(levelname)s %(name)s: %(message)s")
+    try:
+        # a calibration being imported replaces the old one, so the old one isn't loaded for it
+        model = RobotModel.load(a.config, calibration=None if a.command == "import-calibration" else CALIBRATION)
+        return {"run": run, "check": check, "release": release, "pose": pose, "joint": joint,
+                "import-calibration": import_calibration}[a.command](a, model)
+    except (ValueError, KeyError, FileNotFoundError) as e:
+        print(f"crab: {e}", file=sys.stderr)
+        return 2
+
+
+# -------------------------------------------------------------------- run
+
+def run(a, model):
+    cfg = model.cfg
+    if a.sim:
+        hw = SimHardware(servo_volts=a.sim_volts)
+    else:
+        hw = _real_body(model)
+        if hw is None:
+            return 1
+    controller = Controller(model, hw)
+    camera = _camera(a, cfg, controller)
+    pad = None
+    if not a.no_pad:
+        if importlib.util.find_spec("evdev"):
+            from .gamepad import PadReader
+            pad = PadReader(controller)
+            pad.start()
+        else:
+            log.info("python3-evdev is not installed here, so a pad paired to this computer is "
+                     "not read. A pad paired to the phone still works through the app.")
+
+    stop = threading.Event()
+    notify = watchdog.notifier()
+    beat = (lambda: notify("WATCHDOG=1")) if notify else None
+    loop = threading.Thread(target=controller.run, name="control", kwargs={"stop": stop, "beat": beat})
+    loop.start()
+
+    from .server import Server, serve
+    pin = a.pin if a.pin is not None else str(cfg["server"].get("pin", ""))
+    port = a.port or cfg["server"]["port"]
+    code = 0
+    try:
+        tls = None
+        if a.cert:
+            tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            tls.load_cert_chain(a.cert, a.key)
+        asyncio.run(_serve(Server(controller, camera, pad, pin), serve, a.host, port, tls))
+    except OSError as e:
+        print(f"crab: could not serve on port {port}: {e}", file=sys.stderr)
+        code = 1
+    finally:
+        stop.set()
+        loop.join(timeout=2.0)
+        controller.shutdown(beat=beat)  # sits down first if it was standing
+        if pad:
+            pad.stop()
+        if camera:
+            camera.close()
+        hw.close()
+    return code
+
+
+async def _serve(server, serve, host, port, tls):
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        loop.add_signal_handler(sig, stop.set)
+    for url in _urls(host, port, tls):
+        log.info("the app is at %s", url)
+    if server.pin and not tls:
+        log.info("a PIN over plain http keeps other people's browsers out; it is not a lock")
+    await serve(server, host, port, stop, tls)
+
+
+def _urls(host, port, tls):
+    scheme = "https" if tls else "http"
+    tail = "" if port == (443 if tls else 80) else f":{port}"
+    if host and host not in ("0.0.0.0", "::"):
+        names = [host]
+    else:
+        names = [socket.gethostname().split(".")[0] + ".local"]
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            s.connect(("192.0.2.1", 9))      # sends nothing: only asks which address would be used
+            names.append(s.getsockname()[0])
+        except OSError:
+            pass
+        finally:
+            s.close()
+    return [f"{scheme}://{name}{tail}" for name in names]
+
+
+def _real_body(model):
+    from .hardware.pi import PiHardware
+    try:
+        return PiHardware(model)
+    except Exception as e:      # no I2C, wrong board, pins in use: say what, don't dump a traceback
+        print(f"crab: could not reach the robot's board: {type(e).__name__}: {e}", file=sys.stderr)
+        print(f"      Run `python3 -m crab check` to see what is missing. {BUSY_HINT}", file=sys.stderr)
+        return None
+
+
+def _camera(a, cfg, controller):
+    if a.no_camera:
+        return None
+    if not a.sim:
+        from .camera import PiCamera
+        return PiCamera(cfg["camera"])
+    try:
+        from .camera import SimCamera
+        return SimCamera(cfg["camera"], head=lambda: controller.telemetry().get("head", (0.0, 0.0)))
+    except ImportError:
+        log.info("Pillow is not installed, so --sim has no test card to show as video")
+        return None
+
+
+# -------------------------------------------------------------------- bench commands
+
+def check(a, model):
+    """Report what is connected. Reads only: no servo gets power or a signal."""
+    hw = model.hardware
+    print(model.name)
+    if a.sim:
+        print("  --sim: nothing to check")
+        return 0
+    from .hardware import pi
+    device = Path(f"/dev/i2c-{hw['i2c_bus']}")
+    if not device.exists():
+        print(f"  {device} is missing: I2C is switched off. Turn it on with:\n"
+              "      sudo raspi-config nonint do_i2c 0")
+        return 1
+    try:
+        found = pi.probe(model)
+    except PermissionError:
+        print(f"  no permission to open {device}: add yourself to the i2c group (setup_pi.sh does) "
+              "and log in again")
+        return 1
+    for name, there in found.items():
+        print(f"  {'found  ' if there else 'MISSING'}  {name}")
+    boards_ok = all(there for name, there in found.items() if "not used" not in name)
+    try:
+        speed = int.from_bytes(Path(f"/sys/class/i2c-adapter/i2c-{hw['i2c_bus']}/of_node/clock-frequency")
+                               .read_bytes(), "big")
+        print(f"  I2C speed {speed // 1000} kHz" + ("" if speed >= 400_000 else
+              "  (400 kHz is better: a servo update then takes 3 ms instead of 12; setup_pi.sh sets it)"))
+    except (OSError, ValueError):
+        pass
+
+    if found.get(f"battery reader 0x{hw['adc_address']:02x}"):
+        bus = pi.LinuxI2C(hw["i2c_bus"])
+        adc = pi.ADS7830(bus, hw["adc_address"], hw["adc_volts_per_count"])
+        for label, channel in (("servo cells", model.battery["servo_adc_channel"]),
+                               ("Pi cells   ", model.battery["pi_adc_channel"])):
+            volts = adc.read(channel)
+            print(f"  {label} {volts:4.1f} V  ({model.battery_state(volts)})")
+        bus.close()
+
+    try:
+        from picamera2 import Picamera2
+        cameras = Picamera2.global_camera_info()
+        print("  camera: " + (", ".join(c.get("Model", "?") for c in cameras) if cameras else
+                              "none found (check the ribbon cable and which way round it is)"))
+    except Exception as e:
+        print(f"  camera: could not ask ({type(e).__name__}: {e})")
+
+    if importlib.util.find_spec("evdev"):
+        import evdev
+        from .gamepad import find_pads
+        pads = find_pads(evdev)
+        print("  game pad: " + (", ".join(dev.name for dev in pads) if pads else "none connected"))
+        if not pads and glob.glob("/dev/input/event*") and not evdev.list_devices():
+            print("            (no permission to read input devices: add yourself to the input group)")
+        for dev in pads:
+            dev.close()
+    else:
+        print("  game pad: python3-evdev is not installed")
+    return 0 if boards_ok else 1
+
+
+def release(a, model):
+    if a.sim:
+        print("--sim: nothing to release")
+        return 0
+    from .hardware.pi import PiHardware
+    try:
+        PiHardware(model).close()       # starting it sends "no signal" to every servo; closing cuts power
+    except Exception as e:
+        print(f"crab: could not release the servos: {type(e).__name__}: {e}\n      {BUSY_HINT}\n"
+              "      (while it runs, STOP in the app or B on the pad does this)", file=sys.stderr)
+        return 1
+    print("Servos released.")
+    return 0
+
+
+def pose(a, model):
+    if len(a.args) != 1 or a.args[0] not in POSES:
+        raise ValueError(f"pose needs one of: {', '.join(POSES)}")
+    name = a.args[0]
+    if name == "assembly":
+        return _hold(a, model, model.assembly_servos(),
+                     "Assembly pose: every leg straight out and level, knees bent 10 degrees, head ahead.\n"
+                     "Calibration offsets are not applied.")
+    angles, fits = dict(model.head_servos(0.0, 0.0)), True
+    for leg in model.legs:
+        if name == "calibration":
+            foot = leg.to_body(STOCK_CALIBRATION_POINT)
+        else:
+            foot = (*model.rest_xy(leg), -model.stance["height_mm"])
+        servos, ok = model.leg_servos(leg, foot)
+        angles.update(servos)
+        fits = fits and ok
+    if not fits:
+        print("Warning: a joint limit cut this pose short (see [limits] in the robot file).")
+    title = ("Calibration pose: each foot 140 mm out from its hip and level with it. On the kit's\n"
+             "printed calibration sheet every foot tip should sit on its mark."
+             if name == "calibration" else
+             f"Standing pose: hips {model.stance['height_mm']} mm above the feet. Legs go straight "
+             "there, so hold the robot\nor rest it on a box with its feet in the air.")
+    return _hold(a, model, angles, title)
+
+
+def joint(a, model):
+    joints = {j.name.lower(): j for j in model.joints()}
+    if len(a.args) != 2 or a.args[0].lower() not in joints:
+        raise ValueError("joint needs a name and an angle, for example: joint RF.femur 20\n"
+                         f"      names: {', '.join(j.name for j in model.joints())}")
+    j = joints[a.args[0].lower()]
+    try:
+        degrees = float(a.args[1])
+    except ValueError:
+        degrees = math.nan
+    if not math.isfinite(degrees):
+        raise ValueError(f"'{a.args[1]}' is not an angle. Give it in degrees, for example: joint RF.femur 20")
+    servo, cut = j.servo_deg(math.radians(degrees), model.offsets.get(j.name, 0.0))
+    title = f"{j.name} to {degrees:g} degrees. Every other servo stays limp."
+    if cut:
+        title += f"\nLimited: this joint's range is {j.min_deg:g} to {j.max_deg:g} degrees."
+    return _hold(a, model, {j.channel: servo}, title)
+
+
+def _hold(a, model, angles, title):
+    """Send these servo angles and keep them there until Ctrl+C."""
+    names = {j.channel: j.name for j in model.joints()}
+    print(title)
+    for channel, angle in angles.items():
+        print(f"  {names[channel]:<10} channel {channel:>2}   servo angle {angle:6.1f}")
+    if a.sim:
+        return 0
+    hw = _real_body(model)
+    if hw is None:
+        return 1
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    try:
+        volts = hw.read_battery()
+        if volts is not None:
+            state = model.battery_state(volts[0])
+            print(f"Servo cells {volts[0]:.1f} V ({state}), Pi cells {volts[1]:.1f} V.")
+            if model.battery["enforce"] and state in ("flat", "absent"):
+                print("Not moving: the servo cells are flat." if state == "flat" else
+                      "Not moving: the servo supply reads as off. Is the LOAD switch on?")
+                return 1
+        hw.set_servo_power(True)
+        sent = {}
+        for channel, angle in angles.items():       # one more servo at a time: spreads the current surge
+            sent[channel] = angle
+            hw.write_servos(sent)
+            time.sleep(0.05)
+        print("Holding. Ctrl+C lets go.")
+        while True:
+            time.sleep(0.5)
+            hw.write_servos(sent)
+    except KeyboardInterrupt:
+        print()
+        return 0
+    finally:
+        hw.close()
+
+
+def import_calibration(a, model):
+    if len(a.args) != 1:
+        raise ValueError("import-calibration needs the path of the kit's point.txt "
+                         "(Code/Server/point.txt in Freenove's folder)")
+    source = Path(a.args[0])
+    offsets = offsets_from_stock_points(model, source.read_text())
+    save_calibration(offsets, CALIBRATION, source=str(source))
+    print(f"Wrote {CALIBRATION}. Joint offsets in degrees:")
+    for leg in model.legs:
+        print("  " + "   ".join(f"{j.name} {offsets[j.name]:+6.2f}" for j in leg.joints))
+    print("Check it: `python3 -m crab pose calibration` should put every foot on its mark.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

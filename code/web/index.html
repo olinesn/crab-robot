@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Crab robot</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0b0f14">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Crab">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="app">
+  <img id="video" alt="">
+  <p id="novideo" hidden></p>
+
+  <header id="bar">
+    <span id="link" class="chip bad">connecting</span>
+    <span id="mode" class="chip" hidden></span>
+    <span id="driver" class="chip" hidden></span>
+    <span id="servoV" class="chip" hidden></span>
+    <span id="piV" class="chip" hidden></span>
+    <span id="padchip" class="chip" hidden></span>
+    <span class="grow"></span>
+    <button id="full" class="chip" hidden aria-label="full screen">full screen</button>
+    <button id="help" class="chip" aria-label="controls">?</button>
+  </header>
+
+  <p id="banner" hidden></p>
+  <p id="toast" hidden></p>
+
+  <canvas id="legs" aria-label="the robot seen from above"></canvas>
+  <button id="stop">STOP</button>
+
+  <div id="walk" class="zone"><div class="base"><div class="knob"></div></div><span class="hint">walk</span></div>
+  <div id="look" class="zone"><div class="base"><div class="knob"></div></div><span class="hint">look</span></div>
+
+  <div id="turn">
+    <button id="turnL" class="round" aria-label="turn left">&#x27F2;</button>
+    <button id="turnR" class="round" aria-label="turn right">&#x27F3;</button>
+  </div>
+
+  <footer id="tools">
+    <button id="power" class="main">Stand up</button>
+    <div class="group"><span>speed</span>
+      <button data-cmd="speed" data-value="down" aria-label="slower">&minus;</button>
+      <b id="speed">&ndash;</b>
+      <button data-cmd="speed" data-value="up" aria-label="faster">+</button></div>
+    <div class="group"><span>height</span>
+      <button data-cmd="height" data-value="down" aria-label="lower">&minus;</button>
+      <b id="height">&ndash;</b>
+      <button data-cmd="height" data-value="up" aria-label="higher">+</button></div>
+    <button id="gait" data-cmd="gait" data-value="next">gait</button>
+    <button id="follow" data-cmd="camera_mode" data-value="toggle">follow camera</button>
+    <button data-cmd="center">centre head</button>
+  </footer>
+</main>
+
+<dialog id="pinbox">
+  <form method="dialog" id="pinform">
+    <h2>This robot asks for a PIN</h2>
+    <input id="pin" type="password" inputmode="numeric" autocomplete="off" aria-label="PIN">
+    <p id="pinerror" hidden>That PIN is wrong.</p>
+    <button class="main">Unlock</button>
+  </form>
+</dialog>
+
+<dialog id="helpbox">
+  <h2>Controls</h2>
+  <h3>On the screen</h3>
+  <p>Touch anywhere on the left half to walk: a stick appears under your thumb. The right half
+     aims the head. Hold &#x27F2; or &#x27F3; to turn the body.</p>
+  <p><b>Follow camera</b>: forward becomes where the camera is looking, and the body turns to
+     keep up with the head. Then two thumbs are enough to go anywhere.</p>
+  <h3>Game pad (paired to this phone, or to the robot)</h3>
+  <table>
+    <tr><td>left stick</td><td>walk</td></tr>
+    <tr><td>right stick</td><td>aim the head; press it to centre</td></tr>
+    <tr><td>LT / RT</td><td>turn left / right</td></tr>
+    <tr><td>A or Menu</td><td>stand up / sit down</td></tr>
+    <tr><td>B</td><td>STOP: servos off at once</td></tr>
+    <tr><td>X</td><td>next gait</td></tr>
+    <tr><td>Y</td><td>follow camera on/off</td></tr>
+    <tr><td>LB / RB</td><td>slower / faster</td></tr>
+    <tr><td>D-pad up / down</td><td>body higher / lower</td></tr>
+  </table>
+  <h3>Keyboard</h3>
+  <p>W A S D walk &middot; Q E turn &middot; arrows aim &middot; Space stand/sit &middot; Esc STOP &middot;
+     G gait &middot; C follow camera &middot; H centre &middot; R F height &middot; &minus; = speed</p>
+  <p id="padnote" hidden></p>
+  <form method="dialog"><button class="main">Close</button></form>
+</dialog>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
