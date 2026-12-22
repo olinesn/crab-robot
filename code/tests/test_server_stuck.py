@@ -6,6 +6,8 @@ request when its connection closes; the server on the robot doesn't, so TestServ
 import asyncio
 import selectors
 import socket
+import subprocess
+import sys
 import threading
 
 import aiohttp
@@ -16,6 +18,7 @@ from crab import server as server_module
 from crab.camera import Camera
 from crab.controller import Controller
 from crab.hardware import SimHardware
+from crab.model import CODE_DIR
 from crab.server import Server, serve
 
 SPEED = 20                  # the loop's clock runs this many times faster than a real one
@@ -312,3 +315,9 @@ def test_stopping_does_not_wait_for_a_camera_that_hangs(running):
         phone.close()
         return took
     assert running(scenario, camera) < A_FEW_SECONDS
+
+
+def test_a_camera_that_hangs_does_not_keep_the_program_from_ending():
+    # Python waits for ordinary threads before it exits, and for this one that would be for ever.
+    hung = "import threading; from crab.server import Server; Server(None)._camera_switch.submit(threading.Event().wait)"
+    assert subprocess.run([sys.executable, "-c", hung], cwd=CODE_DIR, timeout=10).returncode == 0
