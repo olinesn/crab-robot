@@ -227,6 +227,9 @@ def test_a_page_on_another_site_cannot_open_the_socket(model):
         with pytest.raises(aiohttp.WSServerHandshakeError) as refused:
             await client.ws_connect("/ws", headers={"Origin": "http://example.com"})
         assert refused.value.status == 403
+        with pytest.raises(aiohttp.WSServerHandshakeError) as refused:
+            await client.ws_connect("/ws", headers={"Origin": "http://[no-address"})
+        assert refused.value.status == 403
         own = f"http://{client.host}:{client.port}"
         ws = await client.ws_connect("/ws", headers={"Origin": own})
         assert (await ws.receive_json(timeout=5))["t"] == "hello"
@@ -253,6 +256,55 @@ def test_pad_and_camera_trouble_show_in_the_state(model):
         assert state["camera"] == "error: RuntimeError: no cameras available"
         assert state["pad"] == "Xbox Wireless Controller"
     with_server(scenario, model, camera=Broken(), pad=Pad())
+
+
+@pytest.mark.parametrize("name", ["evil.example", "evil.example.", "robot.local.evil.example", "local.evil.example", "[::1"])
+def test_a_site_that_points_its_own_name_at_the_robot_gets_nothing(model, name):
+    # Its page loads from its own server, then its name is changed to the robot's address. To the browser
+    # the robot is then that same site, so Origin and Host agree, and the page could read the answers.
+    async def scenario(client, server, controller):
+        site = {"Host": f"{name}:{client.port}", "Origin": f"http://{name}:{client.port}"}
+        with pytest.raises(aiohttp.WSServerHandshakeError) as refused:
+            await client.ws_connect("/ws", headers=site)
+        assert refused.value.status == 403
+        for path in ("/", "/app.js", "/api/info", "/video.mjpg"):
+            assert (await client.get(path, headers=site)).status == 403, path
+        assert (await client.post("/api/login", json={"pin": "2468"}, headers=site)).status == 403
+    with_server(scenario, model, camera=Camera())
+
+
+@pytest.mark.parametrize("name", ["crab.local", "CRAB.local", "crab.local.", "crab", "localhost", "192.168.1.20",
+                                  "[fe80::1]", "crab.lan", "crab.home.arpa"])
+def test_the_robots_own_names_and_addresses_all_work(model, name):
+    async def scenario(client, server, controller):
+        for host in (name, f"{name}:{client.port}"):         # port 80 is left out
+            ws = await client.ws_connect("/ws", headers={"Host": host, "Origin": f"http://{host}"})
+            assert (await ws.receive_json(timeout=5))["t"] == "hello"
+            await ws.close()
+            assert (await client.get("/", headers={"Host": host})).status == 200
+    with_server(scenario, model)
+
+
+def test_over_https_any_name_works_that_the_certificate_has(model, monkeypatch):
+    # There the browser itself refuses a site whose name isn't in the robot's certificate.
+    monkeypatch.setattr(web.BaseRequest, "secure", property(lambda self: True))
+
+    async def scenario(client, server, controller):
+        ws = await client.ws_connect("/ws", headers={"Host": "crab.example.org", "Origin": "https://crab.example.org"})
+        assert (await ws.receive_json(timeout=5))["t"] == "hello"
+        with pytest.raises(aiohttp.WSServerHandshakeError):
+            await client.ws_connect("/ws", headers={"Host": "crab.example.org", "Origin": "https://evil.example"})
+    with_server(scenario, model)
+
+
+def test_a_program_that_names_no_host_is_no_browser_and_gets_in(model):
+    async def scenario(client, server, controller):
+        reader, writer = await asyncio.open_connection("127.0.0.1", client.port)
+        writer.write(b"GET /api/info HTTP/1.0\r\n\r\n")
+        reply = await asyncio.wait_for(reader.read(), 5)
+        writer.close()
+        assert b" 200 " in reply.splitlines()[0]
+    with_server(scenario, model)
 
 
 # ---------------------------------------------------------------- the PIN

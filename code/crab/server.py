@@ -20,6 +20,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import hmac
+import ipaddress
 import json
 import logging
 import socket
@@ -45,6 +46,8 @@ VIDEO_QUEUE_BYTES = 128 * 1024      # what may wait to be sent to one viewer. Li
 HANG_UP_S = 2.0             # stopping: connections still open after this are cut. The robot sits down only afterwards
 COOKIE = "crab_session"
 PASS_ROUNDS = 100_000       # work spent turning the PIN into the cookie, so the cookie does not hand out the PIN
+# Names that only a home network can give out: nobody on the internet can own one of these. A single word can't be owned either.
+HOME_ENDINGS = (".local", ".localhost", ".lan", ".home", ".home.arpa", ".internal", ".localdomain")
 COMMANDS = {"stand", "sit", "toggle", "stop", "speed", "height", "gait", "camera_mode", "center", "beep"}
 
 
@@ -68,7 +71,7 @@ class Server:
         self._camera_switch = ThreadPoolExecutor(max_workers=1, thread_name_prefix="camera-switch")
 
     def app(self):
-        app = web.Application()
+        app = web.Application(middlewares=[_only_by_its_own_name])
         app.router.add_get("/", self.index)
         app.router.add_get("/ws", self.ws)
         app.router.add_get("/video.mjpg", self.video)
@@ -114,7 +117,10 @@ class Server:
         """A web page on some other site must not be able to open a socket to the robot.
         Browsers always say which page is asking (Origin); other programs don't send it."""
         origin = request.headers.get("Origin")
-        return origin is None or urlsplit(origin).netloc == request.host
+        try:
+            return origin is None or urlsplit(origin).netloc == request.host
+        except ValueError:                      # not an address at all
+            return False
 
     async def info(self, request):
         return web.json_response({"name": self.controller.model.name, "pin": bool(self.pin),
@@ -234,6 +240,31 @@ class Server:
         finally:
             self._camera_switch.submit(self.camera.remove_viewer)      # after add_viewer, even if that still runs
         return response
+
+
+@web.middleware
+async def _only_by_its_own_name(request, handler):
+    """Refuse a browser that came here under somebody else's name.
+
+    The owner of a website can make its name point at the robot after the page has loaded. The browser
+    then takes the robot for that same site, and lets the page drive it and read its answers. Over https
+    the browser prevents this itself, because the robot's certificate doesn't have that name."""
+    if not request.secure and not _is_own_name(request.headers.get("Host")):
+        raise web.HTTPForbidden(text="Open the robot by its .local name or its address (such as http://192.168.1.20).")
+    return await handler(request)
+
+
+def _is_own_name(host):
+    if not host:
+        return True                             # browsers always say which name they were given
+    try:
+        name = (urlsplit("//" + host).hostname or "").rstrip(".")
+        if "." not in name and ":" not in name or name.endswith(HOME_ENDINGS):
+            return True
+        ipaddress.ip_address(name.split("%")[0])
+        return True
+    except ValueError:
+        return False
 
 
 def _same(given, secret):
