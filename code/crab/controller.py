@@ -26,7 +26,7 @@ import time
 from collections import deque
 
 from .gait import Gait
-from .intent import IntentMux
+from .intent import IntentMux, is_number
 
 log = logging.getLogger("crab.controller")
 
@@ -486,6 +486,4 @@ def _stepped(value, current, step):
         return current + step
     if value == "down":
         return current - step
-    if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
-        return value
-    return current
+    return value if is_number(value) else current
