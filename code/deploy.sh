@@ -47,13 +47,17 @@ echo "Copied to $target"
 # pose, and starting the program would let go of it.
 not_running="The robot program is not running, so nothing was restarted. It uses the new code when it next starts."
 if [ "$restart" = yes ]; then
+  # -t gives sudo on the Pi a terminal to ask for the password in. (Raspberry Pi OS asks for one.)
   # shellcheck disable=SC2029
-  ssh "$pi" "if systemctl is-active --quiet crab-robot; then
-      sudo systemctl restart crab-robot && sleep 3 && journalctl -u crab-robot -n 12 --no-pager
+  ssh -t "$pi" "if systemctl is-active --quiet crab-robot; then
+      sudo systemctl restart crab-robot && sleep 3 && { journalctl -u crab-robot -n 12 --no-pager || true; }
     else
       echo '$not_running'
-    fi"
-  exit
+    fi" && exit
+  failed=$?
+  echo "deploy.sh: the code was copied, but the restart failed or could not be confirmed. The lines above say why." >&2
+  echo "If sudo could not ask for your password, run this in your own terminal." >&2
+  exit "$failed"
 fi
 state=$(ssh "$pi" 'systemctl is-active crab-robot || true')     # a lost connection ends this script here
 if [ "$state" = active ]; then

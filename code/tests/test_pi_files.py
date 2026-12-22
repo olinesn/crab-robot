@@ -172,10 +172,17 @@ class PretendPi:
     ADDRESS = "pi@robot.invalid"
 
     SSH = """#!/bin/bash
-while [ $# -gt 0 ]; do case "$1" in -l) shift 2;; -*) shift;; *) break;; esac; done
+while [ $# -gt 0 ]; do
+  case "$1" in -l) shift 2;; -t) export PI_TERMINAL=yes; shift;; -*) shift;; *) break;; esac
+done
 shift                       # the address
 case "$PI_PROGRAM $*" in "out of reach"*systemctl*) echo "ssh: connection lost" >&2; exit 255;; esac
 cd "$PI_HOME" && exec bash -c "$*"
+"""
+    # As on the robot's Pi: sudo wants a password, and can only ask for it when ssh was given a terminal.
+    SUDO = """#!/bin/bash
+[ "$PI_TERMINAL" = yes ] || { echo "sudo: a terminal is required to read the password" >&2; exit 1; }
+exec "$@"
 """
     SYSTEMCTL = """#!/bin/bash
 echo "systemctl $*" >> "$PI_LOG"
@@ -192,7 +199,7 @@ esac
         self.home, self.bin, self.log = folder / "home", folder / "bin", folder / "log"
         self.home.mkdir(parents=True)
         self.bin.mkdir()
-        for name, script in {"ssh": self.SSH, "systemctl": self.SYSTEMCTL, "sudo": '#!/bin/bash\nexec "$@"\n',
+        for name, script in {"ssh": self.SSH, "systemctl": self.SYSTEMCTL, "sudo": self.SUDO,
                              "journalctl": "#!/bin/bash\necho the newest lines of the log\n",
                              "sleep": "#!/bin/bash\n"}.items():
             (self.bin / name).write_text(script)
@@ -203,7 +210,8 @@ esac
         self.log.write_text("")
         env = {**os.environ, "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}", "PI_HOME": str(self.home),
                "PI_LOG": str(self.log), "PI_PROGRAM": program, "PI_SYSTEMCTL_FAILS": str(fails)}
-        env.pop("RSYNC_RSH", None)
+        for name in ("RSYNC_RSH", "PI_TERMINAL"):
+            env.pop(name, None)
         result = subprocess.run(["bash", str(CODE_DIR / "deploy.sh"), *words], env=env, capture_output=True, text=True)
         asked = [line for line in self.log.read_text().splitlines() if not line.startswith("systemctl is-")]
         return result, asked
@@ -267,6 +275,7 @@ def test_a_restart_that_was_asked_for_only_restarts_a_running_program(tmp_path, 
     assert result.returncode == 0 and asked == ["systemctl restart crab-robot"]
     result, asked = pi.deploy(*words, program="running", fails=1)
     assert result.returncode != 0, "a restart that failed is not reported as done"
+    assert "the restart failed" in result.stderr and "own terminal" in result.stderr
 
 
 @needs_rsync

@@ -65,6 +65,7 @@ bash code/deploy.sh <user>@<the Pi's name>.local
 ```bash
 bash code/deploy.sh --restart <user>@<the Pi's name>.local
 ```
+- **`--restart` asks for your password on the Pi,** so run it in a terminal of your own: a Claude session has none to type it in.
 - **`--restart` only restarts a program that is running.** One that you stopped for a bench command stays stopped, and uses the new code when you start it again.
 - **Never run Freenove's server at the same time:** both would drive the same servo boards.
 - Log: `journalctl -u crab-robot -f`. It prints the address of the app when it starts.
