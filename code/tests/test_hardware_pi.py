@@ -10,7 +10,9 @@ import types
 
 import pytest
 
+from crab import __main__ as cli
 from crab.controller import Controller
+from crab.hardware import pi
 from crab.hardware.pi import ADS7830, PCA9685, REFRESH_EVERY, BoardReset, PiHardware
 from crab.intent import Intent
 from helpers import DT, Bench, Loop
@@ -566,6 +568,53 @@ def test_a_battery_reader_that_dies_alone_sits_the_robot_down(model):
     bus.dead = set()
     bench.run(1.0)
     bench.stand()
+
+
+@pytest.mark.parametrize("counts, servo, pi_set", [
+    ((2, 68), "0.1 V  (absent)", "4.0 V  (absent)"),            # no cells, USB power: this robot, 22 December 2026
+    ((72, 72), "4.2 V  (flat)", "4.2 V  (absent)")])            # each pair by its own limit
+def test_check_grades_each_pair_of_cells(model, monkeypatch, capsys, counts, servo, pi_set):
+    bus = FakeBus()
+    bus.chips[0x48].counts = {model.battery["servo_adc_channel"]: counts[0], model.battery["pi_adc_channel"]: counts[1]}
+    there = cli.Path.exists
+    monkeypatch.setattr(cli.Path, "exists", lambda self: str(self).startswith("/dev/i2c-") or there(self))
+    monkeypatch.setattr(pi, "LinuxI2C", lambda number: bus)
+    monkeypatch.setattr(pi, "probe", lambda model: {"battery reader 0x48": True})
+    assert cli.main(["check"]) == 0
+    out = capsys.readouterr().out
+    assert f"servo cells  {servo}" in out and f"Pi cells     {pi_set}" in out
+    assert bus.closed
+
+
+def test_a_servo_pair_that_reads_nothing_on_a_live_reader_sits_the_robot_down(model):
+    """The reader still answers, with next to nothing for the servo pair: a wire off, or LOAD switched off."""
+    hw, bus, pins = pi_rig(model)
+    bench = Bench(model, hw)
+    bench.stand()
+    bench.run(1.0, Intent(forward=1.0))
+    bus.chips[0x48].counts[model.battery["servo_adc_channel"]] = 2
+    bench.until(lambda: "battery_unread" in bench.events(), limit_s=5, intent=Intent(forward=1.0))
+    assert pins["buzzer"].high is True and bench.c.mode == "active"
+    bench.until(lambda: bench.c.mode == "off", limit_s=20, intent=Intent(forward=1.0))
+    assert bench.events()[-2:] == ["battery_lost", "sat"] and pins["power"].high is True
+
+
+def test_a_pi_on_usb_power_with_no_cells_raises_no_alarm(model):
+    """The counts behind the readings of the real board: 2 and 68, through the real driver."""
+    hw, bus, pins = pi_rig(model)
+    bus.chips[0x48].counts = {model.battery["servo_adc_channel"]: 2, model.battery["pi_adc_channel"]: 68}
+    bench = Bench(model, hw)
+    buzzed = False
+    for _ in range(round(16 / DT)):
+        bench.run(DT)
+        buzzed = buzzed or pins["buzzer"].high
+    battery = bench.c.telemetry()["battery"]
+    assert (battery["servo"], battery["pi"]) == (0.12, 4.0), "what `check` showed on the robot"
+    assert (battery["servo_state"], battery["pi_state"]) == ("absent", "absent")
+    assert not buzzed and bench.events() == []
+    bench.c.command("stand")
+    bench.run(0.5)
+    assert bench.c.mode == "off" and bench.events() == ["servo_power_off"], "and it still won't stand without cells"
 
 
 def test_one_lost_message_while_standing_still_is_put_right_on_the_next_update(rig):

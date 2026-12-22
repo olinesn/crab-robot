@@ -220,8 +220,8 @@ function chip(el, text, kind = "") {
   el.className = `chip ${kind}`.trim();
 }
 
-function cells(el, label, volts, grade) {
-  if (grade === "absent") chip(el, `${label} off`, "off");
+function cells(el, label, volts, grade, none = `${label} off`) {
+  if (grade === "absent") chip(el, none, "off");
   else chip(el, `${label} ${volts.toFixed(1)} V`, { low: "warn", flat: "bad" }[grade] ?? "");
 }
 
@@ -244,7 +244,7 @@ function render() {
   chip($("driver"), s ? driverLabel(s.driver, me) : "", s && s.driver && s.driver !== me ? "warn" : "");
   if (s && s.battery) {
     cells($("servoV"), "servos", s.battery.servo, s.battery.servo_state);
-    cells($("piV"), "Pi", s.battery.pi, s.battery.pi_state);
+    cells($("piV"), "Pi", s.battery.pi, s.battery.pi_state, "Pi: no cells");     // it runs on USB power then
   } else {
     chip($("servoV"), s ? "battery unread" : "", { warn: "warn", sit: "bad" }[s?.unread] ?? "off");
     chip($("piV"), "");
@@ -270,7 +270,7 @@ function render() {
     warn = s.unread === "warn";
     banner = "Can't read the cells' voltage" + (warn ? ", so nothing warns you when they run low."
       : s.mode === "off" || s.mode === "sitting_down" ? ". The robot won't stand up until it can."
-      : ". The robot sits down if this goes on.");
+      : ", or LOAD is off. The robot sits down if this goes on.");
   } else if (s.battery?.servo_state === "flat") {
     banner = "Servo cells are flat. Charge them before driving on.";
   } else if (s.battery?.pi_state === "flat") {

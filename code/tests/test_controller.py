@@ -514,6 +514,114 @@ def test_a_dip_right_after_a_missed_read_is_not_mistaken_for_flat_cells(model):
     assert "battery_flat" not in bench.events() and "battery_low" not in bench.events()
 
 
+@pytest.mark.parametrize("dip", [0.0, 3.9, 4.1, 4.5, 5.0])
+def test_one_deep_dip_does_not_sit_it_down_whatever_its_depth(model, dip):
+    """Cells at 7.0 V; for one reading the servos drag them right down, and the next is still low."""
+    bench = Bench(model, SimHardware(servo_volts=7.0))
+    bench.stand()
+    bench.run(1.0, FORWARD)
+    for volts, seconds in ((dip, 0.5), (6.3, 0.5), (7.0, 8.0)):
+        bench.hw.volts = (volts, 8.0)
+        bench.run(seconds, FORWARD)
+    assert bench.c.mode == "active" and "battery_flat" not in bench.events()
+
+
+def test_a_dip_after_a_longer_gap_is_not_mistaken_for_flat_cells_either(model):
+    """The warning has been given by then, but the cells are still the ones from before the gap."""
+    bench = Bench(model, SimHardware(servo_volts=7.0))
+    bench.stand()
+    bench.run(1.0, FORWARD)
+    for volts, seconds in ((None, 4.0), ((6.2, 8.0), 0.5), ((7.0, 8.0), 8.0)):
+        bench.hw.volts = volts
+        bench.run(seconds, FORWARD)
+    assert "battery_unread" in bench.events()
+    assert bench.c.mode == "active" and "battery_flat" not in bench.events()
+
+
+def test_low_cells_are_announced_again_after_a_gap(model):
+    """In between, the screen said only that the cells can't be read."""
+    bench = Bench(model, SimHardware(servo_volts=6.7))
+    bench.stand()
+    bench.run(1.0, FORWARD)
+    for volts, seconds in ((None, 4.0), ((6.7, 8.0), 1.0)):
+        bench.hw.volts = volts
+        bench.run(seconds, FORWARD)
+    assert bench.c.mode == "active"
+    assert [e for e in bench.events() if e.startswith("battery")] == ["battery_low", "battery_unread", "battery_low"]
+
+
+def test_cells_changed_while_it_rests_are_seen_at_once(model):
+    bench = Bench(model, SimHardware(servo_volts=6.0))
+    bench.run(3.0)
+    assert bench.c.telemetry()["battery"]["servo_state"] == "flat"
+    bench.hw.volts = None
+    bench.run(4.0)
+    assert bench.c.telemetry()["unread"] == "sit"
+    assert beeps_in(bench, 10) <= 1, "no longer the flat alarm: nobody knows how these cells are"
+    bench.hw.volts = (8.2, 8.0)
+    bench.run(0.6)
+    assert bench.c.telemetry()["battery"]["servo"] == 8.2, "not averaged with the old cells"
+    bench.stand()
+
+
+@pytest.mark.parametrize("volts", [0.0, 3.9])
+def test_a_servo_pair_with_no_voltage_while_it_stands_counts_as_no_reading(model, volts):
+    """A robot that is up has servo power, so this reading is wrong, or LOAD was switched off under it.
+    Either way nobody is watching these cells."""
+    warn_s, sit_s = model.battery["unread_warn_s"], model.battery["unread_sit_s"]
+    late = 1.1      # as in test_a_lost_battery_reading_warns_then_sits_it_down_and_keeps_it_down
+    bench = Bench(model)
+    bench.stand()
+    bench.run(1.0, FORWARD)
+    bench.hw.volts = (volts, 8.0)
+    lost = bench.t
+    took = bench.until(lambda: "battery_unread" in bench.events(), intent=FORWARD)
+    assert warn_s <= took <= warn_s + late and bench.hw.buzzing
+    bench.until(lambda: bench.c.mode != "active", intent=FORWARD)
+    assert sit_s <= bench.t - lost <= sit_s + late
+    assert bench.c.mode == "sitting_down" and bench.events()[-1] == "battery_lost"
+    bench.until(lambda: bench.c.mode == "off", intent=FORWARD)
+    assert bench.hw.power is False
+
+    bench.run(1.0)                              # lying down, it is a supply that is switched off, as ever
+    assert bench.c.telemetry()["battery"]["servo_state"] == "absent" and bench.c.telemetry()["unread"] is None
+    assert beeps_in(bench, 16) == 0
+    bench.c.command("stand")
+    bench.run(0.5)
+    assert bench.c.mode == "off" and bench.events()[-1] == "servo_power_off"
+    bench.hw.volts = (7.9, 8.0)
+    bench.run(1.0)
+    bench.stand()
+
+
+def test_enforce_off_only_warns_about_a_servo_pair_with_no_voltage(model):
+    bench = Bench(changed(model, battery={"enforce": False}))
+    bench.stand()
+    bench.hw.volts = (0.0, 8.0)
+    bench.run(30.0, FORWARD)
+    assert bench.c.mode == "active" and bench.c.telemetry()["unread"] == "warn"
+    assert "battery_lost" not in bench.events()
+
+
+def test_one_deep_dip_of_the_pi_cells_sounds_no_flat_alarm(model):
+    bench = Bench(model, SimHardware(pi_volts=7.0))
+    bench.stand()
+    bench.run(1.0)
+    for volts, seconds in ((4.3, 0.5), (6.3, 0.5), (7.0, 5.0)):
+        bench.hw.volts = (7.9, volts)
+        assert beeps_in(bench, seconds) == 0
+        assert bench.c.telemetry()["battery"]["pi_state"] == "ok"
+
+
+def test_pi_cells_taken_out_on_usb_power_are_seen_within_a_second(model):
+    bench = Bench(model)
+    bench.run(1.0)
+    bench.hw.volts = (7.9, 4.0)                 # what the robot's own reader gives then
+    assert beeps_in(bench, 1.1) == 0, "no moment in between when they look flat"
+    assert bench.c.telemetry()["battery"]["pi_state"] == "absent"
+    assert bench.c.telemetry()["battery"]["servo_state"] == "ok"
+
+
 def test_a_reading_that_returns_in_time_keeps_it_standing(model):
     bench = Bench(model)
     bench.stand()
@@ -540,10 +648,11 @@ def test_a_robot_that_never_read_its_cells_refuses_to_stand(model):
     assert bench.c.mode == "off" and bench.hw.power is False
 
 
-def test_cells_lost_while_it_stands_up_sit_it_down_too(model):
+@pytest.mark.parametrize("volts", [None, (0.0, 8.0)])
+def test_cells_lost_while_it_stands_up_sit_it_down_too(model, volts):
     bench = Bench(changed(model, battery={"unread_warn_s": 0.5, "unread_sit_s": 1.0}))
     bench.run(0.1)
-    bench.hw.volts = None
+    bench.hw.volts = volts
     bench.c.command("stand")
     bench.run(0.1)
     assert bench.c.mode == "standing_up"
