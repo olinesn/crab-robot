@@ -488,6 +488,83 @@ def test_a_held_pose_is_let_go_of_however_the_command_is_ended(monkeypatch, comm
     assert {s: signal.getsignal(s) for s in cli.ENDINGS} == before
 
 
+class Holding:
+    """`pose` or `joint` on a body whose battery reader gives these readings, one after another and the
+    last one from then on. A sleep takes no time; the command is ended after this many seconds."""
+
+    def __init__(self, monkeypatch, *readings):
+        self.readings, self.slept, self.powered, self.writes, self.closed = list(readings), 0.0, False, 0, False
+        monkeypatch.setattr(cli, "_real_body", lambda model: self)
+        monkeypatch.setattr(cli.time, "sleep", self.sleep)
+
+    def run(self, command, seconds=60):
+        self.ends = seconds
+        return cli.main(command)
+
+    def sleep(self, s):
+        self.slept += s
+        if self.slept >= self.ends:
+            raise KeyboardInterrupt
+
+    def read_battery(self):
+        return self.readings.pop(0) if len(self.readings) > 1 else self.readings[0]
+
+    def set_servo_power(self, on):
+        self.powered = on
+
+    def write_servos(self, angles):
+        self.writes += 1
+
+    def close(self):
+        self.closed = True
+
+
+GOOD_CELLS = (7.9, 8.0)
+
+
+@pytest.mark.parametrize("command", [["pose", "stand"], ["joint", "RF.femur", "20"]], ids=["pose", "joint"])
+def test_nothing_is_held_while_the_cells_cannot_be_read(monkeypatch, capsys, command):
+    body = Holding(monkeypatch, None)
+    assert body.run(command) == 1
+    assert not body.powered and body.writes == 0 and body.closed
+    said = capsys.readouterr().out
+    assert "Not moving: can't read the cells' voltage" in said and "crab check" in said
+    assert 0.5 <= body.slept <= 3, "it asked more than once, but not for long"
+
+
+def test_one_missed_reading_does_not_keep_a_pose_from_being_held(monkeypatch, capsys):
+    body = Holding(monkeypatch, None, None, GOOD_CELLS)
+    assert body.run(["pose", "stand"]) == 0
+    assert body.powered and "Servo cells 7.9 V (ok)" in capsys.readouterr().out
+
+
+def test_with_the_battery_rules_off_a_pose_is_held_without_a_reading_and_says_so(monkeypatch, capsys, tmp_path):
+    (tmp_path / "local.toml").write_text("[battery]\nenforce = false\n")
+    monkeypatch.setattr(cli, "LOCAL_CONFIG", tmp_path / "local.toml")
+    body = Holding(monkeypatch, None)
+    assert body.run(["pose", "stand"]) == 0
+    said = capsys.readouterr().out
+    assert body.powered and said.count("Can't read the cells' voltage") == 1 and "Not moving" not in said
+
+
+@pytest.mark.parametrize("lost", [None, (0.1, 8.0)], ids=["no answer", "0 V"])
+def test_a_reading_lost_while_holding_is_said_once_and_nothing_is_let_go_of(monkeypatch, capsys, lost):
+    body = Holding(monkeypatch, *[GOOD_CELLS] * 5, *[lost] * 40, GOOD_CELLS)
+    assert body.run(["pose", "stand"]) == 0
+    assert body.powered, "letting go by itself could drop the robot"
+    assert body.writes > 100, "held to the end"
+    said = capsys.readouterr().out
+    assert said.count("Can't read the cells' voltage") == 1 and said.count("can be read again") == 1
+    assert said.index("Can't read the cells' voltage") < said.index("can be read again")
+
+
+def test_a_missed_reading_now_and_then_while_holding_is_not_worth_a_word(monkeypatch, capsys):
+    body = Holding(monkeypatch, GOOD_CELLS, *[None, None, GOOD_CELLS] * 30, GOOD_CELLS)
+    assert body.run(["pose", "stand"]) == 0
+    said = capsys.readouterr().out
+    assert "Can't read" not in said and "read again" not in said
+
+
 def test_a_program_told_to_outlive_the_ssh_connection_does(monkeypatch):
     before = signal.signal(signal.SIGHUP, signal.SIG_IGN)       # what nohup does
     try:
