@@ -339,7 +339,7 @@ def test_speed_height_and_gait_buttons(bench, model):
 
 def test_nonsense_commands_are_ignored(bench):
     bench.stand()
-    for name, value in (("speed", "sideways"), ("speed", None), ("height", float("nan")), ("height", "9"),
+    for name, value in (("speed", "sideways"), ("speed", None), ("height", float("nan")), ("speed", 10 ** 400), ("height", -10 ** 400), ("height", "9"),
                         ("gait", "moonwalk"), ("gait", None), ("fly", None), ("camera_mode", None)):
         bench.c.command(name, value)
     bench.run(0.2)
