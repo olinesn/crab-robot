@@ -171,7 +171,7 @@ CI runs that script on Debian Bookworm and Trixie too.
 - **Anything on the real robot.** The board driver, the camera, the pins and the real pad reader have never run on a Pi.
 - **A real Xbox pad**, on the Pi or through a phone. The research found no confirmed report of one on a Pi 5 over Bluetooth.
 - **Real phones.** The page has only run in a desktop browser.
-- **The web library as Raspberry Pi OS packages it** (aiohttp 3.8 or 3.11). The tests ran on aiohttp 3.14.
+- **Raspberry Pi OS itself, on the Pi's own kind of processor (arm64).** The tests pass in CI with the web library of both Debian releases it is built on (aiohttp 3.8.4 on Bookworm, 3.11.16 on Trixie), but on ordinary PC processors. Bench step 1b runs them on the Pi.
 - **`setup_pi.sh`, the service file, and `deploy.sh` to a real Pi.** They are checked for syntax and against the program. The update script has run in full only against a pretend Pi on this Mac: real copying, stand-ins for `ssh` and `systemctl`.
 
 ## Open questions, and the fallback for each

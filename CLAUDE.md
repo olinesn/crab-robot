@@ -7,7 +7,7 @@ A Freenove Big Hexapod kit (FNK0052) on a Raspberry Pi 5, driven with an Xbox pa
 - **As of 22 December 2026 nothing has run on a Pi or on the robot.** All tests are on a simulated robot. Update this line when that changes.
 - **Next is [bench-test.md](bench-test.md), from step 1b**, which needs only the Pi, the pad and the phones. The owner does the steps in person and brings back the "Numbers to bring back" table.
 - This robot's own settings live on the Pi in `local.toml` and `calibration.json`. `code/deploy.sh` copies code changes there without touching them, and restarts the robot program only when given `--restart`.
-- The repository is private on GitHub (`olinesn/crab-robot`). Whether and when to make it public is the owner's to decide.
+- The repository is public on GitHub (`olinesn/crab-robot`), so anyone can read what is pushed.
 
 ## Rules for this repository
 
@@ -40,6 +40,7 @@ The owner adopted this on 22 December 2026. Models and efforts follow the owner'
 | CI and pull request upkeep, status checks | a light session | Sonnet at Medium |
 
 - **Start fresh at each phase, and at each bench sitting.** A sitting ends by committing the filled rows of the "Numbers to bring back" table, so the next session starts from the repository.
+- **A fix that needs something only another open pull request has** (its CI, for example) starts from that pull request's branch, not from `main`: from `main` it would run without it. Say the same in a brief for another session.
 - **"Done" must be checkable:** the tests pass, the bench table has its numbers, and a review ran at plan time and before done.
 
 ## History
