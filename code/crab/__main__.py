@@ -378,6 +378,7 @@ def _hold(a, model, angles, title):
 
 def _hold_until_told(hw, model, angles):
     enforce, warn_s = model.battery["enforce"], model.battery["unread_warn_s"]
+    average = state = None
     volts = hw.read_battery()
     waited = 0.0
     while volts is None and waited < warn_s:        # one missed reading is no reason not to move
@@ -391,7 +392,8 @@ def _hold_until_told(hw, model, angles):
     if volts is None:
         print("Can't read the cells' voltage, so nothing warns you when they run low.")
     else:
-        state = model.battery_state(volts[0])
+        average = volts[0]
+        state = model.battery_state(average)
         print(f"Servo cells {volts[0]:.1f} V ({state}), Pi cells {volts[1]:.1f} V.")
         if enforce and state in ("flat", "absent"):
             print("Not moving: the servo cells are flat." if state == "flat" else
@@ -413,9 +415,19 @@ def _hold_until_told(hw, model, angles):
             if told:
                 print("The cells can be read again.")
             told, unread_s = False, 0.0
+            if enforce:                             # averaged as the robot program does: one dip is no alarm
+                average += min(1.0, 0.5 / model.battery["smooth_s"]) * (volts[0] - average)
+                now = model.battery_state(average)
+                if now == "low" and state == "ok":
+                    print(f"The servo cells are getting low ({average:.1f} V).")
+                    state = now
+                elif now == "flat" and state != "flat":
+                    print(f"The servo cells are flat ({average:.1f} V). Still holding, so support the robot, "
+                          "press Ctrl+C and charge them.")
+                    state = now
             continue
         unread_s += 0.5
-        if unread_s >= warn_s and not told:         # only a warning: letting go could drop the robot
+        if unread_s >= warn_s and not told:         # only a warning, as above: letting go could drop the robot
             print("Can't read the cells' voltage any more, so nothing warns you when they run low. "
                   "Still holding. Ctrl+C lets go.")
             told = True

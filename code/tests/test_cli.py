@@ -565,6 +565,31 @@ def test_a_missed_reading_now_and_then_while_holding_is_not_worth_a_word(monkeyp
     assert "Can't read" not in said and "read again" not in said
 
 
+def test_cells_that_run_down_while_holding_are_said_once_each_and_nothing_is_let_go_of(monkeypatch, capsys):
+    body = Holding(monkeypatch, *[GOOD_CELLS] * 5, *[(6.7, 8.0)] * 40, *[(6.9, 8.0)] * 20, *[(6.7, 8.0)] * 20, (6.2, 8.0))
+    assert body.run(["pose", "stand"]) == 0
+    assert body.powered and body.writes > 100, "held to the end"
+    said = capsys.readouterr().out
+    assert said.count("getting low") == 1 and said.count("cells are flat") == 1
+    assert said.index("getting low") < said.index("cells are flat")
+
+
+def test_one_dip_while_holding_is_not_worth_a_word(monkeypatch, capsys):
+    body = Holding(monkeypatch, *[(7.0, 8.0)] * 5, (5.9, 8.0), (7.0, 8.0))
+    assert body.run(["pose", "stand"]) == 0
+    said = capsys.readouterr().out
+    assert "getting low" not in said and "flat" not in said
+
+
+def test_with_the_battery_rules_off_low_cells_while_holding_are_not_mentioned(monkeypatch, capsys, tmp_path):
+    (tmp_path / "local.toml").write_text("[battery]\nenforce = false\n")
+    monkeypatch.setattr(cli, "LOCAL_CONFIG", tmp_path / "local.toml")
+    body = Holding(monkeypatch, GOOD_CELLS, (6.0, 8.0))
+    assert body.run(["pose", "stand"]) == 0
+    said = capsys.readouterr().out
+    assert body.powered and "getting low" not in said and "flat" not in said
+
+
 def test_a_program_told_to_outlive_the_ssh_connection_does(monkeypatch):
     before = signal.signal(signal.SIGHUP, signal.SIG_IGN)       # what nohup does
     try:

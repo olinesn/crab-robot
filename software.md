@@ -88,7 +88,7 @@ sudo systemctl stop crab-robot
 
 Add `--sim` to `pose` or `joint` to print the servo angles without sending them.
 
-`pose` and `joint` don't move when the servo cells are flat or can't be read. If the reading is lost while they hold, they say so and keep holding, because letting go could drop the robot. They don't warn you when the cells run low while they hold.
+`pose` and `joint` don't move when the servo cells are flat or can't be read. If the cells run low or flat while they hold, or can't be read any more, they print it and keep holding, because letting go could drop the robot. They don't beep, so look at the screen now and then.
 
 ### Settings for this one robot
 
