@@ -192,7 +192,8 @@ test("they take no room from anything else: STOP is in the same place for every 
     assert.match(`${width} ${height}`, /^\d+px \d+px$/, selector);
   }
   for (const [, selector, size] of css.matchAll(/(#(?:sense|level|sight)(?: p)?) \{[^}]*?\s(?:width|height): ([^;]+);/g)) {
-    assert.match(size, /^\d+px$/, `${selector}, also where a phone's shape changes it`);
+    // where the shape of the screen decides, that is fixed too: what the box holds has no say in it
+    assert.match(size, /^(\d+px|clamp\(\d+px, calc\(\d+vw - \d+px\), \d+px\))$/, `${selector}, on every shape of screen`);
   }
   assert.equal(rule("#sense p")["white-space"], "nowrap");
   assert.equal(rule("#sense p").overflow, "hidden");

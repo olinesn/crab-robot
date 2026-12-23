@@ -360,6 +360,17 @@ dialog button { padding: 0 18px; margin-top: 12px; }
 /* a phone on its side is short: make the corner pieces smaller */
 @media (orientation: landscape) and (max-height: 430px) {
   #legs { width: 92px; height: 92px; }
+  /* no room for the dial under the leg picture: it goes between the walk stick (its middle is at 20 % of the
+     width, its ring 62px to each side) and the turn buttons (64px left of the middle of the screen) */
+  #level {
+    left: calc(20vw + 66px - var(--pad-l));
+    bottom: 0;
+    width: clamp(36px, calc(30vw - 134px), 84px);
+    height: clamp(36px, calc(30vw - 134px), 84px);
+  }
+  /* never behind the turn buttons. On the smallest phones that is a few degrees above where the camera looks,
+     and the sensor hears 15 degrees wide */
+  #sight { top: min(50%, calc(100% - var(--tools-h) - 96px)); }
   #stop { width: 88px; height: 52px; font-size: 18px; }
   .zone { height: 58%; width: 40%; }
   #tools { gap: 6px; padding-top: 6px; }

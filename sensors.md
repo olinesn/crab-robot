@@ -1,6 +1,6 @@
 # Tilt and distance on the screen: the kit's two sensors
 
-A design, asked for by the owner on 23 December 2026 as the first step of feature 4 in [roadmap.md](roadmap.md) ("Feeling what the robot feels"). **Part 1 of the build is done: pretend readings travel the whole way to the screen. No real sensor is read yet.** The owner made its four choices the same day; each is marked where it applies. The build's parts are at the end, each written as the brief for a fresh session.
+A design, asked for by the owner on 23 December 2026 as the first step of feature 4 in [roadmap.md](roadmap.md) ("Feeling what the robot feels"). **Part 1 is built: pretend readings travel the whole way to the screen. No real sensor is read yet.** The owner made its four choices the same day; each is marked where it applies. The build's parts are at the end, each written as the brief for a fresh session.
 
 Other files: [design.md](design.md) (how the robot is driven) · [software.md](software.md) (the code and the messages) · [bench-test.md](bench-test.md) (the bench steps)
 
@@ -32,7 +32,7 @@ Other files: [design.md](design.md) (how the robot is driven) · [software.md](s
 | | `ahead no echo` | the sensor works, and no ping in the last second came back |
 | | `ahead –` | the ultrasonic sensor is switched on but gives no reading |
 
-- **The tilt is also an artificial horizon:** a round dial beside the lines (above them on a phone held sideways). It shows the body's lean, as the line does. It is not drawn across the video, because the camera is on a head that moves: over its picture the line would lie in the wrong place. With no usable reading it is an empty ring.
+- **The tilt is also an artificial horizon:** a round dial beside the lines (to the right of the walk stick on a phone held sideways). It shows the body's lean, as the line does. It is not drawn across the video, because the camera is on a head that moves: over its picture the line would lie in the wrong place. With no usable reading it is an empty ring.
 - **The distance is also a sight in the middle of the video,** where the ultrasonic sensor points: two brackets that close in as the thing gets nearer, with fixed marks at 1 m and 3 m. No echo shows no brackets, because wide-open ones would look like a clear way.
 - **"No echo" is not "clear".** The first try on the bench, on 23 December 2026, showed why: with something about 118 cm in front, most pings gave no echo and only a few gave 118 cm. An ultrasonic sensor misses things that are soft, thin or slanted. So the screen says what the sensor did, not what is there.
 - **The nearest of the last second,** so that a thing the sensor hears only now and then stays on the screen instead of flickering.
