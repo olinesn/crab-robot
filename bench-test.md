@@ -157,10 +157,11 @@ The kit is built, tested and calibrated with Freenove's tutorial. `setup_pi.sh` 
   - Pass: every foot tip sits on its mark, as it did in Freenove's client. A foot up to about 3 mm beside its mark can come from rounding alone: their server rounds every joint to a whole degree and this program doesn't. Write down how far each tip is from the middle of its mark.
 - [ ] **6. Rest height:**
   - Lay the robot on the floor on its belly, servos limp. Measure from the floor up to the axis of a leg's lift servo (the second servo out from the body). Measure both middle legs and one front leg: they should agree within 1 mm. Write the average down.
-  - **What goes in `local.toml` depends on step 5** ([calibration.md](calibration.md), finding 1). Look at the third number of each of the six lines of Freenove's `point.txt`:
-    - **They lie near minus the height you measured:** the hips' height is already inside the calibration. Set `rest_height_mm = 0` under `[stance]`. With the measured height there it would be counted twice, and the legs would push the body up by that much as they wake.
-    - **They lie near 0:** set `rest_height_mm` to the measured height.
-    - **In between, or the six disagree by more than about 10 mm:** tell the session the numbers before step 10.
+  - **What goes in `local.toml` depends on step 5** ([calibration.md](calibration.md), finding 1). Look at the six lines of Freenove's `point.txt`:
+    - **All six read 140, 0, 0:** that is the file as it ships. The calibration was not saved, or this is the wrong copy (their server and their client each keep one). Stop, and find the saved one.
+    - **Otherwise, take the average of the six third numbers.** They differ from leg to leg by 10 or 15 mm on a good calibration, so go by the average.
+    - **The average is nearer to minus the height you measured than to 0:** the hips' height is already inside the calibration. Set `rest_height_mm = 0` under `[stance]`. With the measured height there it would be counted twice, and the legs would push the body up by that much as they wake.
+    - **The average is nearer to 0:** the feet were left level with the hips, not lowered onto the paper. Set `rest_height_mm` to the measured height, and tell the session before step 10: finding 1 then doesn't hold for this robot.
   - Set one or the other: the robot file's 20 mm is a guess, and fits neither.
 - [ ] **7. Head directions:**
   - `python3 -m crab joint head.pan 30`. Pass: the head looks to the robot's own left.

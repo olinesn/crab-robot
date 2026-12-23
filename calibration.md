@@ -33,9 +33,9 @@ Read on 23 December 2026 from Freenove's code (`Code/Server/control.py`, `Code/C
 **1. Freenove's calibration counts heights from the sheet, and this program's files mix that with heights from the hips.**
 - Without a correction, z = 0 means "foot level with the hip's lift axis". But the reader lowers each foot until it touches the paper, with the body lying on it. If the lift axis is h mm above the paper, a perfectly built robot ends at (140, 0, −h), not at (140, 0, 0).
 - Their code takes that as a fault of the joints. From then on "z = 0" is the surface the body lies on, and their standing height of 39 to 44 mm is how far the belly is raised.
-- **There are two readings that each fit together, and today's plan is neither:**
+- **There are two readings that each fit together, and bench step 6 as it stood until 23 December 2026 was neither:**
 
-| | Heights from the sheet (Freenove's) | Heights from the hips (real) | Today's plan: their file imported, and `rest_height_mm` as measured |
+| | Heights from the sheet (Freenove's) | Heights from the hips (real) | The old bench step 6: their file imported, and `rest_height_mm` as measured |
 |---|---|---|---|
 | z = 0 is | the surface the body lies on | the hip's lift axis | the surface |
 | `rest_height_mm` must be | 0 | h | set to h: **counted twice** |
@@ -144,7 +144,7 @@ Calibration: Freenove Big Hexapod (FNK0052). Hips 27 mm above the sheet. Servo c
   - With no file at all the robot runs uncalibrated, as it does today.
 - **A leg that was never marked right is never saved.** On a fresh start it stays uncalibrated, and `show` and the screen say which legs those are.
 - **`import-calibration point.txt` stays as it is,** for someone who used Freenove's tool, and gets the same undo. `pose calibration` stays as it is too.
-- **`rest_height_mm` is 0 with a calibration made on the sheet,** by either tool (finding 1). [bench-test.md](bench-test.md) step 6 says how to tell: 0 when the third numbers of `point.txt` lie near minus the measured hip height, and the measured height when they lie near 0. Before 23 December 2026 it said to put the measured height there, which counts it twice.
+- **`rest_height_mm` is 0 with a calibration made on the sheet,** by either tool (finding 1). [bench-test.md](bench-test.md) step 6 says how to tell, from the average of the six third numbers of `point.txt`: 0 when it is nearer to minus the measured hip height, and the measured height when it is nearer to 0. A file that still reads 140, 0, 0 on every line was never saved. Before 23 December 2026 the step said to put the measured height there, which counts it twice.
 
 ## Safety
 
@@ -229,7 +229,7 @@ One sitting, with the legs on. The owner chose on 23 December 2026 to run Freeno
 | **1. The feet come back** (step 8) | every tip is within R + 1 mm of the middle of its mark, and none is farther from its mark than it was after the import (step 4), plus 1 mm | **look closer, it is not yet a fault:** the legs went limp and came back from another side. Run `pose calibration` once more. A foot that misses the same way both times, by more than twice R: tell the session. That the file holds exactly what the command held is proved without a robot, by a test |
 | **2. The leg maths holds far from the marks** (step 10) | every distance is within 5 mm of what `show` prints, and every depth within 4 mm, at both heights | off by the same amount at both heights: the hip height was measured wrong (5 mm there shows as 5 mm here). Off mostly at 100: the servos don't turn 180° for the full range of pulses (5 % too far shows as 4 to 8 mm there, 10 % as 8 to 16 mm). Tell the session the numbers. A leg part 5 mm longer than the robot file says shows as 3 mm at most, so this check does not catch it |
 | **3. It agrees with Freenove's** (step 9) | for every leg, no number of the two points differs by more than R + 3 mm. The 3 mm is their rounding | steps 4 and 8 say which of the two put that foot nearer its mark. If Freenove's is nearer, this step has a fault. If ours is nearer on that leg and fine on the others, their nudging of that leg was off |
-| **4. Finding 1** (steps 3 and 10) | the six z values in their `point.txt` lie near minus the hip height, and standing at 45 the middle feet are about 428 to 433 mm apart, not 450 | if the z values lie near 0 and the feet are 450 mm apart, the hips' height is not inside the offsets, finding 1 is wrong for this robot, and `rest_height_mm` is the measured height after all |
+| **4. Finding 1** (steps 3 and 10) | the six z values in their `point.txt` lie near minus the hip height, and standing at 45 the middle feet are about 428 to 433 mm apart, not 450 | if the average of the z values is nearer to 0 and the feet are 450 mm apart, the hips' height is not inside the offsets, finding 1 is wrong for this robot, and `rest_height_mm` is the measured height after all. Six lines of 140, 0, 0 mean something else: the file was never saved |
 
 **What `show` should print, for three hip heights** (heights from the sheet, as in the first build):
 
