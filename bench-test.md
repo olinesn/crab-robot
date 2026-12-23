@@ -166,12 +166,18 @@ The kit is built, tested and calibrated with Freenove's tutorial. `setup_pi.sh` 
   - "Not moving: can't read the cells' voltage": step 3 has to pass first. "Can't read the cells' voltage any more" or "The servo cells are flat" while it holds: support the robot and press Ctrl+C, then find out why, or charge them.
   - A leg that points elsewhere: its horn is on a different notch than Freenove's `servo.py` pose, or a servo is on the wrong channel.
 - [ ] **5. Calibration:**
+  - **Do the measuring of step 6 first.** It needs no power, and reading this step's result needs that number ([calibration.md](calibration.md), finding 1).
   - `python3 -m crab import-calibration <Freenove's folder>/Code/Server/point.txt`
   - Stand the robot on the kit's printed calibration sheet, then `python3 -m crab pose calibration`.
-  - Pass: every foot tip sits on its mark, as it did in Freenove's client.
+  - Pass: every foot tip sits on its mark, as it did in Freenove's client. A foot up to about 3 mm beside its mark can come from rounding alone: their server rounds every joint to a whole degree and this program doesn't. Write down how far each tip is from the middle of its mark.
 - [ ] **6. Rest height:**
-  - Lay the robot on the floor on its belly, servos limp. Measure from the floor up to the axis of a leg's lift servo (the second servo out from the body).
-  - Put the number in `local.toml` as `rest_height_mm` under `[stance]`. The robot file's 20 mm is a guess.
+  - Lay the robot on the floor on its belly, servos limp. Measure from the floor up to the axis of a leg's lift servo (the second servo out from the body). Measure both middle legs and one front leg: they should agree within 1 mm. Write the average down.
+  - **What goes in `local.toml` depends on step 5** ([calibration.md](calibration.md), finding 1). Look at the six lines of Freenove's `point.txt`:
+    - **All six read 140, 0, 0:** that is the file as it ships. The calibration was not saved, or this is the wrong copy (their server and their client each keep one). Stop, and find the saved one.
+    - **Otherwise, take the average of the six third numbers.** They differ from leg to leg by 10 or 15 mm on a good calibration, so go by the average.
+    - **The average is nearer to minus the height you measured than to 0:** the hips' height is already inside the calibration. Set `rest_height_mm = 0` under `[stance]`. With the measured height there it would be counted twice, and the legs would push the body up by that much as they wake.
+    - **The average is nearer to 0:** the feet were left level with the hips, not lowered onto the paper. Set `rest_height_mm` to the measured height, and tell the session before step 10: finding 1 then doesn't hold for this robot.
+  - Set one or the other: the robot file's 20 mm is a guess, and fits neither.
 - [ ] **7. Head directions:**
   - `python3 -m crab joint head.pan 30`. Pass: the head looks to the robot's own left.
   - `python3 -m crab joint head.tilt 30`. Pass: it looks up.
@@ -249,7 +255,7 @@ Clear two metres of floor. Start at speed 1.
 | 1k | Bus hung: seconds until servo power is off; how long a message takes to fail (20 ms time-out, and Linux's own); volts at a servo port a minute after the program ended | |
 | 2 | Connection board V1.0 or V2.0 | |
 | 3 | Battery channels as in the robot file, or swapped? | The servo pair is as in the robot file: 0.1 V without its cells, 7.94 V with them, where the multimeter gave 8.11 V before they went in (0.17 V low, inside the 0.2 V limit). S2 makes no difference to it. The Pi's pair is as in the robot file too: 4.1 V without its cells, 9.1 V with them on S1. **That 9.1 V is wrong** (multimeter: 8.18 V): the reader measures against the board's own 5 V, so when that sags, the cells look fuller than they are. |
-| 6 | Rest height (mm) | |
+| 6 | Hip height when lying, on three legs (mm); the six third numbers of `point.txt`; what `rest_height_mm` was set to | |
 | 7 | Head pan and tilt: sign as guessed, or flipped? | |
 | 9 | Legs free or still powered after the program exits? | |
 | 11 | Seconds per metre at speeds 1, 2, 3 | |
