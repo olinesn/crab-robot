@@ -92,6 +92,13 @@ async def connect(port):
     raise AssertionError("the server did not come up")
 
 
+async def take_in(ws):
+    """Read what comes, as the app's page does. Reading also answers the server's heartbeat: it hangs up on a
+    screen that hasn't answered for 7.5 s, which on this clock is under 0.4 s of real time."""
+    async for _ in ws:
+        pass
+
+
 async def until(done, what, limit_s=60.0):
     """-> the seconds it took."""
     loop = asyncio.get_running_loop()
@@ -275,6 +282,7 @@ def test_stop_works_while_the_camera_is_busy_with_someone_else(running, slow_to)
         server.controller.command = lambda name, value=None: name == "stop" and camera.go_on.set()
         async with aiohttp.ClientSession() as session:
             ws = await session.ws_connect(f"http://127.0.0.1:{port}/ws")
+            reading = asyncio.ensure_future(take_in(ws))
             _, phone = await ask_for_video(port)
             if slow_to == "stop":
                 await until(lambda: camera.viewers, "the video request")
@@ -282,10 +290,11 @@ def test_stop_works_while_the_camera_is_busy_with_someone_else(running, slow_to)
             await until(camera.busy.is_set, "the camera")
             if slow_to == "stop":
                 _, phone = await ask_for_video(port)     # ...and someone wants it back just then
-                await asyncio.sleep(1.0)
+                await asyncio.sleep(8.0)                 # by now it would have hung up on a screen that doesn't read
             await ws.send_json({"t": "cmd", "name": "stop"})
             await until(lambda: camera.in_time is not None, "the camera to be done")
             phone.close()
+            reading.cancel()
     running(scenario, camera)
     assert camera.in_time, "STOP was not even read until the camera was done"
 
