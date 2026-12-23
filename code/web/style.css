@@ -116,27 +116,27 @@ button.chip { min-width: 34px; min-height: 30px; }
   position: absolute;
   bottom: calc(var(--tools-h) + 8px);
   left: var(--pad-l);
-  width: 166px;
-  height: 56px;
-  font-size: 17px;
+  width: 146px;
+  height: 50px;
+  font-size: 15px;
   pointer-events: none;
 }
 #sense p {
   position: absolute;
   left: 0;
-  width: 166px;
-  height: 27px;
+  width: 146px;
+  height: 24px;
   margin: 0;
   padding: 0 8px;
   overflow: hidden;
   border-radius: 7px;
   background: var(--panel);
-  line-height: 27px;
+  line-height: 24px;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 #tiltline { top: 0; }
-#rangeline { top: 29px; }
+#rangeline { top: 26px; }
 
 /* The same two readings as pictures. The dial is an artificial horizon, beside the lines and not across the
    video: the camera is on a head that moves, so a horizon drawn over its picture would lie in the wrong place.
@@ -144,7 +144,7 @@ button.chip { min-width: 34px; min-height: 30px; }
 #level {
   position: absolute;
   left: 0;
-  bottom: 62px;
+  bottom: 56px;
   width: 84px;
   height: 84px;
 }
@@ -346,11 +346,8 @@ dialog button { padding: 0 18px; margin-top: 12px; }
   #turn { bottom: auto; }
   #banner { top: calc(var(--bar-h) + 8px); }
   #toast { top: calc(var(--bar-h) + 60px); }
-  /* bigger than on a phone held sideways, where the walk stick is right beside them */
-  #sense { top: calc(var(--bar-h) + 75vw - 76px); bottom: auto; width: 208px; height: 70px; font-size: 22px; }
-  #sense p { width: 208px; height: 34px; padding: 0 10px; line-height: 34px; }
-  #rangeline { top: 36px; }
-  #level { left: 214px; bottom: 0; width: 92px; height: 92px; }
+  #sense { top: calc(var(--bar-h) + 75vw - 56px); bottom: auto; }
+  #level { left: 152px; bottom: 0; width: 92px; height: 92px; }
   #sight { top: calc(var(--bar-h) + 37.5vw); }
   .zone { top: calc(var(--bar-h) + 75vw + 130px); height: auto; width: 50%; }
   .base { top: 50%; }
