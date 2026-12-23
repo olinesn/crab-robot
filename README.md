@@ -9,6 +9,7 @@ A Freenove Big Hexapod kit (FNK0052) on a Raspberry Pi 5, driven with an Xbox co
 - [design.md](design.md): how it connects, the controls, how the walk works, what stops the robot, batteries
 - [software.md](software.md): what the code does, how to run it with or without a robot, pairing the pad, what is tested
 - [bench-test.md](bench-test.md): first power-up checklist for the real robot
+- [calibration.md](calibration.md): a design, not built yet, for calibrating the legs with this program alone
 - [roadmap.md](roadmap.md): the later features (bigger body, crab legs, claws, force feedback, stairs by AI, MicroDuck, Steam controller and headset) and what each one needs
 - [CLAUDE.md](CLAUDE.md): notes for Claude sessions working here, and how the work is split across models
 - [code/](code/): `crab/` (runs on the Pi), `web/` (the phone app), `config/` (the robot as one file), `tests/`, `setup_pi.sh` (once, on the Pi), `deploy.sh` (copies changes to the Pi)
