@@ -130,6 +130,8 @@ export function padCommands(pad, before) {
  * reports no change at all for quietMs is taken as let go. That can be wrong: a real pad held
  * very still says nothing either (18 s of it, paired to the robot, 22 December 2026). The robot
  * asks a pad paired with it whether it is still there (crab/padlink.py); a page can't.
+ * Another difference: the robot's reader ignores a stick that is held as the pad comes back, until it
+ * is let go once. Here it drives at once.
  *
  * -> a function (pad, intent, now in ms) -> the intent to use. quietMs of 0 turns the rule off.
  */

@@ -102,7 +102,7 @@ Clear two metres of floor. Start at speed 1.
   - Note the lowest "servos" voltage shown while walking on fresh cells. A low-cells warning on fresh cells means the reading or the thresholds are off.
 - [ ] **12. Pad lost** (it is asked whether it is still there), with the pad paired to the Pi. Step 1b did this on the pretend robot; now the real one walks:
   - Hold the left stick fully forward, as still as you can, for 30 s. Pass: the walk never hesitates, and the log has no "no news and no answer from the pad" line.
-  - While walking, keep rolling the stick in circles and pull the pad's batteries out. Pass: the robot stands still within about 2 s. Note the time. Also try it by walking away with the pad until it is out of range. **Let go of the stick before you come back:** with a stick held, the robot walks on as soon as the pad is back.
+  - While walking, keep rolling the stick in circles and pull the pad's batteries out. Pass: the robot stands still within about 2 s. Note the time. Also try it by walking away with the pad until it is out of range. Come back with the stick still held. Pass: the robot stays still until you let go once, and the next push drives. The log says "ignored until it is let go", then "they drive again".
   - While walking with the stick held, switch the pad off (hold the Xbox button about 6 s). Pass: it stops at once when the pad's light goes out.
   - Skip this with the pad paired to a phone: the owner chose on 22 December 2026 to pair it only to the robot. A page can't ask the pad, so the walk would probably stutter when the stick is held very still (not measured).
   - Hesitations with the pad paired to the Pi, or no stop → tell the session, with the last lines of the log.
