@@ -93,6 +93,19 @@ Added on 23 December 2026, for the days before the legs go on. 1c to 1g need no 
   - Then step 7 below. Watch the ribbon and the sensor's wires as the head goes to its ends: if one pulls tight, S2 off, and give it more slack or a smaller `limits` entry.
   - Last, one test picture with the camera in the head.
 
+- [ ] **1k. Hang the bus, and see servo power go off.** The rule that cuts servo power when the I2C bus hangs ([design.md](design.md), "When the I2C bus is in trouble") has only run against a stand-in. Do this before step 9, where the program first holds the robot up. It needs no wire: the Pi pulls its own clock line low for a few seconds, with `bench/hang_bus.py`. Not run yet: it was written while the first servos were being tried, and needs the Pi to itself.
+  - **First with S2 off.** No servo gets a signal. In `~/crab-robot`, with the robot program stopped:
+    ```bash
+    python3 bench/hang_bus.py measure
+    ```
+    ```bash
+    python3 bench/hang_bus.py measure --old
+    ```
+    Pass: the first says that servo power went off within 0.5 s, and that a failed message took about 20 to 50 ms. The second uses Linux's own time-out, so there a message takes about 1 s. Keep the line of numbers that each prints.
+  - **Then with one loose servo, on the owner's "go"** and with their hand at S2. `python3 -m crab joint head.pan 0` holds it. In a second terminal: `python3 bench/hang_bus.py hold 40`. Pass: within half a second the arm turns freely, and the first terminal says why.
+  - **Then switch S2 off, before the 40 s are over.** The program has ended, and servo power comes back by itself some 5 to 20 s later, with the servo board still sending the old position. Run `python3 -m crab release`, wait for "Servos released.", and only then S2 on again.
+  - If the script was killed while it held the line: `python3 bench/hang_bus.py let-go`.
+
 **The first time the Pi runs from S1,** at the latest with step 4: `vcgencmd get_throttled` just after it has started, and again after 10 minutes. `0x0` means its supply was never too weak. Freenove gives no limit for the board's 5 V.
 
 ## On the Pi: robot on a box, feet in the air
@@ -201,6 +214,7 @@ Clear two metres of floor. Start at speed 1.
 | 1g | Freenove's client: which way, and does its window open? | |
 | 1h | Servo cells with S2 on and no cells in; volts at a free servo port with nothing running | |
 | 1i | First servo: holds, limp after Ctrl+C, same amount to each side? | |
+| 1k | Bus hung: seconds until servo power is off; how long a message takes to fail (20 ms time-out, and Linux's own) | |
 | 2 | Connection board V1.0 or V2.0 | |
 | 3 | Battery channels as in the robot file, or swapped? | |
 | 6 | Rest height (mm) | |

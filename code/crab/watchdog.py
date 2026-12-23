@@ -1,8 +1,9 @@
 """Tells systemd that the control loop is alive.
 
-The service file sets WatchdogSec. If the loop ever hangs (a stuck I2C bus, say) the messages
-stop, systemd kills the program, and the service's ExecStopPost runs `python3 -m crab release`
-so the servos are not left holding the last pose. Run by hand, none of this does anything.
+The service file sets WatchdogSec. If the loop ever hangs the messages stop, systemd kills the
+program, and the service's ExecStopPost runs `python3 -m crab release` so the servos are not left
+holding the last pose. Run by hand, none of this does anything. A stuck I2C bus is not left to
+this: the board driver notices that itself, and sooner (hardware/pi.py).
 """
 from __future__ import annotations
 

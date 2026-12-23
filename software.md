@@ -18,6 +18,7 @@
 | `hardware/pi.py` | the kit's board: servo drivers, battery reader, servo power switch, buzzer |
 | `hardware/sim.py` | a pretend body, for running everything with no robot |
 | `watchdog.py` | tells systemd the loop is alive |
+| `../bench/hang_bus.py` | not part of the program: hangs the real bus for a few seconds, for bench step 1k |
 | `__main__.py` | the command line: run, and the bench commands |
 
 **Phone: [code/web/](code/web/)**, served by the Pi. `app.js` keeps the connection and draws the screen; `intent.js` turns thumbs, keys and a pad into the intent; plus `index.html` and `style.css`. No build step, no outside packages.
@@ -160,6 +161,8 @@ CI runs that script on Debian Bookworm and Trixie too.
 | `test_gait.py` | as a floor would: feet on the ground never slide, enough feet are down, the body's middle stays over them, no joint is asked for more than it can do |
 | `test_controller.py`, `test_intent.py` | standing, sitting, driving, every stop rule, batteries, faults |
 | `test_hardware_pi.py` | the board driver against stand-ins that behave like the real chips, register by register |
+| `test_stop_in_time.py`, `test_stop_in_time_properties.py` | that servo power goes off in time when the I2C bus hangs or a board falls silent, in every mode and in `pose` and `joint`, whenever it starts; and that trouble that passes doesn't drop the robot |
+| `test_bench_hang_bus.py` | the script that hangs the robot's real bus (bench step 1k): that it lets go of the line however it ends |
 | `test_gamepad.py`, `test_padlink.py`, `test_camera.py`, `test_server.py` | the pad reader (with 37 s recorded from a real pad), asking a pad whether it is still there, the camera, and the server over real HTTP and WebSocket on this computer |
 | `test_model.py`, `test_cli.py`, `test_pi_files.py` | the robot file, the command line (including one run of the whole program), the Pi setup files, and the update script: copying to a folder on this computer, and to a pretend Pi whose program it must not restart unasked |
 | `tests/js/`, `test_app_js.py` | the phone app in a stand-in browser, and the app against the robot's real messages in both directions |
@@ -179,6 +182,7 @@ CI runs that script on Debian Bookworm and Trixie too.
 - **Anything that moves the robot.** On the Pi only `check` has used the board, and it only reads. The servos, the servo power switch and the buzzer have never been used. The camera gives pictures through the program's own code (640 × 480, 20 a second, the first about 0.6 s after it is switched on), but nobody has watched them on a phone yet.
 - **A real Xbox pad through a phone.** On the Pi, a real one (model 1914, firmware 5.09) drives the pretend robot.
 - **An iPhone.** A Galaxy Z Fold 7 with Brave has run the page against the pretend robot.
+- **The stop rule for a hung I2C bus,** on the real bus (bench step 1k).
 - **The robot program as a service, and `deploy.sh --restart`.** The service is installed on the Pi but has not been switched on. The restart has run only against a pretend Pi: real copying, stand-ins for `ssh`, `sudo` and `systemctl`.
 
 ## Open questions, and the fallback for each

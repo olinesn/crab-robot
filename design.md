@@ -89,7 +89,7 @@ Not used by this software yet: the ultrasonic sensor, the LED board and the moti
    - Speed builds up over 0.4 s, and is held back whenever a foot on the floor would otherwise be dragged out of reach before its next step.
    - When the sticks are let go, every foot returns to its rest spot and the legs stop.
 5. **The joints** ([code/crab/kinematics.py](code/crab/kinematics.py)) are solved for each foot, then turned into servo angles with the kit's signs, the joint limits and this robot's calibration.
-6. **The servos** get their angles: one I2C message per board, two in all, so every servo on a board changes at the same moment. At 400 kHz that takes about 3 ms (the kit's code sends four messages per servo).
+6. **The servos** get their angles: one I2C message per board, two in all, so every servo on a board changes at the same moment. At 400 kHz that takes about 3 ms (the kit's code sends four messages per servo). Ten times a second it also asks both boards whether they are still set up.
 
 **Frame and order.** x is forward, y is left, z is up, from the middle of the body. The joints have one fixed order, used everywhere: for each leg RF, RM, RR, LR, LM, LF its turn, lift and knee joint, then head pan, head tilt. The whole robot is described in one file, [code/config/freenove_big_hexapod.toml](code/config/freenove_big_hexapod.toml); a bigger body or more joints start there.
 
@@ -111,7 +111,7 @@ Top speeds follow from the settings in the robot file (longest step 70 mm). They
 
 | What happens | What the robot does | How soon |
 |---|---|---|
-| B on the pad, STOP on the screen, Esc | servo power off, servos limp | the next update (20 ms) |
+| B on the pad, STOP on the screen, Esc | servo power off, servos limp | the next update (20 ms; about 0.1 s on a hung bus) |
 | The driver lets go | feet go back to their rest spots, it stands still | within one step |
 | The driver's messages stop: app closed, Wi-Fi gone, pad switched off | counts as let go | 0.5 s (`deadman_s`) |
 | The phone locks, or another app comes to the front | the page sends "let go" | at once |
@@ -122,10 +122,10 @@ Top speeds follow from the settings in the robot file (longest step 70 mm). They
 | Servo cells under 6.8 V | warning on screen, rumble, a short beep every 15 s | — |
 | Servo cells under 6.4 V | sits down, refuses to stand, a long beep every 2 s | once the averaged reading is under 6.4 V: a few seconds |
 | The cells can't be read (the battery reader stops answering, or gives under 4.0 V for the servo pair while the robot is up) | warning on screen, rumble, a beep at once and a short one every 15 s; refuses to stand. If it lasts, it sits down, servos off | warns after about 2 s (`unread_warn_s`), sits after about 10 s (`unread_sit_s`) |
-| A servo board stops answering | servo power off, "Fault" on screen | 0.5 s |
-| A servo board resets itself (its supply dipped) | servo power off, "Fault" on screen | 1 s |
+| A servo board stops answering, or the I2C bus hangs | servo power off, "Fault" on screen. `pose` and `joint` do the same and say why | 0.5 s, and up to 1.3 s in one rare case ([below](#when-the-i2c-bus-is-in-trouble)) |
+| A servo board resets itself (its supply dipped) | the same | 0.2 s |
 | Any error inside the control loop | servo power off, "Fault" on screen | the same update |
-| The control loop hangs | systemd ends the program, then runs `python3 -m crab release` | 5 s |
+| The control loop hangs for any other reason | systemd ends the program, then runs `python3 -m crab release`. Started by hand, nothing does: use S2 | 5 s |
 | The program is stopped (`systemctl stop`, Ctrl+C, the Pi shutting down) | sits down, then servos off. Pressing Ctrl+C again does not cut this short: use S2 | a few seconds |
 | The program or `pose` was started by hand over ssh, and the connection drops | the same as Ctrl+C | at once if the ssh window is closed; about 16 s if the Wi-Fi goes (13 s with a frozen connection), once `setup_pi.sh` has set that up and the Pi has restarted (before that, hours). **S2 is quicker.** A command given as `ssh <pi> '<command>'` has no terminal and is not ended at all: use `ssh -t` |
 
@@ -135,6 +135,30 @@ Top speeds follow from the settings in the robot file (longest step 70 mm). They
 - **A pad that can't be asked is left to Linux to notice** (about 3 s with its batteries out, 7.6 s when it was carried out of range): one that never answers, or a Pi without `python3-dbus`. A pad on a cable needs no asking: pulling it out is noticed at once.
 - **A pad paired to a phone can't be asked** by a web page, so there silence still counts as let go. Holding a stick very still probably makes the walk stutter. That is not measured yet (bench step 12).
 - **Last resort:** if the program and the I2C bus are both dead, nothing in software can stop the servo boards sending their last pulses. Switch S2 (LOAD) cuts servo power whatever the software is doing.
+
+### When the I2C bus is in trouble
+
+The servo boards and the battery reader share one bus of two lines, clock and data. A chip that doesn't answer makes a message fail at once. A **hung** bus is worse: with its clock line stuck low, each message waits out the bus's time-out, and nothing can interrupt that wait, neither STOP nor Ctrl+C. Linux's own time-out is 1 s. The rule used to count 25 failures, so a hung bus kept servo power on for 14 to 20 s when the program was started by hand, and for up to two minutes in `pose` and `joint`. The owner agreed to this table on 23 December 2026.
+
+Times are from the start of the trouble until servo power is off, and each is the worst case over the moment it starts. They come from the tests, on a stand-in for the bus. **The real bus has not been hung yet** (bench step 1k).
+
+| The bus | Getting up, standing, walking, sitting down | `pose` and `joint` | Resting |
+|---|---|---|---|
+| Hung: the clock line stuck low | off in 0.5 s | off in 0.5 s | keeps running, says it can't read the cells, refuses to stand |
+| The data line stuck low | off in 0.5 s | off in 0.5 s | the same |
+| ...and the bus controller trying to free it, which takes 0.3 s a message (rare) | off in 1.3 s | off in 1.3 s | the same |
+| A servo board, or both, not answering | off in 0.5 s | off in 0.5 s | refuses to stand |
+| A servo board that resets itself | off in 0.2 s | off in 0.2 s | is set up again at the next Stand |
+| Only the battery reader not answering | warns, then sits down (the row in the table above) | warns, keeps holding | warns, refuses to stand |
+| Slow but working, up to 20 ms a message | carries on, slower | holds | the same |
+| Failing now and then, or for less than a quarter of a second | carries on, and everything is sent again | holds | the same |
+| Well again after servo power went off | stays off. Stand works again | start it again | the same |
+
+- **How:** the bus gets a time-out of 20 ms. Power goes off after 0.25 s of nothing but failed updates, and at least two of them, counted from the first one. One lost message never drops the robot, not even if the Pi stalls right after it.
+- **The time-out belongs to the bus, not to this program.** It holds for every program that uses the bus, until the Pi restarts. Freenove's programs send messages of a few bytes, so 20 ms is plenty for them.
+- **One message can hold the loop for about 50 ms** on a hung bus (20 ms, and up to 25 ms while the bus controller is set up again), and for 0.3 s in the rare case. Read in the kernel's source, not measured. Anything else that reads the bus inside the loop adds its own.
+- **After the program has ended, servo power comes back by itself** within about 20 s if S2 is on (measured on the board on 23 December 2026). As a rule that is harmless: the boards were told to stop, so the servos stay limp. If a board could not be reached, it still sends its last position, and the servos would pull again. The program says so then: **switch S2 off, and leave it off until `python3 -m crab release` says "Servos released."**
+- **Not covered:** a message that never comes back at all. The kernel's code has no way for that to happen, short of a fault in the kernel itself. Switch S2 works then.
 
 ## Batteries
 
