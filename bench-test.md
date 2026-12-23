@@ -76,7 +76,10 @@ Added on 23 December 2026, for the days before the legs go on. 1c to 1g need no 
   - **First, without cells: S2 on, and `python3 -m crab check`.** Pass: "servo cells" still reads about 0.1 V while the Pi is on USB. The USB supply then doesn't reach the servos' side.
   - S2 off, the holder's plug into the board, S2 on, `check` again. Pass: "servo cells" reads 7 to 8.4 V, and "Pi cells" is unchanged at about 4 V. Try the socket nearer to S2 first: a guess from Freenove's picture of the board. **If "servo cells" did not change, whatever "Pi cells" does:** S2 off, unplug the holder, and tell the session both readings before you try the other socket.
   - Then steps 2 and 3 below, for this pair only.
-  - **With nothing running and still no servo plugged in,** measure between plus and minus of a free servo port, S2 on. A few volts instead of 0 means the servos' supply is on whenever S2 is, whatever the program does (open question 7 in [software.md](software.md)). A servo is then limp only because it gets no signal.
+  - **With nothing running and still no servo plugged in,** measure between plus and minus of a free servo port, with S2 on. Twice, because the pin that switches servo power (GPIO4, low = on) is in a different state each time:
+    - (a) after a restart of the Pi, before this program or Freenove's has run (`check` doesn't count: it leaves that pin alone);
+    - (b) right after `python3 -m crab release` has ended.
+    - A few volts instead of 0 means the servos' supply is on whenever S2 is, once no program holds that pin (open question 7 in [software.md](software.md)). A servo is then limp only because it gets no signal. On 23 December 2026 the pin read low just after the program had ended, so (b) is expected to show volts.
 - [ ] **1i. The first servo: one, loose, with nothing on it.** It waits for the owner's "go", with their hand at S2.
   - The current code is on the Pi (see the notes before step 2 below). Run `python3 -m crab release` once, so that no old signal is left in the servo boards.
   - S2 off. Plug the servo that will turn the head into channel 1 of the port block marked 0 to 7, each wire on the letter the board prints for it. Put a servo arm on it, so that you can see it turn, and keep it clear of everything.
@@ -199,7 +202,7 @@ Clear two metres of floor. Start at speed 1.
 | 1e | iPhone: delay (ms), back after another app, Home Screen, does it lock? | |
 | 1f | As a service: does the pad answer? What does the screen say about the cells? Video on a phone? | The pad answers. A stick held forward for at least 9.8 s, with no news from the pad, kept control the whole time. The screen says "servos off" and "Pi: no cells" (0.1 and 4.1 V), and A is refused. The Galaxy shows the real camera, with 11 ms delay; the picture is a quarter turn round, with the camera lying loose, and its dark parts look blue. |
 | 1g | Freenove's client: which way, and does its window open? | With Python through `uv`, on a Mac with an Apple chip: its window opens. Not connected to anything yet. |
-| 1h | Servo cells with S2 on and no cells in; volts at a free servo port with nothing running | |
+| 1h | Servo cells with S2 on and no cells in; volts at a free servo port (a) after a restart, (b) after `release` | |
 | 1i | First servo: holds, limp after Ctrl+C, same amount to each side? | |
 | 2 | Connection board V1.0 or V2.0 | |
 | 3 | Battery channels as in the robot file, or swapped? | |
