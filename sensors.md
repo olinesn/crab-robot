@@ -61,9 +61,9 @@ What each sensor can do, and what follows. It is the same in every mode (resting
 | The sensor… | The loop | The screen |
 |---|---|---|
 | gives a good reading | stores it | the numbers |
-| is missing or doesn't answer (the read fails at once, with an error) | counts a miss. After 5 in a row it rests the sensor: no reads for 1 s, then one try, then 2 s, 4 s… up to 30 s | `tilt –` once the last good reading is 0.5 s old |
+| is missing or doesn't answer (the read fails at once, with an error) | rests the sensor at once: no reads for 1 s, then one try, then 2 s, 4 s… up to 30 s. One failed read is enough, so that a bus in trouble is left alone | `tilt –` once the last good reading is 0.5 s old |
 | holds the bus, or the bus hangs (the read ends in the kernel's time-out) | rests the sensor for 30 s at once. After the third time-out it is left off until the program restarts. See the next section for what this delays | `tilt –` |
-| is fine, but the last servo message failed | no sensor is tried in that update: a bus in trouble gets no extra traffic | the last reading, for up to 0.5 s |
+| is fine, but servo messages are failing | no sensor is tried in an update whose servo message failed: a bus in trouble gets no extra traffic, and the rule that cuts servo power is not held up | the last reading, for up to 0.5 s |
 | has lost its settings (its supply dipped: an MPU-6500 comes back awake, at other ranges, and keeps sending numbers that look right) | once a second the loop reads one setting back. If it is not what was set: no reading, and the chip is set up afresh | `tilt –` for about a second |
 | reads the same bytes 25 times running (stuck) | counts as no reading, rests the sensor, and sets it up afresh on the next try | `tilt –` |
 | gives one wild value | stores it. Nothing acts on it. The screen's angle is an average over half a second | a short wobble |
@@ -84,14 +84,14 @@ This is a change to the loop's timing, so it went to the steward for the coordin
 | | Added per update | Worst case |
 |---|---|---|
 | Sensors switched off (the robot file's default) | one `if` | the same |
-| Motion sensor on, healthy | one I2C read of 14 bytes at 400 kHz: 0.39 ms on the wire, about 0.5 ms with Python and the kernel around it (to be measured). Once a second, one more short read of a setting. Today an update's I2C traffic is about 3 ms | a few milliseconds more when another thread has Python's turn, as for any call in the loop |
-| Motion sensor missing | one failed read, well under a millisecond, five times; then one per rest | the same |
-| Ultrasonic sensor on | one call that asks the kernel for new edges and returns at once; on every fifth update, two more that raise and lower the trigger pin. Tens of microseconds (to be measured) | as above |
+| Motion sensor on, healthy | one I2C read of 14 bytes at 400 kHz: 0.43 ms, measured on the Pi (the middle of 1,000 reads; the longest 0.45 ms). Once a second, one more short read of a setting. Today an update's I2C traffic is about 3 ms | about 5.5 ms when another thread has Python's turn: measured on the Pi beside one thread that never rests, where every read took that long. The same holds for any I2C call in the loop, today's servo messages included |
+| Motion sensor missing | one failed read, well under a millisecond, once per rest | the same |
+| Ultrasonic sensor on | on every fifth update, two calls that raise and lower the trigger pin; from the second update after that, one call that asks the kernel for new edges and returns at once, until the echo has ended. Measured on the Pi: 3 µs in the middle, 42 µs at the longest | not measured beside a busy thread. If these calls hand Python's turn over as I2C calls do, each can cost 5 ms then; part 3 measures it |
 | A read that hangs | — | one kernel time-out: see below |
 
 - **The sensors are read after the servos have their angles,** at the end of the update. A few milliseconds lost there come out of the update's spare time, and never delay a servo message or a button of the same update. When a policy reads these values, the read moves to the start of the update, which is then a change of its own.
 - **Why the motion sensor is read inside the loop and not by a thread:** the kernel runs one message at a time on the bus, whoever asks. A thread's read would still make a servo message wait, at a moment nobody chose, and a hung read would hold the servo messages up all the same. Read in the loop, it costs the same half millisecond at the same point of every update. A second I2C bus would be the only real separation, and the sensor's socket is wired to this one.
-- **Why the ultrasonic sensor needs no thread either:** the echo can last 23 ms for 4 m, and far longer with no echo. But nothing has to wait for it. The kernel notes the time of each edge on the echo pin and keeps it until asked. The loop asks once per update, with a wait of zero.
+- **Why the ultrasonic sensor needs no thread either:** the echo can last 23 ms for 4 m, and far longer with no echo. But nothing has to wait for it. The kernel notes the time of each edge on the echo pin and keeps it until asked. The loop asks with a wait of zero, on the updates after a ping. Tried on the Pi on 23 December 2026: 60 pings out of 60 came back this way, all between 173.0 and 173.5 cm.
 - **How the added time is measured on the Pi.** With `time_loop = true` under `[control]`, the loop times itself: for each update, how long its work took and how late it started. Once a minute, and when it exits, it logs one line: updates, mean and longest work time, the number that started more than 5 ms late, the mean and longest time spent in the sensors, the number of rests, and the count of failed servo messages. Two one-minute runs, sensors off and then on, **with a phone connected and the video playing**, give the difference. Without the phone the other threads are idle and the run would flatter the result.
 
 ### What a blocked read delays
@@ -100,17 +100,17 @@ Reading the motion sensor does add one way to lose the bus that the robot doesn'
 
 While a read is blocked, the loop does nothing else: no button is carried out and no rule is applied. On this Pi a blocked I2C message waits **1 s**, the kernel's default (read in its source; not measured). The program sets no time-out of its own today. So, with one blocked sensor read:
 
-| Rule ([design.md](design.md)) | Promised | With one blocked read, today's 1 s |
-|---|---|---|
-| STOP (B, the screen, Esc) | the next update, 20 ms | up to about 1 s |
-| The driver's messages stop | 0.5 s | up to about 1.5 s |
-| A pad paired to the Pi is gone | 1.5 s | up to about 2.5 s |
-| A servo board stops answering | 0.5 s | up to about 1.5 s |
-| Cells low, flat or unread | a few seconds | 1 s more |
-| Nobody touches anything | 2 min | 1 s more |
+| Rule ([design.md](design.md)) | Promised | With one blocked read today (1 s) | With the bus fix (about 50 ms) |
+|---|---|---|---|
+| STOP (B, the screen, Esc) | the next update, 20 ms | up to about 1 s | up to about 70 ms |
+| The driver's messages stop | 0.5 s | up to about 1.5 s | about 0.55 s |
+| A pad paired to the Pi is gone | 1.5 s | up to about 2.5 s | about 1.55 s |
+| A servo board stops answering | 0.5 s | up to about 1.5 s | within 0.5 s: the fix cuts servo power 0.25 s after the first failed servo update, and no sensor is read while servo messages fail |
+| Cells low, flat or unread | a few seconds | 1 s more | 50 ms more |
+| Nobody touches anything | 2 min | 1 s more | 50 ms more |
 
-- **None of these fit their promise with a 1 s block,** STOP least of all. Switch S2 always works.
-- **What bounds it:** a shorter time-out for the whole bus. That changes how the servo boards' messages fail, so it is a change to a stop rule with its own table, and it has its own session since 23 December 2026 (see ["Found on the way"](#found-on-the-way)). This design takes its figure from there: the longest time one I2C call can hold the loop.
+- **Today none of these fit their promise,** STOP least of all. Switch S2 always works.
+- **What bounds it:** a shorter time-out for the whole bus. That changes how the servo boards' messages fail, so it is a change to a stop rule with its own table, and it has its own session since 23 December 2026 (see ["Found on the way"](#found-on-the-way)). The owner agreed to its rule the same day: a time-out of 20 ms for the whole bus, whichever program opened it. One I2C call can then hold the loop for about 50 ms (the time-out plus the bus controller's reset), or about 0.3 s in the worst case its code allows, when the controller tries to free a stuck data line. These figures are from the kernel's source; that session measures them on the Pi.
 - **Until that fix is in, the motion sensor is not switched on in a robot that stands.** This week's checks run on a pretend body with servo switch S2 off, where a blocked read delays nothing that matters.
 - **How often it can happen:** once per hang, then 30 s of rest; three times at most in one run of the program.
 - **The ultrasonic sensor is not on the I2C bus** and has no call that can block this way.
@@ -133,8 +133,8 @@ While a read is blocked, the loop does nothing else: no button is carried out an
 
 - **Through the kernel's GPIO interface** (libgpiod, the package `python3-libgpiod`, version 2; the Pi has 2.2.1). It gives the time of each edge on the echo pin as the kernel saw it, so the distance doesn't depend on when Python gets to run.
 - **It needs version 2 of that library,** which Debian Trixie has. Bookworm has 1.6, with another interface: there `check` says so and the line reads `–`. `setup_pi.sh` installs the package. The tests use a stand-in for it and never import it, so they run everywhere.
-- **Every fifth update, a ping:** the trigger pin is raised, held for at least 10 µs by the clock, and lowered. Ten pings a second leaves the 60 ms between pings that the sensor asks for.
-- **Every update, a look:** have new edges arrived? A rising and a falling edge give the echo's length: 58 µs per centimetre.
+- **Every fifth update, a ping:** the trigger pin is raised, held for at least 10 µs by the clock, and lowered. Python's two calls alone left it high for as little as 6.7 µs when tried. Ten pings a second leaves the 60 ms between pings that the sensor asks for.
+- **From the second update after a ping, a look:** have new edges arrived? A rising and a falling edge give the echo's length: 58 µs per centimetre. An echo from 3 m is over 17 ms after the ping, so nothing is missed by not looking sooner, and the loop makes fewer calls.
 - **Three answers per ping:** a distance; "no echo" (the echo ran longer than 3 m's worth); or none (see the table above).
 - **Why not gpiozero's own distance class,** which Freenove's test uses: it waits for ever if no echo ever comes, and it keeps showing the last distance when echoes stop. Both are the opposite of "no reading". It also runs a thread that wakes 2,000 times a second.
 - **No smoothing.** The screen shows the nearest distance of the last second. A middle-of-three would throw away the single true echoes of a thing that is heard only now and then. This week's bench check counts readings that are too short, which the nearest-of-a-second would show.
@@ -236,14 +236,17 @@ The Pi sits on the robot's board; the legs are not on. A loose board can prove t
 - The second folder gets a `local.toml` of its own: the PIN line copied from `~/crab-robot`, the two sensors switched on, and `time_loop = true`.
 - Only one session uses the Pi at a time, and the bench sitting comes first.
 
-**Two trials before any build session starts** (a short script, when the sitting gives a slot; the design is corrected from them):
+**Two trials came first,** before any build session: a throwaway script, run once on the Pi by the bench sitting on 23 December 2026, with the robot program stopped and no servo plugged in.
 
-| Trial | Decides |
-|---|---|
-| Do the echo's edges and their times arrive through libgpiod, with no thread? | whether the ultrasonic part stands as designed. If not: a thread of its own that waits for the edges through the same library |
-| How long is the trigger pin high between Python's two calls? | whether the 10 µs hold needs its own wait |
-| How long does this sensor's echo last with nothing in range? | the "no echo" timing, and how often it can ping then |
-| 1,000 motion reads, timed alone and beside a busy thread | the half millisecond, and how much Python's turn-taking adds |
+| Trial | Result | What follows |
+|---|---|---|
+| Do the echo's edges and their times arrive through libgpiod, with no thread? | Yes: 60 pings out of 60, all 173.0 to 173.5 cm | the ultrasonic part stands as designed |
+| How long is the trigger pin high between Python's two calls? | at least 6.7 µs, 8.4 µs in the middle; the sensor asks for 10 | the code waits out the rest of the 10 µs by the clock |
+| How long do the GPIO calls take? | 3 µs in the middle, 42 µs at the longest | nothing |
+| 1,000 motion reads, alone | 0.43 ms in the middle, 0.45 ms at the longest, none failed | the half millisecond holds |
+| 1,000 motion reads beside one thread that never rests | 5.5 ms, every one | no sensor is rested for being slow; the loop is timed with a phone connected and the video playing |
+| The chip as it powers up | identity 0x70, awake, ranges and filters at 0; 26.4 °C by the MPU-6500's formula (the MPU-6050's would give 41.8 °C); a pull of 1.02 g | it behaves as an MPU-6500's papers say |
+| How long does this sensor's echo last with nothing in range? | not measured: every ping was answered | part 3's bench check times it |
 
 **Then, per part, in two batches,** so that the sitting is asked for the Pi as few times as possible:
 
@@ -298,10 +301,10 @@ New behaviour comes with tests. Time is a number the tests move forward themselv
 | No sensor after a failed servo message | a stand-in bus fails one servo message; no sensor call is made in that update |
 | Display only | with tilt at 80° and the distance at 2 cm, the robot stands, walks at the same speed and sits as with good readings |
 | The motion sensor's driver | against two stand-in chips that behave as their register maps say, register by register, as `test_hardware_pi.py` does for the servo boards: an MPU-6500 (awake at power-on, its own accelerometer filter) and an MPU-6050 (asleep at power-on, one filter for both); high byte first; each range's scale; each chip's temperature formula; any other identity is named and not used; a chip that resets itself mid-run is caught within a second and set up afresh |
-| The rests | on a simulated clock: 5 misses rest the sensor; the rests double up to 30 s; a dead sensor is tried at most once per rest; a good read ends it; a call that merely took 8 ms rests nothing |
+| The rests | on a simulated clock: one failed read rests the sensor; the rests double up to 30 s; a dead sensor is tried at most once per rest; a good read ends it; a call that merely took 8 ms rests nothing |
 | Axes and angles | known pulls give known angles in every quarter; the mounting entry turns chip axes into body axes; the level offset moves the screen's angles and nothing else |
 | **Real recordings from the Pi's own sensors** (`mpu_on_a_pi.json`, `ranger_on_a_pi.json`, as `xbox_pad_on_a_pi.json` is for the pad) | the recorded bytes, fed through the real driver, give the angles the phone's level showed, within 2°; the recorded edge times give the tape's distances; no 25 readings in a row are the same on the real chip, so the "stuck" rule can't fire on a healthy one |
-| The ultrasonic sensor | on a simulated clock with a stand-in for the pins: edge times become distances; no rising edge is "none"; an echo past 3 m is "no echo"; no ping while the echo is still high; a line high for over a second is "none"; the trigger is held at least 10 µs; pins held by another program, or no library, leave "none" and the loop untouched |
+| The ultrasonic sensor | on a simulated clock with a stand-in for the pins: edge times become distances; no look before the second update after a ping; no rising edge is "none"; an echo past 3 m is "no echo"; no ping while the echo is still high; a line high for over a second is "none"; the trigger is held at least 10 µs; pins held by another program, or no library, leave "none" and the loop untouched |
 | The state message | `sense` has the shapes in the table above, with the nearest of the last second; every other entry is unchanged with the sensors off |
 | The page (`tests/js/`) | each row of the two tables above (the lines, and message to screen); a state with no `sense` entry hides both lines; STOP's place is the same for every reading; `test_app_js.py` runs the page against the robot's real messages, as now |
 | The loop's own timing | on a simulated clock: the logged numbers match a made-up series of work times and late starts; with `time_loop` off nothing is timed |
@@ -309,7 +312,7 @@ New behaviour comes with tests. Time is a number the tests move forward themselv
 
 ## The build, in parts
 
-Three parts. Part 1 comes first; parts 2 and 3 start from part 1's branch and can run side by side, each in its own session and on its own branch. The owner chose on 23 December 2026 to start part 1 as soon as this design is ready, and parts 2 and 3 once the two trials on the Pi have confirmed it. Each brief below is complete with this file beside it.
+Three parts. Part 1 comes first; parts 2 and 3 start from part 1's branch and can run side by side, each in its own session and on its own branch. The owner chose on 23 December 2026 to start part 1 as soon as this design is ready, and parts 2 and 3 once the two trials on the Pi have confirmed it, which they did the same day. Each brief below is complete with this file beside it.
 
 For every part: read `CLAUDE.md` first. Tests through the rig lock on the owner's Mac. Commit and push at each passing milestone. Timing tests run on simulated time. Nothing on the Pi without asking the bench sitting's session first, and S2 off for every sensor check. Only open-source libraries, and nothing copied from Freenove's folder. Draft pull request, CI Auto-fix, `/architect:review quick` before it is marked ready; the owner merges.
 
@@ -356,6 +359,8 @@ When parts 2 and 3 are green, one of the two sessions makes a branch that merges
 - **How the board sits in the body,** and so the mounting entry: found by tilting, this week and again on the finished body.
 - **Whether the echo reaches the Pi's pin at 5 V or 3.3 V.** Freenove publishes no drawing of the board. Their kit is made to be wired this way, and the sensor has worked so wired since 23 December 2026. The bench sitting has been told how to check it with a multimeter.
 - **Whether this chip is a real MPU-6500 or a look-alike.** The identity can't say. The tilt check, and a temperature near the room's, are the evidence.
+- **How long this ultrasonic sensor's echo lasts when nothing answers:** 38 ms is often quoted, others measured about 200 ms, and some copies never let go. The first trial never missed an echo, so it is still open.
+- **Whether the GPIO calls hand Python's turn over** as I2C calls do, and so can cost 5 ms beside a busy thread.
 - **How the readings behave while servos run:** electrical noise on the echo line and on the bus, shake on the motion sensor, dips in the chip's supply. Only the built robot can say.
 - **Whether half a second and one second are the right windows for the screen** once the robot walks.
 - **Whether the 14 bytes come from one sampling moment** on an MPU-6500. The MPU-6050's papers promise it; the MPU-6500's don't mention it.
@@ -367,7 +372,8 @@ When parts 2 and 3 are green, one of the two sessions makes a branch that merges
 Not part of this design. Reported to the steward for the coordinator on 23 December 2026, and **it has its own session since then** ("crab-robot: hung I2C bus cuts servo power late", branch `claude/bus-time-out-620a0a`), which the owner asked to finish before bench step 9.
 
 - **A hung I2C bus may take 5 s to cut servo power, not 0.5 s.** The rule "a servo board stops answering: servo power off after 0.5 s" counts 25 failed messages. That is 0.5 s when each fails at once, as it does when a board doesn't answer. This Pi's bus driver has the kernel's default time-out of 1 s per message, which is how long a message would take to fail if the clock line were held low. The loop would then tell systemd it is alive only every 25 s, so systemd's 5 s watchdog would end the program and run `release` first. Read from the kernel's and this program's code; not tried.
-- This design depends on that fix in one place: the longest time one I2C call can hold the loop, in ["What a blocked read delays"](#what-a-blocked-read-delays).
+- This design depends on that fix in one place: the longest time one I2C call can hold the loop, in ["What a blocked read delays"](#what-a-blocked-read-delays). The fix also asks both servo boards ten times a second whether they are still set up, which is four short messages more every 0.1 s on the bus the motion sensor shares.
+- **Every I2C call in the loop can cost about 5 ms while another thread is busy.** Measured on the Pi on 23 December 2026 for the motion read, beside one thread that never rests. Today's loop sends two servo messages per update, so it has the same exposure. The program's other threads (the web server, the video, the pad) are busy only in bursts, and how much the real loop loses to them is not measured. The loop's own timing line, with a phone connected and the video playing, will show it.
 
 ## Facts, and where they come from
 
@@ -386,7 +392,9 @@ Researched on 23 December 2026. Read in the source unless marked. Nothing was co
 | A missing device fails at once with error 121; the default time-out is 1 s per message; the kernel runs one message at a time on a bus; `I2C_TIMEOUT` changes it for every device on the bus; a write and a read can go as one pair with `I2C_RDWR`, from Python's own `fcntl` and `ctypes` | the Raspberry Pi kernel's `i2c-core-base.c`, `i2c-designware-master.c`, `i2c-dev.c` (branch rpi-6.12.y) |
 | A chip cut off mid-read can hold the data line low until it is clocked free | Texas Instruments' note SCPA069, on I2C in general; for this chip, reports only |
 | One motion read is 17 bytes of 9 bits: 0.39 ms at 400 kHz | arithmetic |
-| Python passes the turn between threads every 5 ms; beside one busy thread, 43 of 91 short reads took over 5 ms | `sys.getswitchinterval()`; timed on a Mac by the design's reviewer, 23 December 2026. Not measured on the Pi |
+| Python passes the turn between threads every 5 ms. On the Pi, one motion read took 0.43 ms alone and 5.5 ms beside one busy thread, 1,000 reads each | `sys.getswitchinterval()`; the trial script, run by the bench sitting on 23 December 2026 |
+| Through libgpiod with no thread: 60 of 60 pings answered, 173.0 to 173.5 cm; the trigger pin high for 6.7 µs at least between Python's two calls; GPIO calls 3 µs in the middle | the same trial |
+| With a 20 ms time-out for the whole bus, one I2C call holds the loop for about 50 ms in a hung bus, 0.3 s at worst | the hung-bus session, from the kernel's source (6.18); to be measured on the Pi |
 | The ultrasonic sensor: HC-SR04, trigger GPIO27, echo GPIO22, on the head; Freenove's test uses gpiozero's distance class with a limit of 3 m | Freenove's `ultrasonic.py` and tutorial (their commit b7d228c) |
 | HC-SR04: trigger at least 10 µs; echo 58 µs per cm; 2 to 400 cm; a 15° beam; over 60 ms between pings; 5 V. With no echo: 38 ms is often quoted, others measured about 200 ms, and some copies never let go | its datasheet (the copy at SparkFun); forum reports |
 | gpiozero's distance class waits for ever with no echo, and keeps its last value when echoes stop; its edge watching wakes a thread 2,000 times a second | gpiozero 2.0.1's source and its issue 1071; lgpio's source |
