@@ -6,6 +6,7 @@ import importlib.util
 import json
 import logging
 import math
+import re
 import tomllib
 from pathlib import Path
 from types import SimpleNamespace
@@ -155,12 +156,14 @@ def runs(monkeypatch):
     return them
 
 
-def the_loops_own_lines(model, caplog, monkeypatch, sensors_ms, late=0):
+def the_loops_own_lines(model, caplog, monkeypatch, sensors_ms, late=0, rests=0):
     """What the real loop logs in 80 s, a line every 20, with sensors that take this long."""
     monkeypatch.setattr(controller, "LOOP_LINE_S", 20.0)
     caplog.clear()
     work = ([0.003] * 60 + [0.030]) * late              # each long one makes the next update start late
     hw, loop = timed(model, work=work, felt=sensors_ms / 1000)
+    monkeypatch.setattr(type(hw), "sensor_rests", property(lambda self: rests * (loop.now > first + 30)))
+    first = loop.now
     with caplog.at_level(logging.INFO):
         loop.run(81.0)
     return list(enumerate(loop_lines(caplog), start=10))
@@ -170,14 +173,19 @@ SEEN = (5.0, "bench: a video viewer is here")
 
 
 @pytest.mark.parametrize("on, passes", [
-    ({"sensors_ms": 0.9}, True), ({"sensors_ms": 1.2}, False), ({"sensors_ms": 0.9, "late": 40}, False)])
+    ({"sensors_ms": 0.9}, True), ({"sensors_ms": 1.2}, False), ({"sensors_ms": 0.2, "late": 40}, False),
+    ({"sensors_ms": 0.9, "rests": 1}, False)])
 def test_the_loop_with_and_without(runs, model, caplog, monkeypatch, capsys, on, passes):
+    """Each of its three limits fails the row by itself. The first line began before the video did: it is left out."""
     monkeypatch.setattr(mpu_bench, "resets", lambda p: None)
     runs["sensors-off"] = Ran([SEEN] + the_loops_own_lines(model, caplog, monkeypatch, 0.0))
-    runs["sensors-on"] = Ran([SEEN] + the_loops_own_lines(model, caplog, monkeypatch, **on))
+    (_, before_the_video), *_ = the_loops_own_lines(model, caplog, monkeypatch, 9.0, late=40, rests=0)
+    (t, _), *lines = the_loops_own_lines(model, caplog, monkeypatch, **on)
+    runs["sensors-on"] = Ran([SEEN, (t, before_the_video), *lines])
     code, out = bench(capsys, "loop")
-    assert code == (0 if passes else 1) and "FAIL" * (not passes) in out
-    assert f"mean work time +{on['sensors_ms']:.2f} ms" in out or "late" in on
+    assert code == (0 if passes else 1)
+    more, late = (float(re.search(what, out)[1]) for what in (r"mean work time \+([\d.]+) ms", r"without, (\d+) with"))
+    assert (more >= 1, late > 0, "1 rests" in out) == (on["sensors_ms"] > 1, "late" in on, "rests" in on)
 
 
 @pytest.mark.parametrize("spoilt", ["nobody watched", "the viewer left", "no camera"])
@@ -198,15 +206,16 @@ def test_the_words_it_looks_for_are_the_cameras_own(monkeypatch, caplog):
     compile(mpu_bench.LAUNCH, "LAUNCH", "exec")
 
 
-def the_real_thing(clock, bus, caplog, seconds, happens=None, **imu):
+def the_real_thing(clock, bus, caplog, seconds, happens={}, **imu):
     """The controller, the container and the driver for this long. -> its log and tilts, as `Ran` keeps them"""
     body = SimHardware(sensors=Sensors({"imu": dict(SETTINGS, **imu)}, bus, clock))
     c, start, lines, tilts = Controller(MODEL, body), clock.now, [], []
     caplog.clear()
     with caplog.at_level(logging.INFO):
         for n in range(round(seconds / DT)):
-            if happens and n == round(happens[0] / DT):
-                happens[1]()
+            for at, what in happens.items():
+                if n == round(at / DT):
+                    what()
             c.tick(clock.now)
             lines += [(clock.now - start, r.getMessage()) for r in caplog.records[len(lines):]]
             tilts.append((clock.now - start, c.telemetry()["sense"]))
@@ -214,31 +223,31 @@ def the_real_thing(clock, bus, caplog, seconds, happens=None, **imu):
     return lines, tilts
 
 
-@pytest.mark.parametrize("answers", [False, True])
-def test_no_reading(runs, model, board, clock, caplog, monkeypatch, capsys, answers):
-    """The sensor at an address where nothing is: no tilt, and a rest in the log. (With a chip there: a fail.)"""
-    loop = the_loops_own_lines(model, caplog, monkeypatch, 0.0)
-    if not answers:
-        board.dead.add(0x69)
-    else:
-        board.chips[0x69] = board.chips[0x68]
+@pytest.mark.parametrize("fault", [None, "a tilt is shown", "the log is silent", "the loop is slower"])
+def test_no_reading(runs, model, board, clock, caplog, monkeypatch, capsys, fault):
+    """The sensor at an address where nothing is: no tilt, a rest in the log, and the loop as without it."""
+    off = the_loops_own_lines(model, caplog, monkeypatch, 0.0)
+    on = the_loops_own_lines(model, caplog, monkeypatch, 0.6 if fault == "the loop is slower" else 0.0)
+    _, seen = the_real_thing(clock, board, caplog, 5.0)             # what a chip that answers would show
+    board.dead.add(0x69)
     lines, tilts = the_real_thing(clock, board, caplog, 5.0, address=0x69)
-    runs["no-reading"], runs["no-reading-off"] = Ran(lines + loop, tilts), Ran(loop)
+    runs["no-reading"] = Ran((lines if fault != "the log is silent" else []) + on,
+                             seen if fault == "a tilt is shown" else tilts)
+    runs["no-reading-off"] = Ran(off)
     code, out = bench(capsys, "no-reading")
-    assert code == (1 if answers else 0) and ("Resting it" in out) == (not answers)
+    assert code == (1 if fault else 0) and ("Resting it" in out) == (fault != "the log is silent")
     assert tomllib.loads((mpu_bench.OUT / "no-reading.toml").read_text())["sensors"]["imu"]["address"] == 0x69
 
 
-@pytest.mark.parametrize("what", ["resets", "nothing", "stays away"])
+@pytest.mark.parametrize("what", ["resets", "nothing", "stays away", "the screen keeps the old tilt"])
 def test_a_chip_that_resets(runs, board, clock, caplog, monkeypatch, what):
-    chip = board.chips[0x68]
-
-    def reset():
-        if what != "nothing":
-            chip.write(bytes((PWR_MGMT_1, 0x80)))
-        if what == "stays away":
-            board.dead.add(0x68)
-    lines, tilts = the_real_thing(clock, board, caplog, 14.0, happens=(2.4, reset))
+    happens = {2.4: lambda: board.chips[0x68].write(bytes((PWR_MGMT_1, 0x80)))} if what != "nothing" else {}
+    if what == "stays away":
+        happens[3.2] = lambda: board.dead.add(0x68)             # after the reset was noticed
+    lines, tilts = the_real_thing(clock, board, caplog, 14.0, happens)
+    if what == "the screen keeps the old tilt":
+        tilts = [(t, {"tilt": [0.0, 0.0]}) for t, _ in tilts]
+    assert any("lost its settings" in line for _, line in lines) == (what != "nothing")
     told = []
     monkeypatch.setattr(mpu_bench, "os", SimpleNamespace(
         open=lambda *_: 7, O_RDWR=2, close=lambda fd: None, write=lambda fd, data: told.append(bytes(data))))
@@ -306,7 +315,7 @@ def test_tilt_against_a_known_angle(program, clock, monkeypatch, capsys, fault, 
             raise KeyboardInterrupt                         # Ctrl+C, once all are typed
         pitch, roll = poses[n]
         wrong = 3 if fault == "a pose off" and n == 5 else 0
-        chip.pull = turned(way, lying(pitch + 1.5 + wrong, roll - 0.7))     # the board isn't quite level itself
+        chip.pull = turned(way, lying(pitch + 3.2 + wrong, roll - 2.6))     # the board isn't level itself
         if fault == "scale":
             chip.pull = tuple(v * (0.8 if name != "z" else 1) for v, name in zip(chip.pull, "xyz"))
         return f"{pitch:g}, {roll:g}" if at == pytest.approx(ends[n] - DT) else None
@@ -317,6 +326,9 @@ def test_tilt_against_a_known_angle(program, clock, monkeypatch, capsys, fault, 
 
     text = (mpu_bench.OUT / "mpu_on_a_pi.json").read_text()
     assert PIN not in text and len(text) < 500_000
+    kept, notes = [r["t"] for r in json.loads(text)["readings"]["imu"]], [t for t, _ in json.loads(text)["notes"]]
+    for t, still_s in [(notes[0], 20.0)] + [(t, 2.5) for t in notes[1:]]:
+        assert sum(t - still_s <= at <= t for at in kept) == pytest.approx(still_s / DT, abs=2), "not one is missing"
     if passes:                                              # and it goes through the driver again, as the test will
         (_, level), *rest = by_the_phone(json.loads(text))
         assert len(rest) == 12
