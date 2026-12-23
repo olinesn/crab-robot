@@ -24,11 +24,8 @@ import logging
 import time
 
 from ..intent import is_number
-<<<<<<< HEAD
-from .ranger import Ranger
-=======
 from . import CannotStart
->>>>>>> origin/claude/sensor-path-797624
+from .ranger import Ranger
 
 log = logging.getLogger("crab.sensors")
 
