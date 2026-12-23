@@ -278,7 +278,7 @@ The Pi sits on the robot's board; the legs are not on. A loose board can prove t
 - **The level offset is measured again,** with the robot standing on a level floor, and written to `local.toml`.
 - **The loop with real servo messages:** sensors off, then on, robot on its box with the legs stepping in the air (step 10), with a phone connected and the video playing. The loop lines and the count of failed servo messages are compared.
 - **A recording during a walk after the first one.** The first walk (step 11) is with the sensors off, as the next section says. In the next walk, with them on: how much the tilt wobbles, whether the ultrasonic sensor's readings change while the servos run, and whether the motion sensor ever loses its settings or a read ever fails under servo load.
-  - **Nothing can make this recording yet.** The only recorder in this design is the bench command `sense --record`, which is run in place of the robot program. The robot program itself keeps no readings while it walks. That writer is a later piece, and this design doesn't describe it.
+  - **Nothing can make this recording yet.** The recorders in this design are bench commands, run in place of the robot program. The robot program itself keeps no readings while it walks. That writer is a later piece, and this design doesn't describe it.
 - **The mounting entry is checked** on the finished body: nose down reads ↓.
 
 ## When it reaches `main` and the Pi
