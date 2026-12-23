@@ -10,6 +10,7 @@ import json
 import re
 import shutil
 import subprocess
+import types
 
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
@@ -139,7 +140,7 @@ def real_sense_messages(model, monkeypatch):
 
     async def scenario():
         bench = Bench(model)
-        server = Server(bench.c, clock=lambda: bench.t)
+        server = Server(bench.c, camera=types.SimpleNamespace(error=None), clock=lambda: bench.t)     # a picture to mark
         async with TestClient(TestServer(server.app())) as client:
             ws = await client.ws_connect("/ws")
             hello = await ws.receive_json(timeout=5)
@@ -259,6 +260,10 @@ def test_the_screen_shows_what_the_robots_sensors_really_say(model, monkeypatch,
         "only the tilt": ("tilt →20°", None),
         "head turned": ("tilt level", "head sees 43 cm"),
         "no reading": ("tilt –", "head sees –")}
+    pictures = {label: (screen["horizon"], screen["bracket"]) for label, screen in screens.items()}
+    assert pictures["both off"] == pictures["no reading"] == (None, None)
+    assert pictures["nose down, left down"] == ("rotate(0.8deg) translate(0px, -4.2px)", "translate(48.9px, 0px)")
+    assert pictures["nose up, right down"] == ("rotate(-0.8deg) translate(0px, 4.2px)", None), "no echo, no bracket"
 
 
 def test_a_robot_with_its_sensors_off_shows_no_line_for_them(both_sides):

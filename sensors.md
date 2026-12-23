@@ -1,6 +1,6 @@
 # Tilt and distance on the screen: the kit's two sensors
 
-A design, asked for by the owner on 23 December 2026 as the first step of feature 4 in [roadmap.md](roadmap.md) ("Feeling what the robot feels"). **Part 1 of the build is done: pretend readings travel the whole way to the screen.** The ultrasonic sensor's driver (part 3) is written and tested against a stand-in. It has not yet read the real sensor. The owner made its four choices the same day; each is marked where it applies. The build's parts are at the end, each written as the brief for a fresh session.
+A design, asked for by the owner on 23 December 2026 as the first step of feature 4 in [roadmap.md](roadmap.md) ("Feeling what the robot feels"). **Part 1 is built: pretend readings travel the whole way to the screen. No real sensor is read yet.** The ultrasonic sensor's driver (part 3) is written and tested against a stand-in. The owner made its four choices the same day; each is marked where it applies. The build's parts are at the end, each written as the brief for a fresh session.
 
 Other files: [design.md](design.md) (how the robot is driven) · [software.md](software.md) (the code and the messages) · [bench-test.md](bench-test.md) (the bench steps)
 
@@ -20,7 +20,7 @@ Other files: [design.md](design.md) (how the robot is driven) · [software.md](s
 
 ## What the owner sees
 
-**The owner chose this on 23 December 2026:** two short lines in the lower left corner of the video, always the same size.
+**The owner chose this on 23 December 2026:** two short lines in the lower left corner of the video, always the same size. After seeing them the same day, the owner asked for them to be bigger, and for "some HUD graphics to help display this information": the two pictures below the table.
 
 | Line | Reads | Means |
 |---|---|---|
@@ -32,14 +32,16 @@ Other files: [design.md](design.md) (how the robot is driven) · [software.md](s
 | | `ahead no echo` | the sensor works, and no ping in the last second came back |
 | | `ahead –` | the ultrasonic sensor is switched on but gives no reading |
 
+- **The tilt is also an artificial horizon:** a round dial beside the lines (to the right of the walk stick on a phone held sideways). It shows the body's lean, as the line does. It is not drawn across the video, because the camera is on a head that moves: over its picture the line would lie in the wrong place. With no usable reading it is an empty ring.
+- **The distance is also a sight in the middle of the video,** where the ultrasonic sensor points: two brackets that close in as the thing gets nearer, with fixed marks at 1 m and 3 m. No echo shows no brackets, because wide-open ones would look like a clear way.
 - **"No echo" is not "clear".** The first try on the bench, on 23 December 2026, showed why: with something about 118 cm in front, most pings gave no echo and only a few gave 118 cm. An ultrasonic sensor misses things that are soft, thin or slanted. So the screen says what the sensor did, not what is there.
 - **The nearest of the last second,** so that a thing the sensor hears only now and then stays on the screen instead of flickering.
 - **Arrows show which way the robot leans:** ↑ nose up, ↓ nose down, ← left side down, → right side down. Whole degrees: the sensor's noise is a few tenths of a degree, and a number that flickers is hard to read in one hand.
-- **Nothing else on the screen moves when a reading changes.** STOP, the turn buttons and the sticks sit below the top bar, and the bar grows by a row when its chips no longer fit. Chips whose text changes width could therefore move STOP while driving. The two lines have a fixed box instead, and a test checks that STOP stays where it is for every reading.
+- **Nothing else on the screen moves when a reading changes.** STOP, the turn buttons and the sticks sit below the top bar, and the bar grows by a row when its chips no longer fit. Chips whose text changes width could therefore move STOP while driving. The lines and the pictures have fixed boxes instead, and a test checks that STOP stays where it is for every reading.
 - **A line is hidden** when its sensor is switched off or the program is older than this feature.
 - **The sensor sits on the head, beside the camera.** So "ahead" is ahead of the head. While the head is turned or tilted more than 15° from straight, the line reads `head sees 43 cm` instead.
-- **Colours:** none. A warning colour would say "do something", and nothing acts on these readings yet.
-- Also offered, and not chosen: two chips of fixed width in the top bar; or the tilt as a bubble on the robot drawing, like a round spirit level. Either can follow later from the same message.
+- **No warning colours.** The robot's mark in the dial and the brackets each have one colour that never changes. A colour that warns would say "do something", and nothing acts on these readings yet.
+- Also offered, and not chosen: two chips of fixed width in the top bar; or the tilt as a bubble on the robot drawing, like a round spirit level.
 
 ## Display only
 

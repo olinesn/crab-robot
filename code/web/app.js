@@ -254,6 +254,29 @@ function rangeText(range, head) {
   return Math.round(cm) < 100 ? `${where} ${Math.round(cm)} cm` : `${where} ${(cm / 100).toFixed(1)} m`;
 }
 
+/** The tilt as an artificial horizon: it moves as the camera's picture does when the body leans. */
+function drawLevel(tilt) {
+  $("level").hidden = tilt === undefined;
+  const known = Array.isArray(tilt);
+  $("level").classList.toggle("empty", !known);       // only the ring: the robot's mark alone would look like "level"
+  if (!known) return;
+  const [pitch, roll] = tilt;
+  const up = Math.max(-40, Math.min(40, pitch * 2));                  // two units a degree, 20 degrees at most
+  $("horizon").style.transform = `rotate(${-roll}deg) translate(0px, ${-up}px)`;
+}
+
+/** How near the thing in front of the head is: two brackets that close in on the middle of the picture. */
+function drawSight(range, picture) {
+  const [heard, cm] = Array.isArray(range) ? range : [];
+  $("sight").hidden = !picture || !(heard === "ok" || heard === "no_echo");
+  const apart = 10 + 62 * Math.sqrt(Math.min(300, Math.max(0, cm)) / 300);     // near things get most of the way
+  for (const [id, side] of [["nearL", -1], ["nearR", 1]]) {
+    // no echo: no brackets, because wide open would look like "nothing there"
+    $(id).style.visibility = heard === "ok" ? "visible" : "hidden";
+    if (heard === "ok") $(id).style.transform = `translate(${(side * apart).toFixed(1)}px, 0px)`;
+  }
+}
+
 const MODES = { off: "resting", standing_up: "standing up", active: "standing", sitting_down: "sitting down" };
 const POWER = { off: "Stand up", standing_up: "Standing up", active: "Sit down", sitting_down: "Sitting down" };
 
@@ -280,6 +303,7 @@ function render() {
   }
   senseLine($("tiltline"), tiltText(s?.sense?.tilt));
   senseLine($("rangeline"), rangeText(s?.sense?.range, s?.head));
+  drawLevel(s?.sense?.tilt);
   chip($("padchip"), pad ? "pad on this phone" : s && s.pad ? "pad on the robot" : "");
 
   const power = $("power");
@@ -323,6 +347,7 @@ function render() {
   $("novideo").hidden = !noVideo;
   $("novideo").textContent = noVideo;
   $("video").hidden = Boolean(noVideo) || !s;
+  drawSight(s?.sense?.range, !$("video").hidden);
 
   drawLegs(s);
 }
