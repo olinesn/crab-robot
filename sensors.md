@@ -105,7 +105,7 @@ While a read is blocked, the loop does nothing else: no button is carried out an
 | STOP (B, the screen, Esc) | the next update, 20 ms | up to about 1 s | up to about 70 ms; about 0.3 s at worst |
 | The driver's messages stop | 0.5 s | up to about 1.5 s | about 0.55 s; 0.8 s at worst |
 | A pad paired to the Pi is gone | 1.5 s | up to about 2.5 s | about 1.55 s; 1.8 s at worst |
-| A servo board stops answering | 0.5 s | up to about 1.5 s | within 0.5 s: the fix cuts servo power 0.25 s after the first failed servo update, and no sensor is read while servo messages fail |
+| A servo board stops answering | 0.5 s | up to about 1.5 s | within 0.5 s at about 50 ms per call: the fix cuts servo power 0.25 s after the first failed servo update, once two have failed, and no sensor is read while servo messages fail. At 0.3 s per call two failed updates alone take longer than 0.5 s: that case is the fix's own to settle, and has been put to its session |
 | Cells low, flat or unread | a few seconds | 1 s more | 50 ms more; 0.3 s at worst |
 | Nobody touches anything | 2 min | 1 s more | 50 ms more; 0.3 s at worst |
 
@@ -234,6 +234,7 @@ The Pi sits on the robot's board; the legs are not on. A loose board can prove t
 - There it runs by hand with a pretend body, the real sensors and the real camera: `python3 -m crab --sim --real-sensors --real-camera --port 8081`. A pretend body sends no servo any signal and claims no pin, neither servo power (GPIO4) nor the buzzer (GPIO17). The real camera is there for the loop's timing: `--sim` alone shows a drawn test card, which loads the Pi far less than the camera's video does.
 - **Servo switch S2 stays off for every check in this section.** Whether a servo has power when no program holds the power pin is still an open question (bench step 1h measures it), and a servo is plugged in this week. With S2 off the question doesn't arise.
 - The second folder gets a `local.toml` of its own: the PIN line copied from `~/crab-robot`, the two sensors switched on, and `time_loop = true`.
+- **The robot program is stopped for these runs,** or its camera is free: only one program can have the camera, and a timing run whose video isn't playing is the flattering case again. So before a timing run counts, the video is seen playing on the phone. From bench step 9 on, the program starts at every boot, and stopping it then waits for the owner's "go".
 - Only one session uses the Pi at a time, and the bench sitting comes first.
 
 **Two trials came first,** before any build session: a throwaway script, run once on the Pi by the bench sitting on 23 December 2026, with the robot program stopped and no servo plugged in.
