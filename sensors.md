@@ -20,7 +20,7 @@ Other files: [design.md](design.md) (how the robot is driven) · [software.md](s
 
 ## What the owner sees
 
-**The owner chose this on 23 December 2026:** two short lines in the lower left corner of the video, always the same size. After seeing them the same day, the owner asked for them to be bigger, and for "some HUD graphics to help display this information": the two pictures below the table.
+**The owner chose this on 23 December 2026:** two short lines in the lower left corner of the video, always the same size. After seeing them the same day, the owner asked for "some HUD graphics to help display this information": the two pictures below the table. Bigger text was tried on a phone together with them, and the owner put it back to its first size.
 
 | Line | Reads | Means |
 |---|---|---|
