@@ -45,7 +45,7 @@ class Kernel:
         self.chips = {a: FakePCA9685() for a in SERVO_BOARDS} | {READER: FakeADS7830()}
         self.chips[READER].counts = {MODEL.battery["servo_adc_channel"]: 134, MODEL.battery["pi_adc_channel"]: 136}
         self.trouble = lambda address: None
-        self.log = []           # (address, when it started, whether it went through)
+        self.log = []           # (address, when it started, when it ended, whether it went through)
         self._files = {}
 
     def open(self, path, flags):
@@ -73,9 +73,9 @@ class Kernel:
             seconds, number = wrong
             self.clock.sleep(self.time_out + self.RESET_S if seconds == "hung" else seconds)
             if number:
-                self.log.append((address, started, False))
+                self.log.append((address, started, self.clock.now, False))
                 raise OSError(number, "stand-in")
-        self.log.append((address, started, True))
+        self.log.append((address, started, self.clock.now, True))
         return self.chips[address]
 
     def write(self, fd, data):
@@ -352,7 +352,8 @@ def test_every_program_that_opens_the_bus_gives_it_the_short_time_out():
         kernel.trouble = all_of(HUNG)
         with pytest.raises(OSError):
             bus.write(0x40, b"\0")
-        assert kernel.log[-1][1] + 0.05 >= clock.now, "already the first message has it"
+        _, started, ended, _ = kernel.log[-1]
+        assert ended - started < 0.05, "already the first message has it"
 
 
 def test_the_time_out_leaves_room_for_the_longest_message_at_the_slow_speed():

@@ -635,7 +635,7 @@ def test_one_lost_message_while_standing_still_is_put_right_on_the_next_update(r
     assert hw.bad_writes == 1
     sent = len(bus.writes)
     hw.write_servos({15: 90, 16: 45})           # nothing changed, but both boards get everything again
-    assert len(bus.writes) > sent + 1
+    assert {address for address, data in bus.writes[sent:] if len(data) == 1 + 16 * 4} == {0x40, 0x41}
     sent = len(bus.writes)
     hw.write_servos({15: 90, 16: 45})           # and after that it is quiet again
     assert len(bus.writes) == sent
