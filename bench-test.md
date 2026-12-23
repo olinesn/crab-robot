@@ -67,10 +67,10 @@ Added on 23 December 2026, for the days before the legs go on. 1c to 1g need no 
   - Open `http://<the Pi's name>.local` (no `:8080`) on a phone. Pass: the video shows what the camera sees. Nobody has watched the real camera on a phone before.
   - With the page open, press A once: the page shows only what happens while it is connected. Pass: it refuses to stand, because the servos' supply is off. Write down what the screen says about the cells.
   - `sudo systemctl stop crab-robot`. Pass: `systemctl is-active crab-robot` says "inactive".
-- [ ] **1g. Freenove's client on a computer.** The calibration (step 5) needs it once the legs are on. The owner chooses and runs one of these; none has been tried yet:
+- [x] **1g. Freenove's client on a computer.** The calibration (step 5) needs it once the legs are on. The owner chooses and runs one of these: (the first one opened its window on 23 December 2026, on a Mac with an Apple chip and macOS 26.7; the second was not tried)
   - **With Python, on a Mac with an Apple chip:** their `setup_macos.py` can't work there: it pins PyQt5 5.15.2, which exists for Intel Macs only. PyQt5 5.15.11 exists for both. With `uv`, nothing is installed for good. Fetch their code on the Mac with the two commands of 1c. Then in `Code/Client`: `uv run --no-project --python 3.11 --with pyqt5==5.15.11 --with pillow --with numpy --with 'opencv-contrib-python-headless<5' python Main.py`. (It has to be the "contrib" package: their client uses OpenCV's face part as it starts, and the plain one lacks it. Below version 5, because it also uses a face finder that, from memory, version 5 moved.)
   - **Their ready-made `Application/mac/mac`:** 101 MB, not mentioned in their tutorial, and reported to be for Intel Macs (it then needs Apple's Rosetta).
-  - Pass for now: its window opens. It can only connect once their server runs on the Pi.
+  - Pass for now: its window opens. It can only connect once their server runs on the Pi. The address it starts with is one they ship: put the Pi's own there before you press Connect.
 - [ ] **1h. The servos' pair of cells, and steps 2 and 3 with it:**
   - The kit has two separate holders of two cells, each with its own plug. Use one. Two freshly charged cells, each the way round that the holder's print shows. Before its plug goes into the board, measure across the holder, red probe on its plus: 7 to 8.4 V. About 0 V, or a minus sign, means a cell is the wrong way round.
   - **First, without cells: S2 on, and `python3 -m crab check`.** Pass: "servo cells" still reads about 0.1 V while the Pi is on USB. The USB supply then doesn't reach the servos' side.
@@ -198,7 +198,7 @@ Clear two metres of floor. Start at speed 1.
 | 1d | Ultrasonic sensor: shown at 20, 50 and 100 cm | 16.8, 47.9 and 90.1 cm on average, with the book held at those distances by eye, so this says nothing about its accuracy yet. An echo at every reading for 37 s, two a second. By tape: not tried yet. |
 | 1e | iPhone: delay (ms), back after another app, Home Screen, does it lock? | |
 | 1f | As a service: does the pad answer? What does the screen say about the cells? Video on a phone? | The pad answers. A stick held forward for at least 9.8 s, with no news from the pad, kept control the whole time. The screen says "servos off" and "Pi: no cells" (0.1 and 4.1 V), and A is refused. The Galaxy shows the real camera, with 11 ms delay; the picture is a quarter turn round, with the camera lying loose, and its dark parts look blue. |
-| 1g | Freenove's client: which way, and does its window open? | |
+| 1g | Freenove's client: which way, and does its window open? | With Python through `uv`, on a Mac with an Apple chip: its window opens. Not connected to anything yet. |
 | 1h | Servo cells with S2 on and no cells in; volts at a free servo port with nothing running | |
 | 1i | First servo: holds, limp after Ctrl+C, same amount to each side? | |
 | 2 | Connection board V1.0 or V2.0 | |
