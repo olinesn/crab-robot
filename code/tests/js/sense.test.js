@@ -1,5 +1,6 @@
-// The two lines that show what the robot's sensors say: tilt and distance ahead. ../../../sensors.md has
-// the two tables these tests go through, "What the owner sees" and "From the message to the screen".
+// What the screen shows of the robot's sensors: tilt and distance ahead, as two lines, an artificial horizon and a
+// sight. ../../../sensors.md has the tables these tests go through, "What the owner sees" and "From the message to
+// the screen".
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -71,14 +72,94 @@ test("a reading in a form this page doesn't know never stops the rest of the scr
   assert.equal(page.el("stop").disabled, false);
 });
 
+// ---------------------------------------------------------------- the horizon and the sight
+
+/** The dial for this tilt: null when hidden, "empty", or how far its line is turned (degrees, + = clockwise) and
+    lowered (+ = down). */
+function horizon(...angles) {
+  page.socket.say(stateMessage({ sense: { tilt: angles[0] === null ? null : angles } }));
+  const level = page.el("level");
+  if (level.hidden) return null;
+  if (level.classList.contains("empty")) return "empty";
+  const [, turned, lowered] = page.el("horizon").style.transform.match(/^rotate\((.+)deg\) translate\(0px, (.+)px\)$/);
+  return [Number(turned), Number(lowered)];
+}
+
+test("the horizon moves as the camera's picture does when the robot leans", async () => {
+  page = await connectedApp();
+  assert.deepEqual(horizon(0, 0), [0, 0]);
+  const [, noseDown] = horizon(5, 0);
+  assert.ok(noseDown < 0, "nose down: more ground to see, so the line climbs");
+  assert.deepEqual(horizon(-5, 0), [0, -noseDown], "nose up: it sinks as far");
+  assert.deepEqual(horizon(0, 12), [-12, 0], "right side down: the line turns the other way, by the same angle");
+  assert.deepEqual(horizon(0, -12), [12, 0]);
+});
+
+test("however far it leans, some of the horizon stays in the dial", async () => {
+  page = await connectedApp();
+  const dial = 46;                                      // the radius drawn in index.html
+  for (const pitch of [-90, -40, 40, 90]) assert.ok(Math.abs(horizon(pitch, 0)[1]) < dial, `${pitch}`);
+});
+
+test("without a usable tilt the dial is an empty ring, and with the sensor off it is gone", async () => {
+  page = await connectedApp();
+  assert.equal(horizon(null), "empty", "not even the robot's own mark: that alone would look level");
+  assert.deepEqual(horizon(3, 0).length, 2, "and it comes back");
+  lines({ range: ["ok", 20] });
+  assert.equal(page.el("level").hidden, true);
+  lines(null);
+  assert.equal(page.el("level").hidden, true);
+});
+
+/** How far the two brackets are from the middle for this distance; "none" without brackets, null with no sight. */
+function sight(range, more = {}) {
+  page.socket.say(stateMessage({ sense: { range }, ...more }));
+  if (page.el("sight").hidden) return null;
+  const [left, right] = ["nearL", "nearR"].map((id) => page.el(id));
+  assert.equal(left.style.visibility, right.style.visibility);
+  if (left.style.visibility === "hidden") return "none";
+  const [l, r] = [left, right].map((el) => Number(el.style.transform.match(/^translate\((.+)px, 0px\)$/)[1]));
+  assert.equal(l, -r, "the same on both sides");
+  return r;
+}
+
+test("the brackets close in as the thing in front gets nearer, and stop at the marks for 1 m and 3 m", async () => {
+  page = await connectedApp();
+  const apart = [2, 20, 43, 100, 200, 300].map((cm) => sight(["ok", cm]));
+  assert.deepEqual(apart, [...apart].sort((a, b) => a - b));
+  assert.equal(new Set(apart).size, apart.length);
+  assert.ok(apart[0] > 7, "they never touch the dot in the middle");
+  const drawn = page.root.querySelectorAll(".marks")[0].attrs.d;
+  assert.ok(drawn.includes(`M${Math.round(sight(["ok", 100]))} `) && drawn.includes(`M${Math.round(sight(["ok", 300]))} `), drawn);
+  assert.equal(sight(["ok", 450]), sight(["ok", 300]), "beyond the last mark they stay on it");
+});
+
+test("no echo shows no brackets, because wide open would look like a clear way", async () => {
+  page = await connectedApp();
+  assert.equal(sight(["no_echo", 300]), "none");
+  assert.ok(sight(["ok", 50]) > 0, "and they come back");
+});
+
+test("the sight is gone without a reading, without a picture and without a link", async () => {
+  page = await connectedApp();
+  assert.equal(sight(null), null);
+  assert.equal(sight(undefined), null);
+  assert.equal(sight("far"), null);
+  assert.equal(sight(["ok", 50], { camera: "none" }), null, "it marks a place in the picture");
+  assert.equal(sight(["ok", 50], { camera: "error: no camera" }), null);
+  assert.ok(sight(["ok", 50]) > 0);
+  page.socket.drop();
+  assert.equal(page.el("sight").hidden && page.el("level").hidden, true);
+});
+
 // ---------------------------------------------------------------- nothing else moves
 
 const READINGS = [null, undefined, {}, { tilt: null, range: null }, { tilt: [0, 0], range: ["ok", 5] },
   { tilt: [-88, -179], range: ["no_echo", 300] }, { tilt: [12.3, 4.5] }, { range: ["ok", 288] }];
 
-test("a reading changes nothing on the screen but its own line", async () => {
+test("a reading changes nothing on the screen but its own lines and pictures", async () => {
   page = await connectedApp();
-  const own = new Set([page.el("tiltline"), page.el("rangeline")]);
+  const own = new Set(["sense", "sight"].flatMap((id) => [page.el(id), ...page.el(id).everything()]));
   const others = page.root.everything().filter((el) => !own.has(el));
   assert.ok(others.includes(page.el("stop")));
   const look = () => JSON.stringify(others.map((el) => [el.id, el.hidden, el.className, el.textContent, el.disabled,
@@ -91,13 +172,13 @@ test("a reading changes nothing on the screen but its own line", async () => {
   }
 });
 
-test("the lines take no room from anything else: STOP is in the same place for every reading", async () => {
-  // There is no layout in this stand-in browser, so this checks what makes it so in a real one: the box is
-  // out of the page's flow and outside the two bars whose height places everything, and has a fixed size.
+test("they take no room from anything else: STOP is in the same place for every reading", async () => {
+  // There is no layout in this stand-in browser, so this checks what makes it so in a real one: the boxes are
+  // out of the page's flow and outside the two bars whose height places everything, and have a fixed size.
   page = await connectedApp();
-  const box = page.el("sense");
-  assert.equal(box.parent.id, "app");
-  assert.deepEqual(box.kids.map((el) => el.id), ["tiltline", "rangeline"]);
+  assert.equal(page.el("sense").parent.id, "app");
+  assert.equal(page.el("sight").parent.id, "app");
+  assert.deepEqual(page.el("sense").kids.map((el) => el.id), ["tiltline", "rangeline", "level"]);
   const css = readFileSync(path.join(WEB, "style.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const rule = (selector) => {
     const at = css.indexOf(`\n${selector} {`);
@@ -105,13 +186,16 @@ test("the lines take no room from anything else: STOP is in the same place for e
     return Object.fromEntries(css.slice(css.indexOf("{", at) + 1, css.indexOf("}", at)).split(";")
       .map((line) => line.split(":").map((part) => part.trim())).filter((pair) => pair.length === 2));
   };
-  for (const selector of ["#sense", "#sense p"]) {
+  for (const selector of ["#sense", "#sense p", "#level", "#sight"]) {
     const { position, width, height } = rule(selector);
     assert.equal(position, "absolute", selector);
     assert.match(`${width} ${height}`, /^\d+px \d+px$/, selector);
   }
+  for (const [, selector, size] of css.matchAll(/(#(?:sense|level|sight)(?: p)?) \{[^}]*?\s(?:width|height): ([^;]+);/g)) {
+    assert.match(size, /^\d+px$/, `${selector}, also where a phone's shape changes it`);
+  }
   assert.equal(rule("#sense p")["white-space"], "nowrap");
   assert.equal(rule("#sense p").overflow, "hidden");
-  assert.equal(rule("#sense")["pointer-events"], "none", "a thumb that lands on them still steers");
+  for (const box of ["#sense", "#sight"]) assert.equal(rule(box)["pointer-events"], "none", "a thumb on them still steers");
   assert.notEqual(rule("#tiltline").top, rule("#rangeline").top, "each has its own place, also alone");
 });
