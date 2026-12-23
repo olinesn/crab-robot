@@ -61,14 +61,14 @@ Added on 23 December 2026, for the days before the legs go on. 1c to 1g need no 
 - [ ] **1e. The iPhone on the pretend robot,** left over from step 1b: `python3 -m crab --sim` on the Pi, then `http://<the Pi's name>.local:8080` in Safari.
   - Note the delay shown. Switch to another app for a minute and come back. Add the page to the Home Screen and open it from there.
   - Drive by pad for 3 minutes without touching the phone. Does it lock? Note its Auto-Lock setting.
-- [ ] **1f. The robot program as a service,** with S2 off and no servo plugged in, so that nothing can move:
+- [x] **1f. The robot program as a service,** with S2 off and no servo plugged in, so that nothing can move: (done on 23 December 2026)
   - `sudo systemctl start crab-robot`: start, not enable, so that it doesn't start by itself at the next boot.
   - Switch the pad on and hold a stick fully forward, as still as you can, for 10 s. The robot stays "resting". Then `journalctl -u crab-robot -n 40`. Pass: "the pad answers when asked whether it is still there", and no "no news and no answer from the pad".
   - Open `http://<the Pi's name>.local` (no `:8080`) on a phone. Pass: the video shows what the camera sees. Nobody has watched the real camera on a phone before.
   - With the page open, press A once: the page shows only what happens while it is connected. Pass: it refuses to stand, because the servos' supply is off. Write down what the screen says about the cells.
   - `sudo systemctl stop crab-robot`. Pass: `systemctl is-active crab-robot` says "inactive".
 - [ ] **1g. Freenove's client on a computer.** The calibration (step 5) needs it once the legs are on. The owner chooses and runs one of these; none has been tried yet:
-  - **With Python, on a Mac with an Apple chip:** their `setup_macos.py` can't work there: it pins PyQt5 5.15.2, which exists for Intel Macs only. PyQt5 5.15.11 exists for both. With `uv`, nothing is installed for good. Fetch their code on the Mac with the two commands of 1c. Then in `Code/Client`: `uv run --no-project --python 3.11 --with pyqt5==5.15.11 --with pillow --with numpy --with opencv-contrib-python-headless python Main.py`. (It has to be the "contrib" package: their client uses OpenCV's face part as it starts, and the plain one lacks it.)
+  - **With Python, on a Mac with an Apple chip:** their `setup_macos.py` can't work there: it pins PyQt5 5.15.2, which exists for Intel Macs only. PyQt5 5.15.11 exists for both. With `uv`, nothing is installed for good. Fetch their code on the Mac with the two commands of 1c. Then in `Code/Client`: `uv run --no-project --python 3.11 --with pyqt5==5.15.11 --with pillow --with numpy --with 'opencv-contrib-python-headless<5' python Main.py`. (It has to be the "contrib" package: their client uses OpenCV's face part as it starts, and the plain one lacks it. Below version 5, because it also uses a face finder that, from memory, version 5 moved.)
   - **Their ready-made `Application/mac/mac`:** 101 MB, not mentioned in their tutorial, and reported to be for Intel Macs (it then needs Apple's Rosetta).
   - Pass for now: its window opens. It can only connect once their server runs on the Pi.
 - [ ] **1h. The servos' pair of cells, and steps 2 and 3 with it:**
@@ -83,7 +83,7 @@ Added on 23 December 2026, for the days before the legs go on. 1c to 1g need no 
   - Log in to the Pi first, then type the command there. **The "go" comes before S2 goes on:** the servo may have power from that moment (1h measures it). Then S2 on, and `python3 -m crab joint head.pan 0`. Pass: it turns to one position, holds it when you push the arm gently, and stays quiet.
   - Ctrl+C, once. Pass: the arm turns freely.
   - Then `joint head.pan 45` and `joint head.pan -45`. Pass: the same amount to each side, so 0 is the middle of its travel.
-  - If it hums, gets hot or jerks: S2 off.
+  - **If it hums, gets hot, jerks or stops obeying: S2 off at once.** Don't wait for the program or for Ctrl+C: if the servo boards' own connection hangs, each message may wait about a second before it fails.
   - **"Not moving: ..."** is a safety check. Don't get around it: stop, and tell the session what it says.
 - [ ] **1j. The head, without the legs, and step 7:**
   - Freenove fits the head after the legs, but it sits on a servo arm at the front of the body, where the legs aren't in the way (judged from their pictures, not tried).
@@ -197,7 +197,7 @@ Clear two metres of floor. Start at speed 1.
 | 1b | The Pi's supply: `vcgencmd get_throttled`, and the volts | Official 5 A USB supply, 23 December 2026: `0x0` 3 and 37 minutes after a start, 5.16 and 5.15 V. From S1: not tried yet. |
 | 1d | Ultrasonic sensor: shown at 20, 50 and 100 cm | 16.8, 47.9 and 90.1 cm on average, with the book held at those distances by eye, so this says nothing about its accuracy yet. An echo at every reading for 37 s, two a second. By tape: not tried yet. |
 | 1e | iPhone: delay (ms), back after another app, Home Screen, does it lock? | |
-| 1f | As a service: does the pad answer? What does the screen say about the cells? Video on a phone? | |
+| 1f | As a service: does the pad answer? What does the screen say about the cells? Video on a phone? | The pad answers. A stick held forward for at least 9.8 s, with no news from the pad, kept control the whole time. The screen says "servos off" and "Pi: no cells" (0.1 and 4.1 V), and A is refused. The Galaxy shows the real camera, with 11 ms delay; the picture is a quarter turn round, with the camera lying loose, and its dark parts look blue. |
 | 1g | Freenove's client: which way, and does its window open? | |
 | 1h | Servo cells with S2 on and no cells in; volts at a free servo port with nothing running | |
 | 1i | First servo: holds, limp after Ctrl+C, same amount to each side? | |
