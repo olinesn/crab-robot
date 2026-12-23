@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="162.0mm" height="152.0mm" viewBox="0 0 162.0 152.0">
+<title>Crab robot: the lidar's plate, 1:1 in millimetres</title>
+<!-- Red hairlines are cuts. Blue is notes and marks: do not cut. Material: 6.35 mm (1/4 inch) acrylic.
+     Design: see-ahead.md, "The lidar and its plate". The lidar is an LDROBOT STL-19P; its holes are from its data sheet (section 5.1).
+     The cover's sizes are from Freenove's 3D model of the kit (credit: Freenove), not measured on the real kit.
+     Print on paper at 100 % and try it on the real parts first. -->
+<path fill="none" stroke="#d00000" stroke-width="0.1" d="M27.0,22.0 H83.0 A5,5 0 0 1 88.0,27.0 V111.0 A5,5 0 0 1 83.0,116.0 H27.0 A5,5 0 0 1 22.0,111.0 V76.0 H30.0 V62.0 H22.0 V27.0 A5,5 0 0 1 27.0,22.0 Z"/>
+<circle fill="none" stroke="#d00000" stroke-width="0.1" cx="71.0" cy="29.5" r="1.7"/>
+<circle fill="none" stroke="#d00000" stroke-width="0.1" cx="71.0" cy="108.5" r="1.7"/>
+<circle fill="none" stroke="#d00000" stroke-width="0.1" cx="39.0" cy="29.5" r="1.7"/>
+<circle fill="none" stroke="#d00000" stroke-width="0.1" cx="39.0" cy="108.5" r="1.7"/>
+<circle fill="none" stroke="#d00000" stroke-width="0.1" cx="46.5" cy="45.6" r="1.2"/>
+<circle fill="none" stroke="#0040c0" stroke-width="0.1" stroke-dasharray="0.6 0.6" cx="46.5" cy="45.6" r="3.6"/>
+<circle fill="none" stroke="#d00000" stroke-width="0.1" cx="46.5" cy="92.4" r="1.2"/>
+<circle fill="none" stroke="#0040c0" stroke-width="0.1" stroke-dasharray="0.6 0.6" cx="46.5" cy="92.4" r="3.6"/>
+<circle fill="none" stroke="#d00000" stroke-width="0.1" cx="78.4" cy="69.0" r="1.2"/>
+<circle fill="none" stroke="#0040c0" stroke-width="0.1" stroke-dasharray="0.6 0.6" cx="78.4" cy="69.0" r="3.6"/>
+<line fill="none" stroke="#0040c0" stroke-width="0.1" stroke-dasharray="1 1" x1="18.0" y1="69.0" x2="92.0" y2="69.0"/>
+<line fill="none" stroke="#0040c0" stroke-width="0.1" stroke-dasharray="1 1" x1="55.0" y1="18.0" x2="55.0" y2="120.0"/>
+<rect fill="none" stroke="#0040c0" stroke-width="0.1" stroke-dasharray="0.6 0.6" x="35.7" y="49.7" width="38.6" height="38.6" rx="4"/>
+<circle fill="none" stroke="#0040c0" stroke-width="0.1" stroke-dasharray="0.6 0.6" cx="55.0" cy="69.0" r="17.6"/>
+<path fill="none" stroke="#0040c0" stroke-width="0.1" d="M55.0,82.0 v3 m-1.5,-1.5 l1.5,1.5 l1.5,-1.5"/>
+<text fill="#0040c0" font-family="Helvetica, Arial, sans-serif" font-size="2.6" x="44.0" y="76.0">0 deg of the lidar</text>
+<text fill="#0040c0" font-family="Helvetica, Arial, sans-serif" font-size="2.6" x="37.0" y="66.0">socket</text>
+<text fill="#0040c0" font-family="Helvetica, Arial, sans-serif" font-size="2.6" x="91.0" y="108.0">FRONT of the robot</text>
+<path fill="none" stroke="#0040c0" stroke-width="0.1" d="M91.0,111.5 h14 m-3,-2 l3,2 l-3,2"/>
+<line fill="none" stroke="#0040c0" stroke-width="0.1" x1="22.0" y1="128.0" x2="72.0" y2="128.0"/><line fill="none" stroke="#0040c0" stroke-width="0.1" x1="22.0" y1="126.0" x2="22.0" y2="130.0"/><line fill="none" stroke="#0040c0" stroke-width="0.1" x1="72.0" y1="126.0" x2="72.0" y2="130.0"/>
+<text fill="#0040c0" font-family="Helvetica, Arial, sans-serif" font-size="2.6" x="75.0" y="129.0">50 mm: measure this bar on the print</text>
+<text fill="#0040c0" font-family="Helvetica, Arial, sans-serif" font-size="2.6" x="91.0" y="26.0">Plate 66 x 94, corners R5, 6.35 mm acrylic</text>
+<text fill="#0040c0" font-family="Helvetica, Arial, sans-serif" font-size="2.6" x="91.0" y="29.6">4 post holes, dia 3.4:</text>
+<text fill="#0040c0" font-family="Helvetica, Arial, sans-serif" font-size="2.6" x="91.0" y="33.2">  16 ahead of and behind the middle,</text>
+<text fill="#0040c0" font-family="Helvetica, Arial, sans-serif" font-size="2.6" x="91.0" y="36.8">  39.5 to each side</text>
+<text fill="#0040c0" font-family="Helvetica, Arial, sans-serif" font-size="2.6" x="91.0" y="40.4">3 lidar holes, dia 2.4 (M2 screws):</text>
+<text fill="#0040c0" font-family="Helvetica, Arial, sans-serif" font-size="2.6" x="91.0" y="44.0">  two 8.5 behind the middle,</text>
+<text fill="#0040c0" font-family="Helvetica, Arial, sans-serif" font-size="2.6" x="91.0" y="47.6">  23.4 to each side;</text>
+<text fill="#0040c0" font-family="Helvetica, Arial, sans-serif" font-size="2.6" x="91.0" y="51.2">  one 23.4 ahead, on the middle line</text>
+<text fill="#0040c0" font-family="Helvetica, Arial, sans-serif" font-size="2.6" x="91.0" y="54.8">Notch 14 x 8 in the rear edge,</text>
+<text fill="#0040c0" font-family="Helvetica, Arial, sans-serif" font-size="2.6" x="91.0" y="58.4">  under the lidar's socket</text>
+<text fill="#0040c0" font-family="Helvetica, Arial, sans-serif" font-size="2.6" x="91.0" y="62.0">The plate's middle is the lidar's</text>
+<text fill="#0040c0" font-family="Helvetica, Arial, sans-serif" font-size="2.6" x="91.0" y="65.6">  spinning middle, 14 mm behind</text>
+<text fill="#0040c0" font-family="Helvetica, Arial, sans-serif" font-size="2.6" x="91.0" y="69.2">  the body's middle</text>
+<text fill="#0040c0" font-family="Helvetica, Arial, sans-serif" font-size="2.6" x="22.0" y="16.0">Crab robot: the lidar's plate (see-ahead.md). Red = cut. Blue = notes, do not cut. Paper first.</text>
+</svg>
