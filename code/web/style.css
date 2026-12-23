@@ -107,6 +107,37 @@ button.chip { min-width: 34px; min-height: 30px; }
 #banner.warn { background: rgba(110, 76, 8, 0.88); border-color: var(--warn); }
 #toast { top: calc(var(--bar-h) + 58px); background: var(--panel); border: 1px solid var(--line); }
 
+/* ---------------------------------------------------------------- tilt and distance */
+
+/* In the lower left corner of the video. Each line has a place and a size of its own, whatever it says and
+   whether or not the other one is there, and neither is part of a bar that is measured: a reading that
+   changes must never move STOP or a button while somebody drives. */
+#sense {
+  position: absolute;
+  bottom: calc(var(--tools-h) + 8px);
+  left: var(--pad-l);
+  width: 146px;
+  height: 50px;
+  pointer-events: none;
+}
+#sense p {
+  position: absolute;
+  left: 0;
+  width: 146px;
+  height: 24px;
+  margin: 0;
+  padding: 0 8px;
+  overflow: hidden;
+  border-radius: 7px;
+  background: var(--panel);
+  font-size: 15px;
+  line-height: 24px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+#tiltline { top: 0; }
+#rangeline { top: 26px; }
+
 /* ---------------------------------------------------------------- leg picture and STOP */
 
 #legs {
@@ -280,6 +311,7 @@ dialog button { padding: 0 18px; margin-top: 12px; }
   #turn { bottom: auto; }
   #banner { top: calc(var(--bar-h) + 8px); }
   #toast { top: calc(var(--bar-h) + 60px); }
+  #sense { top: calc(var(--bar-h) + 75vw - 56px); bottom: auto; }
   .zone { top: calc(var(--bar-h) + 75vw + 130px); height: auto; width: 50%; }
   .base { top: 50%; }
   .hint { top: calc(50% + 70px); }

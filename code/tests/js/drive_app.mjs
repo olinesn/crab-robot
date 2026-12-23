@@ -12,7 +12,7 @@ import { fakePad, openApp } from "./fake_page.js";
 
 const script = JSON.parse(readFileSync(process.argv[2], "utf8"));
 const SHOWN = ["link", "mode", "driver", "servoV", "piV", "padchip", "banner", "power", "speed", "height", "gait",
-  "toast"];
+  "toast", "tiltline", "rangeline"];
 
 const page = await openApp();
 page.socket.accept();

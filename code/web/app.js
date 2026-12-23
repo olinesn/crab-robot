@@ -225,6 +225,35 @@ function cells(el, label, volts, grade, none = `${label} off`) {
   else chip(el, `${label} ${volts.toFixed(1)} V`, { low: "warn", flat: "bad" }[grade] ?? "");
 }
 
+/** One line of what the robot's sensors say. No text: its sensor is off, or the program is older than this. */
+function senseLine(el, text) {
+  el.hidden = text === undefined;
+  el.textContent = text ?? "";
+}
+
+/** The robot's lean, [pitch, roll] in degrees (+ = nose down, + = right side down), as arrows. */
+function tiltText(tilt) {
+  if (tilt === undefined) return undefined;
+  if (!Array.isArray(tilt)) return "tilt \u2013";
+  const [pitch, roll] = tilt;
+  if (Math.abs(pitch) < 1 && Math.abs(roll) < 1) return "tilt level";
+  const part = (degrees, plus, minus) => {
+    const whole = Math.round(Math.abs(degrees));
+    return whole ? ` ${degrees > 0 ? plus : minus}${whole}\u00b0` : "";
+  };
+  return `tilt${part(pitch, "\u2193", "\u2191")}${part(roll, "\u2192", "\u2190")}`;
+}
+
+/** What the ultrasonic sensor heard. It sits on the head, so "ahead" is only true of a head that looks ahead. */
+function rangeText(range, head) {
+  if (range === undefined) return undefined;
+  const where = Math.abs(head?.[0] ?? 0) > 15 || Math.abs(head?.[1] ?? 0) > 15 ? "head sees" : "ahead";
+  const [heard, cm] = Array.isArray(range) ? range : [];
+  if (heard === "no_echo") return `${where} no echo`;
+  if (heard !== "ok") return `${where} \u2013`;
+  return Math.round(cm) < 100 ? `${where} ${Math.round(cm)} cm` : `${where} ${(cm / 100).toFixed(1)} m`;
+}
+
 const MODES = { off: "resting", standing_up: "standing up", active: "standing", sitting_down: "sitting down" };
 const POWER = { off: "Stand up", standing_up: "Standing up", active: "Sit down", sitting_down: "Sitting down" };
 
@@ -249,6 +278,8 @@ function render() {
     chip($("servoV"), s ? "battery unread" : "", { warn: "warn", sit: "bad" }[s?.unread] ?? "off");
     chip($("piV"), "");
   }
+  senseLine($("tiltline"), tiltText(s?.sense?.tilt));
+  senseLine($("rangeline"), rangeText(s?.sense?.range, s?.head));
   chip($("padchip"), pad ? "pad on this phone" : s && s.pad ? "pad on the robot" : "");
 
   const power = $("power");
