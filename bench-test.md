@@ -157,7 +157,11 @@ The kit is built, tested and calibrated with Freenove's tutorial. `setup_pi.sh` 
   - Pass: every foot tip sits on its mark, as it did in Freenove's client. A foot up to about 3 mm beside its mark can come from rounding alone: their server rounds every joint to a whole degree and this program doesn't. Write down how far each tip is from the middle of its mark.
 - [ ] **6. Rest height:**
   - Lay the robot on the floor on its belly, servos limp. Measure from the floor up to the axis of a leg's lift servo (the second servo out from the body). Measure both middle legs and one front leg: they should agree within 1 mm. Write the average down.
-  - Put the number in `local.toml` as `rest_height_mm` under `[stance]`. The robot file's 20 mm is a guess.
+  - **What goes in `local.toml` depends on step 5** ([calibration.md](calibration.md), finding 1). Look at the third number of each of the six lines of Freenove's `point.txt`:
+    - **They lie near minus the height you measured:** the hips' height is already inside the calibration. Set `rest_height_mm = 0` under `[stance]`. With the measured height there it would be counted twice, and the legs would push the body up by that much as they wake.
+    - **They lie near 0:** set `rest_height_mm` to the measured height.
+    - **In between, or the six disagree by more than about 10 mm:** tell the session the numbers before step 10.
+  - Set one or the other: the robot file's 20 mm is a guess, and fits neither.
 - [ ] **7. Head directions:**
   - `python3 -m crab joint head.pan 30`. Pass: the head looks to the robot's own left.
   - `python3 -m crab joint head.tilt 30`. Pass: it looks up.
@@ -234,7 +238,7 @@ Clear two metres of floor. Start at speed 1.
 | 1i | Loose servo: moves at every half degree? Comes back to within how many mm? Swing in degrees? | |
 | 2 | Connection board V1.0 or V2.0 | |
 | 3 | Battery channels as in the robot file, or swapped? | The servo pair is as in the robot file: 0.1 V without its cells, 7.94 V with them, where the multimeter gave 8.11 V before they went in (0.17 V low, inside the 0.2 V limit). S2 makes no difference to it. The Pi's pair is as in the robot file too: 4.1 V without its cells, 9.1 V with them on S1. **That 9.1 V is wrong** (multimeter: 8.18 V): the reader measures against the board's own 5 V, so when that sags, the cells look fuller than they are. |
-| 6 | Rest height (mm) | |
+| 6 | Hip height when lying, on three legs (mm); the six third numbers of `point.txt`; what `rest_height_mm` was set to | |
 | 7 | Head pan and tilt: sign as guessed, or flipped? | |
 | 9 | Legs free or still powered after the program exits? | |
 | 11 | Seconds per metre at speeds 1, 2, 3 | |

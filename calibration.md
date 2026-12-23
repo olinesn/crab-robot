@@ -144,7 +144,7 @@ Calibration: Freenove Big Hexapod (FNK0052). Hips 27 mm above the sheet. Servo c
   - With no file at all the robot runs uncalibrated, as it does today.
 - **A leg that was never marked right is never saved.** On a fresh start it stays uncalibrated, and `show` and the screen say which legs those are.
 - **`import-calibration point.txt` stays as it is,** for someone who used Freenove's tool, and gets the same undo. `pose calibration` stays as it is too.
-- **`rest_height_mm` is 0 with a calibration made on the sheet,** by either tool (finding 1). [bench-test.md](bench-test.md) step 6 still says to put the measured height there: part A's build changes that line, together with the check that tells the two readings apart.
+- **`rest_height_mm` is 0 with a calibration made on the sheet,** by either tool (finding 1). [bench-test.md](bench-test.md) step 6 says how to tell: 0 when the third numbers of `point.txt` lie near minus the measured hip height, and the measured height when they lie near 0. Before 23 December 2026 it said to put the measured height there, which counts it twice.
 
 ## Safety
 
@@ -312,7 +312,7 @@ Each part is a brief for a fresh build session (Opus at Extra), on its own branc
   - points from offsets, the opposite of `offsets_from_stock_points`, so that an old file or an imported one can be shown as six points;
   - a new `[calibration]` table in the robot file: `max_offset_deg = 35`, `mark_offset_deg = 8`, `max_press_mm = 20`, `idle_s = 300`;
   - correct the comment that says the import differs from the stock code by at most half a degree;
-  - say in the robot file's header and in `tests/test_stock.py` that Freenove's z = 0 is the surface the body lies on, so every "stock" height is how far the belly is raised.
+  - say in the robot file's header and in `tests/test_stock.py` that Freenove's z = 0 is the surface the body lies on, so every "stock" height is how far the belly is raised, and rewrite the robot file's comment on `rest_height_mm`, which still calls a low value harmless.
 - `code/crab/__main__.py`: `calibrate show` and `calibrate undo`. `show` prints both files as points and offsets with their differences, which legs were placed, and, when the hip height is known, where the tips are in `pose stand` at the current `height_mm`. `import-calibration` writes through the new `save_calibration`, and is otherwise unchanged. `pose calibration` is unchanged.
 - `code/deploy.sh` and `code/.gitignore`: also leave `calibration.*.json` alone. The repository is public.
 - **Tests:** points → offsets → points comes back the same for random points (Hypothesis); a file in today's form still loads, shows and can be undone; undo twice is where it began; an interrupted write leaves the old file whole; `deploy.sh --to` leaves both files alone; what `show` prints for standing matches the table in this file for hip heights of 20, 25 and 30; `test_stock.py` passes unchanged.
@@ -325,7 +325,7 @@ Each part is a brief for a fresh build session (Opus at Extra), on its own branc
 - **Switch S2:** the program can't see it ("Safety"). The line that asks for Enter says that S2 must be on already. No test pretends the command notices S2: on the pretend robot a servo supply that is off looks exactly like one that is on.
 - **The safety table above is the specification.** Every cell of it gets a test.
 - **Tests:** every cell of the table, on the pretend robot with keys and time handed in; a leg not marked right is never saved, and a saved leg is never changed by saving another; no run of keys can pass the limits, and no nudge moves a servo by more than a step allows (Hypothesis); `--sim` writes nothing; with a real pseudo-terminal: Ctrl+C, a closed terminal and a held key each end with every channel sent "no signal", the supply off and the terminal put back as it was; the file it saves is read by the real `RobotModel.load`.
-- **Documents:** `software.md` (the commands); `bench-test.md` (ask first): the check as steps and its rows in the table, and in step 6 that `rest_height_mm` is 0 when the z values of step 5 lie near minus the measured height, and the measured height when they lie near 0; `CLAUDE.md` (`calibrate` in the "go" rule); `roadmap.md` (the calibration row).
+- **Documents:** `software.md` (the commands); `bench-test.md` (ask first): the check as steps and its rows in the table. Step 6 already has the rule for `rest_height_mm`; `CLAUDE.md` (`calibrate` in the "go" rule); `roadmap.md` (the calibration row).
 - **Its check on the robot:** "The check on the built robot", all of it.
 - **Not in this part:** the pad, the app, the head, a second point per leg, heights from the hips, any change to how the robot stands.
 
@@ -356,7 +356,7 @@ Put to the owner on 23 December 2026 with the recommendation first, and answered
 
 Proposed without asking, and easy to turn round: the keyboard first and the pad later; the kit's own sheet now and part B later.
 
-**Still open:** the measurement with a loose servo ("To measure with one loose servo" above). It waits until a servo moves at all: on 23 December 2026 none did, cause open (the bench sitting's pull request 27). The steps are in this file. The bench sitting's session was asked on 23 December 2026 for the measurement, and then to add its steps to step 1i; its pull request 27 did not have them that day.
+**Still open:** the measurement with a loose servo ("To measure with one loose servo" above). It waits until a servo moves at all: on 23 December 2026 none did, cause open (the bench sitting's pull request 27). The steps are in this file. The bench sitting's session was asked on 23 December 2026, and bench step 1i has had them since that day.
 
 ## Sources
 
