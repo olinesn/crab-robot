@@ -227,6 +227,8 @@ def _real_body(model):
     except Exception as e:      # no I2C, wrong board, pins in use: say what, don't dump a traceback
         print(f"crab: could not reach the robot's board: {type(e).__name__}: {e}", file=sys.stderr)
         print(f"      Run `python3 -m crab check` to see what is missing. {BUSY_HINT}", file=sys.stderr)
+        if isinstance(e, OSError):      # the power pin was ours, and a servo board was not reached
+            _say_locked(e)
         return None
 
 
