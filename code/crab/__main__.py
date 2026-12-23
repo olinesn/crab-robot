@@ -142,12 +142,18 @@ def _let_go(hw):
     try:
         hw.close()
     except OSError as e:
-        print(f"crab: a servo board can't be reached ({type(e).__name__}: {e}), so it still sends its last "
-              "position.\n      Switch S2 (LOAD) off now: servo power is off, but comes back by itself some "
-              "seconds after this\n      program has ended. Leave S2 off until `python3 -m crab release` says "
-              "\"Servos released.\"", file=sys.stderr)
+        _say_locked(e)
         return False
     return True
+
+
+def _say_locked(e):
+    print(f"crab: a servo board can't be reached ({type(e).__name__}: {e}), so it may still send its last position.\n"
+          "      Servo power is off, and stays off after this program has ended. To use the servos again:\n"
+          "        1. Switch S2 (LOAD) off.\n"
+          "        2. Run  python3 -m crab release  until it says \"Servos released.\"\n"
+          "        3. Switch S2 on.\n"
+          "      Don't restart the Pi with S2 on: that switches servo power back on.", file=sys.stderr)
 
 
 def _close_camera(camera):
@@ -314,7 +320,10 @@ def release(a, model):
         return 0
     from .hardware.pi import PiHardware
     try:
-        PiHardware(model).close()       # starting it sends "no signal" to every servo; closing cuts power
+        PiHardware(model).close()       # starting it cuts power and sends "no signal" to every servo
+    except OSError as e:                # power is off, but a board was not reached
+        _say_locked(e)
+        return 1
     except Exception as e:
         print(f"crab: could not release the servos: {type(e).__name__}: {e}\n      {BUSY_HINT}\n"
               "      (while it runs, STOP in the app or B on the pad does this)", file=sys.stderr)

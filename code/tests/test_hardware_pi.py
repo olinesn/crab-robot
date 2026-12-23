@@ -121,13 +121,16 @@ class FakeBus:
 class FakePin:
     def __init__(self, high):
         self.high = high
-        self.closed = False
+        self.closed = self.stays = False
 
     def on(self):
         self.high = True
 
     def off(self):
         self.high = False
+
+    def stay(self):
+        self.stays = True
 
     def close(self):
         self.closed = True

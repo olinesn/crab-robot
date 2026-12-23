@@ -139,7 +139,15 @@ class ADS7830:
 
 def _gpiozero_pins(power_pin, buzzer_pin):
     from gpiozero import OutputDevice
-    return (OutputDevice(power_pin, initial_value=True),     # high = servo supply off
+
+    class PowerPin(OutputDevice):
+        def stay(self):
+            """Leave this pin as it is, also when the program has ended. gpiozero turns every pin into an
+            input as Python exits, and with this pin undriven the board switches the servo supply back on
+            some 5 to 23 s later (measured on 23 December 2026). Linux itself leaves a pin as it was set."""
+            self.pin.close = lambda: None
+
+    return (PowerPin(power_pin, initial_value=True),         # high = servo supply off
             OutputDevice(buzzer_pin, initial_value=False))
 
 
@@ -149,7 +157,11 @@ class PiHardware:
         self._clock = clock or time.monotonic
         self.bus = bus or LinuxI2C(hw["i2c_bus"])
         self._power, self._buzzer = (pins or _gpiozero_pins)(hw["servo_power_pin"], hw["buzzer_pin"])
-        self.boards = [PCA9685(self.bus, a, hw["pwm_hz"], hw["pulse_us"], sleep) for a in hw["pca9685"]]
+        try:
+            self.boards = [PCA9685(self.bus, a, hw["pwm_hz"], hw["pulse_us"], sleep) for a in hw["pca9685"]]
+        except OSError:
+            self._power.stay()       # they may still send what an earlier program told them
+            raise
         self.adc = ADS7830(self.bus, hw["adc_address"], hw["adc_volts_per_count"])
         self._battery_channels = (model.battery["servo_adc_channel"], model.battery["pi_adc_channel"])
         self.bad_writes = 0          # failed updates since start
@@ -230,12 +242,20 @@ class PiHardware:
         self._buzzer.on() if on else self._buzzer.off()
 
     def close(self):
+        """Let go of the servos and of everything else. Raises OSError if a servo board could not be told
+        to stop sending: servo power then stays off after the program has ended, until a program reaches
+        both boards again (`python3 -m crab release`) or the Pi restarts."""
+        quiet = False
         try:
             self.release()
-            self.buzzer(False)
+            quiet = True
         finally:
-            for pin in (self._power, self._buzzer):
-                pin.close()
+            if quiet:
+                self._power.close()
+            else:
+                self._power.stay()
+            self.buzzer(False)
+            self._buzzer.close()
             if hasattr(self.bus, "close"):
                 self.bus.close()
 
