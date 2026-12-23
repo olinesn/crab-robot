@@ -236,6 +236,17 @@ def test_a_wrong_setting_claims_no_pin(wrong):
     assert next(iter(wrong)) in str(said.value)
 
 
+def test_a_refused_pin_is_named_with_the_reason():
+    with pytest.raises(CannotStart, match="trigger_pin = 4 is the pin of servo power"):
+        Ranger({**SETTINGS, "trigger_pin": 4})
+
+
+def test_an_echo_pin_with_nothing_on_it_is_allowed_and_gives_no_reading():
+    """The bench's "no reading" check sets it so."""
+    driver, sonar, clock = made(UNPLUGGED, echo_pin=26)
+    assert sonar.numbers == (27, 26) and updates(driver, clock, 2.0) == [None] * 100
+
+
 def test_the_pins_it_never_touches_are_those_of_the_robot_file(model):
     hw = model.hardware
     assert {hw["servo_power_pin"], hw["buzzer_pin"]} <= set(ranger.NOT_OURS)

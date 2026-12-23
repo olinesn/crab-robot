@@ -232,6 +232,8 @@ show_nearest_s = 1.0       # the screen shows the nearest distance heard in this
 time_loop = false          # true: the loop times itself and logs one line a minute
 ```
 
+**Pins the ultrasonic driver refuses,** whatever `local.toml` says: GPIO2 and GPIO3 (the I2C bus), GPIO4 (servo power) and GPIO17 (the buzzer). It then claims no pin and says which one and why (`CannotStart`). Any other pin is allowed, an unused one too, which the "no reading" bench check needs.
+
 ## Checked on the real board this week, with no legs
 
 The Pi sits on the robot's board; the legs are not on. A loose board can prove that a reading is right and how long it takes. It can't give the level offset of the finished body, nor show how the readings behave while servos shake the board.
@@ -279,6 +281,8 @@ The Pi sits on the robot's board; the legs are not on. A loose board can prove t
 | Distance against a tape measure | a flat book or box, square to the sensor, at 10, 20, 50, 100 and 200 cm | within 1 cm or 3 %, whichever is more. Out of 100 pings at each distance: how many gave no echo, and how many were off by more than 2 cm |
 | A thing it hears poorly | the sensor as it stood on 23 December 2026, facing the thing about 118 cm away; then open space | the share of pings that hear it; the screen holds about 118 cm instead of flickering; open space reads `ahead no echo` |
 | The recordings | `python3 -m crab sense --record` during the tilt and distance checks, with the angles and distances typed in as it goes | `mpu_on_a_pi.json` and `ranger_on_a_pi.json` are committed under `code/tests/data/`, each with a test that reads it |
+
+**The distance recording is written by part 3's bench script,** `ranger_bench.py`, not by `sense --record`: it takes its readings from the real driver, keeps each one whole with its `raw` times, and sorts them by tape distance. So pings with no answer at all are counted too. The test that reads the file puts the recorded edge times back through the same driver.
 
 **After the legs are on** (the bench sitting adds these to its checklist; they are not this design's to run):
 
