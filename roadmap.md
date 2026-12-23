@@ -131,7 +131,7 @@ What to do early so this stays possible:
 
 The owner, 23 December 2026: "In the future, I want all necessary code to be open source and shareable."
 
-This program is (Apache-2.0), and so are the libraries it uses (licences read on PyPI on 23 December 2026: aiohttp, evdev, gpiozero, lgpio, Pillow, picamera2, dbus-python). What still needs Freenove's code, whose licence forbids commercial use:
+This program is open source (Apache-2.0). The libraries it uses are open source too, each under its own licence, as PyPI gave them on 23 December 2026: aiohttp (Apache-2.0 and MIT), evdev and gpiozero (BSD-3-Clause), picamera2 (BSD-2-Clause), lgpio (the Unlicense), Pillow (MIT-CMU), dbus-python (MIT, with parts under GPL-2.0-or-later or AFL-2.1). What still needs Freenove's code, whose licence forbids commercial use:
 
 | Needed for | Freenove's part | Open replacement |
 |---|---|---|
