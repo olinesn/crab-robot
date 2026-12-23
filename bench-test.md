@@ -46,7 +46,7 @@ Added on 23 December 2026, for the days before the legs go on. 1c to 1g need no 
 - Never switch S2 on while a command or the program is holding a pose.
 - After an emergency S2-off, end the program before S2 goes on again, then run `release`.
 
-**Before Freenove's `servo.py`, restart the Pi if this program has run since the last start.** Their `servo.py` never switches the servos' power on: it relies on the state after a restart. Once this program has ended, that power stays off (measured on 23 December 2026; `servo.py` itself was not tried).
+**With no program running, the servos have power whenever S2 is on.** They are limp only because they get no signal. Our program does cut their power while it runs at rest (STOP, sitting down), but about 5 to 23 s after it has ended the power comes back by itself. All measured on 23 December 2026, numbers in the table at the end. So plug and unplug servos only with S2 off.
 
 **After Freenove's `servo.py` has run, run `python3 -m crab release`.** Their Ctrl+C lets go of the leg servos only: the head's two (channels 0 and 1) keep their signal, and pull to the middle whenever they next get power. (Read in their code, not tried.)
 
@@ -83,17 +83,14 @@ Added on 23 December 2026, for the days before the legs go on. 1c to 1g need no 
   - **First, without cells: S2 on, and `python3 -m crab check`.** Pass: "servo cells" still reads about 0.1 V while the Pi is on USB. The USB supply then doesn't reach the servos' side.
   - S2 off, the holder's plug into the board, S2 on, `check` again. Pass: "servo cells" reads 7 to 8.4 V, and "Pi cells" is unchanged at about 4 V. Try the socket nearer to S2 first: a guess from Freenove's picture of the board. **If "servo cells" did not change, whatever "Pi cells" does:** S2 off, unplug the holder, and tell the session both readings before you try the other socket.
   - Then steps 2 and 3 below, for this pair only.
-  - **With nothing running and still no servo plugged in,** measure between plus and minus of a free servo port, with S2 on. Twice, because the pin that switches servo power (GPIO4, low = on) is in a different state each time:
-    - (a) after a restart of the Pi, before this program or Freenove's has run (`check` doesn't count: it leaves that pin alone);
-    - (b) right after `python3 -m crab release` has ended.
-    - Volts instead of 0 mean that the servos' supply is on whenever S2 is, with no program holding that pin (open question 7 in [software.md](software.md)). On 23 December 2026 (a) gave 5.20 V and (b) 0 V. To know that a 0 V is real, measure the same two pins while `python3 -m crab joint head.pan 0` holds: 5.20 V. With the probes on a black (G) and a red (V) pin of two different blocks they can't touch each other.
+  - **Is there power at the servo pins?** Still with no servo plugged in, S2 on, black probe on a black (G) pin and red probe on a red (V) pin of another block, so that they can't touch each other. While `python3 -m crab joint head.pan 0` holds, it must show about 5 V: that proves the probes sit right. Done on 23 December 2026: the table at the end has every state. The pin that switches the power (GPIO4) reads low both with and without power once no program holds it, so only the meter tells.
 - [ ] **1i. The first servo: one, loose, with nothing on it.** It waits for the owner's "go", with their hand at S2.
   - The current code is on the Pi (see the notes before step 2 below). Run `python3 -m crab release` once, so that no old signal is left in the servo boards.
   - S2 off. Plug the servo that will turn the head into channel 1 of the port block marked 0 to 7. The board's rows are black for G (minus), red for V (plus) and yellow for S (signal): the plug's brown or black wire goes on black, its orange or yellow one on yellow. Put a servo arm on it, so that you can see it turn, and keep it clear of everything.
   - Log in to the Pi first, then type the command there. **The "go" comes before S2 goes on:** the servo may have power from that moment (1h measures it). Then S2 on, and `python3 -m crab joint head.pan 0`. Pass: it turns to one position, holds it when you push the arm gently, and stays quiet.
   - Ctrl+C, once. Pass: the arm turns freely.
   - Then `joint head.pan 45` and `joint head.pan -45`. Pass: the same amount to each side, so 0 is the middle of its travel.
-  - **If it hums, gets hot, jerks or stops obeying: S2 off at once,** not Ctrl+C. Ctrl+C is right only while everything answers: if the servo boards don't, the program may take many seconds to end.
+  - **If it hums, gets hot, jerks or stops obeying: S2 off at once,** not Ctrl+C. Ctrl+C is right only while everything answers. If the servo boards don't, the program can't tell them to stop their signal, and some seconds after it has ended the servos' power comes back.
   - **S2 off too** if the servo doesn't go limp after Ctrl+C, goes limp and then stiffens again, or the program ends with a Python error (OSError, TimeoutError). Leave S2 off until `python3 -m crab release` has ended with "Servos released."
   - **"Not moving: ..."** is a safety check. Don't get around it: stop, and tell the session what it says.
 - [ ] **1j. The head, without the legs, and step 7:**
@@ -210,7 +207,7 @@ Clear two metres of floor. Start at speed 1.
 | 1e | iPhone: delay (ms), back after another app, Home Screen, does it lock? | |
 | 1f | As a service: does the pad answer? What does the screen say about the cells? Video on a phone? | The pad answers. A stick held forward for at least 9.8 s, with no news from the pad, kept control the whole time. The screen says "servos off" and "Pi: no cells" (0.1 and 4.1 V), and A is refused. The Galaxy shows the real camera, with 11 ms delay; the picture is a quarter turn round, with the camera lying loose, and its dark parts look blue. |
 | 1g | Freenove's client: which way, and does its window open? | With Python through `uv`, on a Mac with an Apple chip: its window opens. Not connected to anything yet. |
-| 1h | Servo cells with S2 on and no cells in; volts at a free servo port (a) after a restart, (b) after `release` | 0.1 V with S2 on and no cells, so USB doesn't reach the servos' side. Volts at a servo port, S2 on, no servo plugged in: 5.20 V while `joint` holds; (b) 0 V about 5 s after Ctrl+C had ended it; (a) 5.20 V right after a restart. So after a restart the servos have power as soon as S2 is on, and once this program has run they don't, until it switches power on itself or the Pi restarts. |
+| 1h | Servo cells with S2 on and no cells in; volts at a free servo port (a) after a restart, (b) after `release` | 0.1 V with S2 on and no cells, so USB doesn't reach the servos' side. Volts at a servo port, S2 on, no servo plugged in: 5.20 V right after a restart, before any program; 5.20 V while `joint` holds; 0 V while the program runs at rest; 0 V about 5 s after a program ended; 5.20 V again within 23 s of its end, and still 6 minutes after. |
 | 1i | First servo: holds, limp after Ctrl+C, same amount to each side? | |
 | 2 | Connection board V1.0 or V2.0 | |
 | 3 | Battery channels as in the robot file, or swapped? | The servo pair is as in the robot file: 0.1 V without its cells, 7.94 V with them, where the multimeter gave 8.11 V before they went in (0.17 V low, inside the 0.2 V limit). S2 makes no difference to it. The Pi's pair: not tried yet. |
