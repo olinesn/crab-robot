@@ -124,8 +124,8 @@ def ranger_settings():
 
 
 def pings(wanted, busy=False, clock=time.monotonic, sleep=time.sleep, pins=None):
-    """Read the driver as the loop does until it has sent this many pings. -> what came back. The clock and
-    the pins are the driver's, for the tests."""
+    """Read the driver as the loop does until it has sent this many pings, at least one a second. -> what came
+    back. The clock and the pins are the driver's, for the tests."""
     from crab.hardware.ranger import Ranger
     stop = threading.Event()
 
@@ -148,8 +148,6 @@ def pings(wanted, busy=False, clock=time.monotonic, sleep=time.sleep, pins=None)
                 seen[reading["t"]] = reading
             if ranger.pings >= wanted:
                 more += 1
-            if len(took) > 60 * wanted:         # a line that hangs gets one ping a second
-                break
             due = max(due + 0.02, clock())
             sleep(max(0.0, due - clock()))
         sent, why = ranger.pings, ranger.why

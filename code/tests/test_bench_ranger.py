@@ -40,7 +40,7 @@ def folder(tmp_path, monkeypatch):
     (1000, 1800, True), (1000, 1900, True), (100, 100, True),
     (1000, 2200, False),            # 3.4 V
     (10000, 1000000, False),        # nothing to ground but the chip itself
-    (0.3, 100000, False),           # a plain wire
+    (0.3, 100000, False), (0.3, 0.3, False),        # a plain wire
     (5e6, 1e6, False),              # a chip in between, unpowered: with power it can put out 5 V
     (float("inf"), 1800, False),    # no connection found
     (0, 0, False), (1000, 0, False), (float("nan"), 1800, False)])
