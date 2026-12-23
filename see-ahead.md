@@ -1,6 +1,6 @@
 # Seeing ahead: a wide camera, a grid of distances and a lidar
 
-A design, asked for by the owner on 23 December 2026 as the first step of feature 8 in [roadmap.md](roadmap.md) ("More sensors that help the robot move through the world"). **Nothing here is ordered or built.** The owner made six choices the same day; each is marked where it applies. The build's parts are at the end.
+A design, asked for by the owner on 23 December 2026 as the first step of feature 8 in [roadmap.md](roadmap.md) ("More sensors that help the robot move through the world"). **Nothing here is ordered or built.** The owner made nine choices the same day; each is marked where it applies. The build's parts are at the end.
 
 Other files: [sensors.md](sensors.md) (tilt and distance from the kit's own two sensors, whose pattern this follows) · [design.md](design.md) (how the robot is driven, what stops it) · [bench-test.md](bench-test.md) (the bench steps) · [see-ahead-plate.svg](see-ahead-plate.svg) (the lidar's plate, at 1:1)
 
@@ -28,9 +28,12 @@ All on 23 December 2026, in the owner's words where quoted.
 | The 8×8 sensor needs an 86 kB start-up file from its maker, free to pass on but with no source. Accept it as a named exception? | "Yes, named exception" | it is listed by name in [roadmap.md](roadmap.md) |
 | Write the note in the order wide camera, grid, lidar? | "Review the plan first" | an outside review ran before this note was written. Its main finding moved the grid off the head (below) |
 | Should the grid look where the robot walks, or where you look? | "Where the robot walks" | fixed under the head, tilted 30° down; shown in a tile of its own, not over the video |
-| What is on hand? | a soldering iron in use, "a Pico or RP2040 board" (which one: "Not sure yet"), and another Pi camera, given as an Amazon listing (B092Z9M5V3) that could not be opened | boards with bare pads are fine; the small board and the wide camera stay on the list until the drawer is checked |
+| What is on hand? | a soldering iron in use, "a Pico or RP2040 board" (which one: "Not sure yet"), and another Pi camera, given as an Amazon listing (B092Z9M5V3) that could not be opened | boards with bare pads are fine; the small board stays on the list until the drawer is checked |
+| Which lidar: the STL-19P or the RPLIDAR C1? (asked after the deep review of this note) | "STL-19P, as listed" | the parts list, the plate's holes and build part 4 stand as written |
+| May the first build part, which is fed made-up readings only, start before the robot's first walk? | "Wait, trials only" | `CLAUDE.md`'s rule holds: no build part starts before bench steps 1b to 11 have reported back. Only the bench trials run when the parts arrive |
+| What is printed on the spare Pi camera? | "Buy the wide one anyway" | the wide camera stays on the order |
 
-Also offered, and not chosen: the grid on the head, lying over the video; one grid in each place; the lidar first, as in the starting outline; the camera and the grid only, with the lidar left undecided.
+Also offered, and not chosen: the grid on the head, lying over the video; one grid in each place; the lidar first, as in the starting outline; the camera and the grid only, with the lidar left undecided; the RPLIDAR C1; deciding the lidar after S1 is measured; an exception to the rule for build part 1.
 
 ## How the starting outline changed
 
@@ -100,7 +103,7 @@ Facts from each maker's data sheet, read on 23 December 2026. Sources are in [Fa
 - **A plain swap would not be wide.** The program asks for 640×480 and names no sensor mode. By the camera library's own rule the Module 3 would then use its 1536×864 mode, the middle two thirds of the sensor, and the 4:3 picture trims the sides again: about 63° across. Worked out from the library's code; not tried. The cure is a change to `camera.py` (name the 2304×1296 mode, a 16:9 picture, fixed focus) and to the page, whose video box is 4:3 today. It is part 2 of the build, with its own test.
 - **Alternatives:** Arducam's IMX708 boards (100° or 120° across, same driver); fisheye boards on the older OV5647 and IMX219 sensors (155° to 220°), which work with the Pi's own drivers but use the plain lens's colour settings, so corners may be dark or tinted; a USB fisheye camera that makes its own JPEG pictures.
 - **Two cameras at once** work on a Pi 5 from one program, by the camera library's manual. Not needed here: the wide camera takes the kit camera's place and its port.
-- **The owner's own camera** (the Amazon listing) is not identified. If it is a Module 3 Wide, the camera comes off the order.
+- **The owner's own camera** (the Amazon listing) is not identified. The owner chose to buy the wide one anyway; the spare can serve to try two cameras at once.
 
 ### Grid of distances: ST VL53L5CX on a carrier board, read by a small USB board
 
@@ -142,7 +145,7 @@ Facts from each maker's data sheet, read on 23 December 2026. Sources are in [Fa
 | Laser, light, life | 905 nm, Class 1; works to 60,000 lux; 10,000 hours | 905 nm, Class 1; 40,000 lux; life not stated |
 
 - **Why the STL-19P:** 45 g against 110 g at the top of the robot, a dark-target range of 8 m, and a supply range of 4.5 to 5.5 V where the C1 asks for 4.8 V at least. The C1's 800 mA start is more than the 600 mA a Pi 5 gives all its USB ports together on this robot's own supply.
-- **That reason may not last.** If the lidar gets its own 5 V converter on the robot, as [Power](#power) expects, the C1's start current stops mattering. The C1 then has three things for it: it stops on a command, its protocol document names it, and it costs $16 to $27 less. It weighs 65 g more. The lidar is the one part whose choice is still the owner's to make (see [Not decided](#not-decided-not-known-not-measured)).
+- **That reason may not last.** If the lidar gets its own 5 V converter on the robot, as [Power](#power) expects, the C1's start current stops mattering. The C1 then has three things for it: it stops on a command, its protocol document names it, and it costs $16 to $27 less. It weighs 65 g more. The owner was asked with both in front of them and chose the STL-19P on 23 December 2026. If the lidar does get its own converter, the choice can be looked at again before the plate is cut.
 - **What the STL-19P gives up:** with its speed pin at ground it spins whenever it has power. Stopping it needs a signal on that pin, which the grid's small board could give at 3.3 V; how the kit's USB adapter wires the pin is not documented, so the trial looks with a multimeter. Its own development manual was not found: two library projects and one builder's notes say it sends the LD19's packet, whose manual is public.
 - **Its window must be clear all round.** Head, posts, ribbon and cables all stay below the beam, or they show as fixed marks.
 - **Other small ones:** the LD06 (smaller, 42 g, older); the STL-27L (25 m, four times the points, no USB adapter in the box); YDLIDAR's T-mini Plus (840 mA to start); triangulation lidars with lives of 1,500 to 2,200 hours. A lidar with no moving part reaches only 30 cm.
@@ -170,7 +173,7 @@ Prices and stock as each shop's page showed them on 23 December 2026, between 12
 
 | Part | Shop | Price | Stock that day |
 |---|---|---|---|
-| Raspberry Pi Camera Module 3 Wide (check the owner's own camera first) | PiShop.us | $38.50 | in stock |
+| Raspberry Pi Camera Module 3 Wide | PiShop.us | $38.50 | in stock |
 | Pi 5 camera ribbon, 22-pin to 15-pin, 300 mm (check the length against the kit's own ribbon on the head) | Adafruit 5819 | $3.16 | in stock |
 | VL53L5CX carrier, Pololu 3417 | Pololu | $24.95 | 105 |
 | QT Py RP2040 (not needed if the owner's own board serves) | Adafruit 4900 | $9.95 | in stock |
@@ -419,7 +422,7 @@ One throwaway trial per part, each with the Pi alone on its USB supply, the robo
 
 Each part is one session, on its own branch, started on the owner's word. For every part: read `CLAUDE.md` first; tests through the rig lock on the owner's Mac; commit and push at each passing milestone; timing tests on simulated time; at least one test reads a recording made by the real part; nothing on the Pi without asking the bench sitting's session; only open-source libraries; draft pull request, CI Auto-fix, `/architect:review quick` before it is marked ready; the owner merges.
 
-**None of the four starts at once.** `CLAUDE.md` says: "Add nothing that only a simulator can check until bench steps 1b to 11 have reported back." Part 1 is fed pretend readings only, so it waits for those steps unless the owner makes an exception for it by name, as was done for one case in [sensors.md](sensors.md). Part 2 starts after trial A, with the wide camera on the bench. Parts 3 and 4 start from part 1's branch, each after its own trial. The bench trials themselves are not builds: they start when the parts arrive.
+**None of the four starts before the robot has walked.** `CLAUDE.md` says: "Add nothing that only a simulator can check until bench steps 1b to 11 have reported back." Part 1 is fed pretend readings only, and the owner chose on 23 December 2026 to keep the rule for it: "Wait, trials only". So the order is: the bench trials when the parts arrive, which are not builds; then, once bench steps 1b to 11 have reported back, part 1, and part 2 if trial A is done; then parts 3 and 4 from part 1's branch, each after its own trial.
 
 ### Part 1: the second program and the two tiles, with pretend readings
 
@@ -467,8 +470,7 @@ As for tilt and distance ([sensors.md](sensors.md)): both sensors are off in the
 
 ## Not decided, not known, not measured
 
-- **Which lidar.** The STL-19P is listed; the RPLIDAR C1 is the better choice if the lidar gets its own 5 V converter and a motor that stops on a command matters more than 65 g. The plate's three lidar holes and build part 4 follow the choice.
-- **Which camera the owner already has** (the Amazon listing B092Z9M5V3 could not be opened), and **which small board.**
+- **Which camera the owner already has** (the Amazon listing B092Z9M5V3 could not be opened; the wide one is bought anyway), and **which small board.**
 - **Whether anything covers the Pi's camera sockets** on this robot, such as a cooler. The free connectors here are read from the tutorial and the model; nobody has looked at the real board.
 - **The real kit.** Every height here is from the 3D model. To measure once the body and the head are built: the plates' thickness; the cover's hole square (86 mm) and slot widths (3.0 and 4.0 mm); the head's top, level and at its highest (79 and 93 mm above the main plate); the lens's height (31 mm); the highest a knee comes while a foot is lifted (46 to 56 mm, 65 at worst); the main plate above the floor when standing (112 mm); how far the head really tilts; where the camera's ribbon runs with the cover on; the finger's room above the switches; the robot's weight with its cells (about 2.1 kg, from one buyer's review).
 - **The room under the head's tab** for the grid's bracket.
