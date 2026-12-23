@@ -21,6 +21,7 @@
 | `hardware/sim.py` | a pretend body, for running everything with no robot |
 | `watchdog.py` | tells systemd the loop is alive |
 | `../bench/hang_bus.py` | not part of the program: hangs the real bus for a few seconds, for bench step 1k |
+| `../bench/ranger_bench.py` | not part of the program: the ultrasonic sensor's bench checks, which also make its recording. It does nothing until two multimeter readings are safe |
 | `__main__.py` | the command line: run, and the bench commands |
 
 **Phone: [code/web/](code/web/)**, served by the Pi. `app.js` keeps the connection and draws the screen; `intent.js` turns thumbs, keys and a pad into the intent; plus `index.html` and `style.css`. No build step, no outside packages.
@@ -188,6 +189,7 @@ CI runs that script on Debian Bookworm and Trixie too.
 | `test_ranger.py`, `test_ranger_properties.py` | the ultrasonic sensor's driver against a stand-in for the sensor and for the GPIO library: distances, "no echo", a wire off, an echo line that hangs, when it pings, and which pins it never touches |
 | `test_sensors.py`, `test_sensors_properties.py`, `test_sensors_on_a_sick_bus.py`, `test_sense.py` | with stand-in sensors: whatever a sensor does, the servos are sent the same angles; when one is left alone and for how long; that servo power still goes off in time; the `sense` entry; the loop's timing of itself; the `sense` and `check` commands |
 | `test_bench_hang_bus.py` | the script that hangs the robot's real bus (bench step 1k): that it lets go of the line however it ends |
+| `test_bench_ranger.py` | the ultrasonic sensor's bench script: which multimeter readings it calls safe, that it pings nothing before them, and that its recording can be put through the driver again |
 | `test_gamepad.py`, `test_padlink.py`, `test_camera.py`, `test_server.py` | the pad reader (with 37 s recorded from a real pad), asking a pad whether it is still there, the camera, and the server over real HTTP and WebSocket on this computer |
 | `test_model.py`, `test_cli.py`, `test_pi_files.py` | the robot file, the command line (including one run of the whole program), the Pi setup files, and the update script: copying to a folder on this computer, and to a pretend Pi whose program it must not restart unasked |
 | `tests/js/`, `test_app_js.py` | the phone app in a stand-in browser, and the app against the robot's real messages in both directions |

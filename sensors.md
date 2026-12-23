@@ -186,7 +186,7 @@ Chosen once, for the screen and for a later policy. They go into the robot file,
 
 - A key is left out when its sensor is switched off, and is `None` when it is on but has no reading.
 - **A sensor slower than the loop gives its newest reading again until it has another.** The same `t` is the same reading, and counts once.
-- **`raw` of a distance** is three times in nanoseconds: the ping, and the two edges of the echo line. `sense --record` keeps them, so the recording from the bench can be put through the driver again, and shows how long the echo lasts when nothing answers.
+- **`raw` of a distance** is three times in nanoseconds: the ping, and the two edges of the echo line. A recording keeps them, so it can be put through the driver again, and shows how long the echo lasts when nothing answers.
 - The controller keeps the latest in `controller.feedback`. That is where a policy will read it, 50 times a second. Servos that report back will add their own key later.
 
 The state message gains one entry:
@@ -282,9 +282,9 @@ The Pi sits on the robot's board; the legs are not on. A loose board can prove t
 | Tilt against a known angle | tape the board and a phone to the same stiff sheet (a clipboard, a book). Read the phone's own level and the app, at level and at about 10°, 20° and 30° each way, nose and side | within 2° of the phone after taking off the level reading |
 | Distance against a tape measure | a flat book or box, square to the sensor, at 10, 20, 50, 100 and 200 cm | within 1 cm or 3 %, whichever is more. Out of 100 pings at each distance: how many gave no echo, and how many were off by more than 2 cm |
 | A thing it hears poorly | the sensor as it stood on 23 December 2026, facing the thing about 118 cm away; then open space | the share of pings that hear it; the screen holds about 118 cm instead of flickering; open space reads `ahead no echo` |
-| The recordings | `python3 -m crab sense --record` during the tilt and distance checks, with the angles and distances typed in as it goes | `mpu_on_a_pi.json` and `ranger_on_a_pi.json` are committed under `code/tests/data/`, each with a test that reads it |
+| The recordings | the tilt: `python3 -m crab sense --record` during its checks, with the angles typed in as it goes. The distance: `python3 bench/ranger_bench.py`, see below | `mpu_on_a_pi.json` and `ranger_on_a_pi.json` are committed under `code/tests/data/`, each with a test that reads it |
 
-**The distance recording is written by part 3's bench script,** `ranger_bench.py`, not by `sense --record`: it takes its readings from the real driver, keeps each one whole with its `raw` times, and sorts them by tape distance. So pings with no answer at all are counted too. The test that reads the file puts the recorded edge times back through the same driver.
+**The distance recording is written by part 3's bench script,** [code/bench/ranger_bench.py](code/bench/ranger_bench.py), not by `sense --record`. The script's first lines say how to use it and what the file looks like. It takes its readings from the real driver, keeps each one whole with its `raw` times, and sorts them by tape distance. So pings with no answer at all are counted too. The test that reads the file puts the recorded edge times back through the same driver.
 
 **After the legs are on** (the bench sitting adds these to its checklist; they are not this design's to run):
 
