@@ -1,6 +1,6 @@
 # A calibration step of the robot's own
 
-A design, written on 23 December 2026, changed the same day after a deep review, and approved in its three choices by the owner that day ("The owner's choices"). **Nothing here is built, and nothing here has run on the robot:** it has no legs yet. Calibration is the one step that still needs Freenove's code ([roadmap.md](roadmap.md), "All necessary code open source and shareable"). This file says how the program does it by itself, how that is proved on the built robot, and how the build is split.
+A design, written on 23 December 2026, changed the same day after a deep review, and approved in its three choices by the owner that day ("The owner's choices"). **Nothing here is built, and nothing here has run on the robot:** it has no legs yet, and on 23 December 2026 the first loose servo to get power did not move (cause open, bench step 1i). Calibration is the one step that still needs Freenove's code ([roadmap.md](roadmap.md), "All necessary code open source and shareable"). This file says how the program does it by itself, how that is proved on the built robot, and how the build is split.
 
 ## The design in a few lines
 
@@ -24,7 +24,7 @@ Read on 23 December 2026 from Freenove's code (`Code/Server/control.py`, `Code/C
 - **The paper** is a drawing at 1:1 for A2 paper, with a 100 mm bar to check the print. It shows the body's outline and six dots of 6 mm. Each dot is 140.0 mm from its hip. The dots are within 0.5 mm of where our robot file puts the feet (their corner hips are drawn at 93.8 mm and 35.9°; ours are 94 mm and 36°).
 - **The body rests low over the paper and the feet touch it,** judged from their photo. Nothing fixes the body or the height of the feet: both are by eye.
 - **The tutorial gives no tolerance** and doesn't say what to do with a leg that is far off. Its picture of the window shows corrections of up to 45 mm, which work out to 12 to 27° at the knee on the four legs worked out. Whether that was a finished calibration is not known.
-- **Their server needs what their installer puts on the Pi.** `Code/setup.py` rewrites `/boot/firmware/config.txt`, switches SPI on and switches the camera's automatic detection off ([bench-test.md](bench-test.md), step 1c). Their client has not been tried on the owner's computer (step 1g).
+- **Their server needs what their installer puts on the Pi.** `Code/setup.py` rewrites `/boot/firmware/config.txt`, switches SPI on and switches the camera's automatic detection off ([bench-test.md](bench-test.md), step 1c). Their client opened its window on the owner's computer on 23 December 2026 (step 1g); it has not connected to anything yet.
 - **The head takes no part.**
 - **The servo in their photo is marked MG996R.** That type has 25 teeth on its shaft, so a horn can be moved in steps of 14.4°. Check the mark on this kit's servos.
 
@@ -63,7 +63,7 @@ Read on 23 December 2026 from Freenove's code (`Code/Server/control.py`, `Code/C
 
 **The steps:**
 1. Tape the sheet to the table. Lay the robot on it, belly down, lined up on the outline, legs spread. Draw round the body with the pencil, so that a shift shows.
-2. The owner says "go" in chat, with a hand near switch S2. Then, in the terminal on the Pi: `python3 -m crab calibrate --hips 27` (their own number).
+2. **Switch S2 is off. Run `python3 -m crab release`,** so that no old signal is left in the servo boards. The owner says "go" in chat. **Then S2 goes on,** with a hand staying near it, and only then, in the terminal on the Pi: `python3 -m crab calibrate --hips 27` (their own number).
 3. The command reads the cells as `pose` does, says what is about to move, and waits for Enter. Then the servos get power one after another, and every foot goes level with its hip, as in Freenove's tool: on a well-built robot that is 20 to 27 mm above the sheet.
 4. **For each leg:** press its number, 1 to 6. Its foot hops up 10 mm and back, so that it is clear which one moves.
    - `d` lowers the foot 1 mm, `u` raises it; Page Down and Page Up move 5 mm. Lower it until the strip of paper under the tip is just caught: it drags but pulls out.
@@ -160,7 +160,12 @@ Calibration: Freenove Big Hexapod (FNK0052). Hips 27 mm above the sheet. Servo c
 
 **How the owner stops it:** `q`, Ctrl+C once, closing the terminal, and switch S2, which works whatever the software does.
 
-**"Lets go" means, every time:** the servo supply is switched off and every channel of both servo boards is set to send no signal. It does not count on the supply staying off once the command has ended: with no signal a servo is limp whether or not it has power. `calibration.json` is untouched unless `s` was confirmed.
+**The program can't see switch S2.** On this board the cells' reader sits ahead of the switch: with S2 off it still read 7.9 V (measured by the bench sitting on 23 December 2026). So with S2 off the command goes ahead as if the servos had power, and takes nudges. When S2 then comes on, all 18 leg servos jump at once to where they were told, under the owner's hands. The rules, the same as for `pose` and `joint`:
+- **S2 is on before the command is told to move,** which is before Enter. The line that asks for Enter says so.
+- **S2 never goes on while the command holds.**
+- **After S2 was switched off in an emergency:** end the command, run `python3 -m crab release`, and only then switch S2 on again.
+
+**"Lets go" means, every time:** the servo supply is switched off and every channel of both servo boards is set to send no signal. It does not count on the supply staying off once the command has ended: on this board the supply comes back by itself 5 to 23 s after a program has ended (measured by the bench sitting on 23 December 2026). With no signal a servo is limp whether or not it has power. `calibration.json` is untouched unless `s` was confirmed.
 
 **Every input against every phase:**
 
@@ -174,14 +179,15 @@ Calibration: Freenove Big Hexapod (FNK0052). Hips 27 mm above the sheet. Servo c
 | The terminal goes (window closed, ssh lost) | ends | lets go, as `pose`: at once for a closed window, about 16 s for lost Wi-Fi | the same | the same |
 | Started without a terminal (`ssh pi '…'`), or without `--hips` | refuses to start | — | — | — |
 | Cells can't be read | not moving, as `pose` | — | one missed reading: nothing. 2 s: says so. 10 s (`unread_sit_s`): **lets go** | the same |
-| Cells read about 0 (S2 off) | not moving, as `pose` | counts as no reading | counts as no reading | the same |
+| Cells read about 0 (their holder unplugged, or no cells in) | not moving, as `pose` | counts as no reading | counts as no reading | the same |
+| Switch S2 is off | **not noticed:** the command asks for Enter and goes on as if the servos had power | not noticed | not noticed: nudges are taken and nothing moves. Switching S2 on now makes every servo jump at once. **End the command first** | not noticed |
 | One low reading (a dip) | averaged, as `pose` | averaged | averaged over 3 s: nothing | nothing |
 | The first reading after a gap | — | — | joins the average where it left off, as in the robot program | the same |
 | Cells low | says so, goes on | — | says so once, goes on | goes on |
 | Cells flat (averaged) | not moving, as `pose` | — | **lets go**; won't start again until they are charged | saves first, then lets go |
 | A reading stuck on one value | can't be told from steady cells. Nothing notices, as in the robot program. The 5 minutes without a key bound it | | | |
 | One servo message fails | — | the next one tries again | the next one tries again | the same |
-| Servo messages keep failing, or one never comes back (a hung I2C bus), or a board resets itself | — | by the board driver's own rule, not a figure of this command's: once servo messages have failed for 0.25 s without a break, or a board has reset itself, the driver gives an error and the command lets go. Servo power is then off within 0.5 s of the fault, because the command sends its angles at least ten times a second, also when nothing changes. The owner agreed to that rule on 23 December 2026; it is on the branch `claude/bus-time-out-620a0a`, not yet on `main`. **S2 is quicker** | the same | the same |
+| Servo messages keep failing, or one never comes back (a hung I2C bus), or a board resets itself | — | by the board driver's own rule, not a figure of this command's: once servo messages have failed for 0.25 s without a break, or a board has reset itself, the driver gives an error and the command lets go. Servo power is then off within 0.5 s of the fault, because the command sends its angles at least ten times a second, also when nothing changes. The owner agreed to that rule on 23 December 2026. **It is being built in another session and is on no commit yet;** today's driver counts 25 failed messages instead. **Until it is there, and always: S2 is quicker** | the same | the same |
 
 **The one place this differs from `pose`:** with flat cells, or no reading for 10 s, `pose` keeps holding, because letting go could drop a robot that stands. `calibrate` lets go, because the robot lies on its belly and the most that can drop is a corner, by under 20 mm. It is a new rule for a new command; no rule of the robot program or of `pose` changes. The coordinator read this table on 23 December 2026 and had no objection.
 
@@ -236,11 +242,11 @@ One sitting, with the legs on. The owner chose on 23 December 2026 to run Freeno
 - **The step is proved** when checks 1, 2 and 3 pass. From then on calibrating this kit needs nothing from Freenove.
 - **Check 1 alone is not proof:** both ends of it are this program. Check 2 brings in a ruler at poses the calibration never saw, and check 3 a second program.
 
-**To measure this week, with the one loose servo** (the sitting's step 1i; it uses `joint`, so nothing new is needed, and takes about five minutes). The limits above lean on it:
+**To measure with one loose servo, as soon as one moves** (the sitting's step 1i; it uses `joint`, so nothing new is needed, and takes about five minutes). **It can't be done yet:** on 23 December 2026 neither head servo moved, with this program or with Freenove's, and the cause is open. The build doesn't wait for it: the limits above come from R, which is measured in the leg week. What it settles is whether 1 mm is the right size for a nudge, and whether a second point per leg is needed:
 - Fix a straw or skewer of about 150 mm to the servo's arm, with a ruler behind its tip.
 - `joint head.pan 0`, then `0.5`, `1`, `1.5`, `2`, and back down the same way. Does the tip move at every half degree (about 1.3 mm)? Does it come back to where it began, and if not, how far off?
 - `joint head.pan -90`, then `90`. Is the swing 180°, measured with a protractor or a folded sheet of paper?
-- If the swing is more than about 5 % off 180°, a second point per leg has to be designed before the build.
+- If the swing is more than about 5 % off 180°, a second point per leg has to be designed and added to the command before the leg week's check can be relied on.
 
 ## When to build
 Nothing here can run on the robot before the legs are on. `CLAUDE.md` says to add nothing that only a simulator can check until bench steps 1b to 11 have reported back. **The owner chose A on 23 December 2026.**
@@ -315,7 +321,8 @@ Each part is a brief for a fresh build session (Opus at Extra), on its own branc
 - A new `code/crab/calibrate.py` holds everything that needs no terminal and no robot: the six points, a nudge and its limits, the offsets after it, which legs are marked right. It takes the keys, the clock and the body as things handed in.
 - `code/crab/__main__.py` gets the command: `--hips` (required), `--fresh`, `--sim`, the Enter before power, the terminal in a mode where Ctrl+C still works, the screen, and letting go on every ending.
 - **`pose` and `joint` are not touched.** The command has its own holding loop, which reads the cells the way `_hold_until_told` does and differs in one thing: it lets go on flat cells or a lost reading. The two loops are made one only after bench steps 4 to 9 have passed on the robot.
-- **A hung or failing servo board:** the rule lives in the board driver (`write_servos` in `code/crab/hardware/pi.py`) on the branch `claude/bus-time-out-620a0a`. Start from that branch, or from `main` once it is there. The holding loop calls `write_servos` at least every 0.1 s, also when no angle changes: at `pose`'s 0.5 s the power would be cut after a second or more. When `write_servos` gives its error, let go with `hw.close()`, which also keeps servo power off after the command has ended. One message on a hung bus can take 0.3 s at worst, so the screen and the keys must not wait on it for longer than that. A test: with a stand-in bus that hangs, power is off within 0.5 s on the handed-in clock.
+- **A hung or failing servo board:** the owner agreed on 23 December 2026 to a rule in the board driver (`write_servos` in `code/crab/hardware/pi.py`), which another session is building on the branch `claude/bus-time-out-620a0a`. **On that day it was on no commit yet.** Milestone 2 starts from the pull request that has it, or from `main` once it is there: look in `pi.py` for the 0.25 s rule before relying on it. The holding loop calls `write_servos` at least every 0.1 s, also when no angle changes: at `pose`'s 0.5 s the power would be cut after a second or more. When `write_servos` gives its error, let go with `hw.close()`. One message on a hung bus can take 0.3 s at worst, so the screen and the keys must not wait on it for longer than that. A second pull request of that session keeps servo power off after a program has ended when a board can't be told to stop; until it is merged, the power comes back 5 to 23 s after the command ends. A test: with a stand-in bus that hangs, power is off within 0.5 s on the handed-in clock.
+- **Switch S2:** the program can't see it ("Safety"). The line that asks for Enter says that S2 must be on already. No test pretends the command notices S2: on the pretend robot a servo supply that is off looks exactly like one that is on.
 - **The safety table above is the specification.** Every cell of it gets a test.
 - **Tests:** every cell of the table, on the pretend robot with keys and time handed in; a leg not marked right is never saved, and a saved leg is never changed by saving another; no run of keys can pass the limits, and no nudge moves a servo by more than a step allows (Hypothesis); `--sim` writes nothing; with a real pseudo-terminal: Ctrl+C, a closed terminal and a held key each end with every channel sent "no signal", the supply off and the terminal put back as it was; the file it saves is read by the real `RobotModel.load`.
 - **Documents:** `software.md` (the commands); `bench-test.md` (ask first): the check as steps and its rows in the table, and in step 6 that `rest_height_mm` is 0 when the z values of step 5 lie near minus the measured height, and the measured height when they lie near 0; `CLAUDE.md` (`calibrate` in the "go" rule); `roadmap.md` (the calibration row).
@@ -349,7 +356,7 @@ Put to the owner on 23 December 2026 with the recommendation first, and answered
 
 Proposed without asking, and easy to turn round: the keyboard first and the pad later; the kit's own sheet now and part B later.
 
-**Still open:** whether the owner spends five minutes this week on the loose servo ("To measure this week" above). The bench sitting's session has the steps.
+**Still open:** the measurement with a loose servo ("To measure with one loose servo" above). It waits until a servo moves at all: on 23 December 2026 none did, cause open (the bench sitting's pull request 27). The steps are in this file; the bench sitting's session was asked to add them to step 1i.
 
 ## Sources
 
