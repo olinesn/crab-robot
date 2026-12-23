@@ -189,7 +189,7 @@ Calibration: Freenove Big Hexapod (FNK0052). Hips 27 mm above the sheet. Servo c
 | One servo message fails | — | the next one tries again | the next one tries again | the same |
 | Servo messages keep failing, or one never comes back (a hung I2C bus), or a board resets itself | — | by the board driver's own rule, not a figure of this command's: once servo messages have failed for 0.25 s without a break, or a board has reset itself, the driver gives an error and the command lets go. Servo power is then off within 0.5 s of the fault, because the command sends its angles at least ten times a second, also when nothing changes. The owner agreed to that rule on 23 December 2026. **It is being built in another session and is on no commit yet;** today's driver counts 25 failed messages instead. **Until it is there, and always: S2 is quicker** | the same | the same |
 
-**The one place this differs from `pose`:** with flat cells, or no reading for 10 s, `pose` keeps holding, because letting go could drop a robot that stands. `calibrate` lets go, because the robot lies on its belly and the most that can drop is a corner, by under 20 mm. It is a new rule for a new command; no rule of the robot program or of `pose` changes. The coordinator read this table on 23 December 2026 and had no objection.
+**The one place this differs from `pose`:** with flat cells, or no reading for 10 s, `pose` keeps holding, because letting go could drop a robot that stands. `calibrate` lets go, because the robot lies on its belly and the most that can drop is a corner, by under 20 mm. It is a new rule for a new command; no rule of the robot program or of `pose` changes. The coordinator read this table as it stood at about 7:50 AM on 23 December 2026, and had no objection to it or to this rule. Three rows changed after that, and the steward was told for the coordinator: the row for a hung or failing servo board (the coordinator's own point), the row "cells read about 0", and the new row "switch S2 is off", which the program does not notice.
 
 ## What depends on this kit's shape
 
@@ -356,7 +356,7 @@ Put to the owner on 23 December 2026 with the recommendation first, and answered
 
 Proposed without asking, and easy to turn round: the keyboard first and the pad later; the kit's own sheet now and part B later.
 
-**Still open:** the measurement with a loose servo ("To measure with one loose servo" above). It waits until a servo moves at all: on 23 December 2026 none did, cause open (the bench sitting's pull request 27). The steps are in this file; the bench sitting's session was asked to add them to step 1i.
+**Still open:** the measurement with a loose servo ("To measure with one loose servo" above). It waits until a servo moves at all: on 23 December 2026 none did, cause open (the bench sitting's pull request 27). The steps are in this file. The bench sitting's session was asked on 23 December 2026 for the measurement, and then to add its steps to step 1i; its pull request 27 did not have them that day.
 
 ## Sources
 
