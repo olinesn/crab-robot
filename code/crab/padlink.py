@@ -2,14 +2,14 @@
 
 An Xbox pad speaks only when something on it changes. Held as still as a person can, a real one was
 silent for 18 seconds (22 December 2026), so silence alone doesn't mean that it is out of range. Linux
-notices a lost pad by itself, but only after about 3 seconds, and the robot would walk on until then.
+notices a lost pad by itself, but only after 3 seconds or more (7.6 once), and the robot would walk on until then.
 
 So while a stick is held and the pad is silent, PadReader has the pad asked something over Bluetooth
 that it must always answer: its product number, which every Bluetooth LE game pad has. A real pad
 answers in about 20 ms.
 
 Only a pad paired to the robot can be asked. Python's D-Bus library talks to Bluetooth for us; without
-it, or with a pad that never answers, nothing here ever says the pad is gone, and Linux's 3 seconds count.
+it, or with a pad that never answers, nothing here ever says the pad is gone, and it is left to Linux.
 """
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ PRODUCT_NUMBER = "00002a50-0000-1000-8000-00805f9b34fb"     # "PnP ID" in the Bl
 DEVICE, CHARACTERISTIC = "org.bluez.Device1", "org.bluez.GattCharacteristic1"
 ASK_EVERY_S = 0.25
 ANSWER_WAIT_S = 0.5     # a real pad's slowest answer of 865 took 0.05 s. Short enough that one miss doesn't stop the walk
-SLOW = "if it is lost, the robot stops only after about 3 s"
+SLOW = "if it is lost, the robot stops only after 3 s or more"
 
 
 def find_question(objects, address):

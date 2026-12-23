@@ -175,12 +175,13 @@ enforce = true             # false = show the readings, and warn when there are 
 deadman_s = 0.5            # no message from whoever is driving for this long = sticks released
 idle_sit_s = 120           # nobody touching anything for this long = sit down and relax the servos
 pad_quiet_s = 1.5          # a game pad that is gone (out of radio range, no power) keeps its last stick
-                           # position for about 3 s, until Linux notices. So, with a stick held:
+                           # position for 3 s or more, until Linux notices. So, with a stick held:
                            # - pad paired to the Pi: no news from it and no answer when it is asked
                            #   for this long = sticks released (crab/padlink.py)
                            # - pad paired to a phone: no news for this long = sticks released. A pad
                            #   held very still sends no news either, so the walk may stutter there.
-                           # 0 turns both off.
+                           # 0 turns both off. A pad paired to the Pi that comes back with a stick
+                           # held still waits until it is let go once.
 
 [control]
 rate_hz = 50

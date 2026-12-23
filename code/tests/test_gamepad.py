@@ -313,6 +313,8 @@ class ReaderRig:
 
 FORWARD_PUSH = [Event(EV_ABS, ABS_Y, 0)]
 WOBBLE = [Event(EV_ABS, ABS_X, 32900)]           # the thumb shifts a hair: still inside the dead zone
+LET_GO = [Event(EV_ABS, ABS_X, 32767), Event(EV_ABS, ABS_Y, 32767)]
+A_MOMENT = [None] * 4                            # 0.25 s: with the wake-up before it, long enough to count as let go
 
 
 def test_reader_passes_on_buttons_and_sticks(model, monkeypatch):
@@ -369,14 +371,24 @@ def test_a_silent_pad_that_answers_drives_on_and_is_asked_only_while_a_stick_is_
 def test_a_held_stick_with_no_news_and_no_answer_is_taken_as_let_go(model, monkeypatch):
     """Out of radio range, a pad says nothing and Linux keeps its last stick position for 3 seconds."""
     silence = [None] * 40                                           # 2.5 s
-    rig = ReaderRig(model, monkeypatch, [FORWARD_PUSH] + silence + [WOBBLE, None, None],
+    rig = ReaderRig(model, monkeypatch, [FORWARD_PUSH] + silence + [WOBBLE, None, None, LET_GO] + A_MOMENT + [FORWARD_PUSH, None],
                     answers=lambda at: at < 0.05).run(monkeypatch)  # it answered once, then it was gone
     pushed_at = rig.sent[0][0]
     walking = [t - pushed_at for t, i in rig.sent[:41] if i.active]
     stopped = [t - pushed_at for t, i in rig.sent[:41] if not i.active]
     assert max(walking) == pytest.approx(1.5, abs=STEP_S), "keeps going for pad_quiet_s"
     assert min(stopped) > max(walking) and len(stopped) > 10, "then stops, and stays stopped"
-    assert all(i.active for _, i in rig.sent[41:]), "back in range: the first sign of life and it drives again"
+    assert [i.active for _, i in rig.sent[41:]] == [False] * 8 + [True, True, True], \
+        "back in range with the stick still held: it stands still until the stick is let go once"
+
+
+def test_a_pad_that_only_answers_again_waits_for_its_stick_to_be_let_go_too(model, monkeypatch):
+    """Lost for a moment at the edge of its range, and Linux never noticed. The stick was held all along."""
+    held = [None] * 80                                              # 5 s
+    rig = ReaderRig(model, monkeypatch, [FORWARD_PUSH] + held + [LET_GO] + A_MOMENT + [FORWARD_PUSH, None],
+                    answers=lambda at: at < 0.05 or at > 2.5).run(monkeypatch)
+    assert rig.sent[0][1].active and not any(i.active for _, i in rig.sent[30:86]), "answering is not letting go"
+    assert [i.active for _, i in rig.sent[86:]] == [True, True, True]
 
 
 def test_a_pad_lost_after_answering_for_a_while_stops_the_walk_just_as_soon(model, monkeypatch):
@@ -402,11 +414,91 @@ def test_a_thumb_that_keeps_moving_never_trips_it(model, monkeypatch):
     assert all(i.forward == pytest.approx(1.0, abs=1e-3) for _, i in rig.sent)
 
 
-def test_a_stick_already_held_as_the_pad_connects_counts(model, monkeypatch):
-    rig = ReaderRig(model, monkeypatch, [None, None])
-    rig.pads[0].held = {ABS_Y: 0}                                   # pushed forward before Linux saw the pad
+@pytest.mark.parametrize("axis,held,at_rest", [(ABS_Y, 0, 32767), (ABS_Z, 65535, 32767), (ABS_GAS, 1023, 0)],
+                         ids=["left stick", "right stick", "trigger"])
+@pytest.mark.parametrize("settings", [{}, {"pad_quiet_s": 0}], ids=["", "quiet rule off"])
+def test_what_is_held_as_the_pad_connects_drives_only_after_it_was_let_go(model, monkeypatch, axis, held, at_rest, settings):
+    """A robot that stopped because its pad was lost must not set off by itself when the pad is back."""
+    script = [None, None, [Event(EV_ABS, axis, at_rest)]] + A_MOMENT + [[Event(EV_ABS, axis, held)], None]
+    rig = ReaderRig(model, monkeypatch, script, **settings)
+    rig.pads[0].held = {axis: held}
     rig.run(monkeypatch)
-    assert [i.forward for _, i in rig.sent] == pytest.approx([1.0] * len(rig.sent), abs=1e-3) and rig.sent
+    assert [i.active for _, i in rig.sent] == [False] * 7 + [True, True, True]
+
+
+@pytest.mark.parametrize("known", [True, False], ids=["its position is known at once", "it has yet to report"])
+def test_a_real_pad_back_in_range_with_its_stick_rolling_waits_until_it_is_let_go(model, monkeypatch, known):
+    """Until this rule, the pretend robot walked on 0.1 s after this pad was back (22 December 2026)."""
+    events = REAL_PAD["back_in_range"]
+    let_go = max(at for at, kind, code, value in events if abs(value - 32767.5) > DEADZONE * 32767.5)
+    assert let_go > 30
+    script = []
+    for wake in range(int(events[-1][0] / STEP_S) + 1):
+        due = [Event(*event) for at, *event in events if wake <= at / STEP_S < wake + 1]
+        script.append(due or None)
+    if not known:                                    # then its first report brings every axis that isn't at 0
+        first = next(n for n, due in enumerate(script) if due)
+        script[first] = script[first] + [Event(EV_ABS, ABS_Z, 32735), Event(EV_ABS, ABS_RZ, 31997)]
+    rig = ReaderRig(model, monkeypatch, [FORWARD_PUSH, None, GONE], script + [FORWARD_PUSH, None])
+    rig.pads[1].held = {ABS_X: events[0][3], ABS_Y: events[1][3]} if known else dict.fromkeys(KERNEL, 0)
+    rig.run(monkeypatch)
+    before, back = [i for _, i in rig.sent[:2]], [i for _, i in rig.sent[2:]]
+    assert all(i.active for i in before)
+    assert len(back) == len(script) + 3 and not any(i.active for i in back[:-3]), "however long it rolls"
+    assert all(i.forward == pytest.approx(1.0, abs=1e-2) for i in back[-3:]), "let go, then pushed: it drives"
+
+
+@pytest.mark.parametrize("axes", [KERNEL, XPADNEO], ids=LAYOUTS)
+def test_a_position_the_pad_has_not_reported_is_not_taken_for_let_go(model, monkeypatch, axes):
+    """Linux has 0 for every axis until the pad's first report. In one layout that is a full push, in the
+    other the middle: neither says where the stick is."""
+    lo, hi = axes[ABS_Y]
+    held, middle = [Event(EV_ABS, ABS_Y, lo)], [Event(EV_ABS, code, (lo + hi) // 2) for code in (ABS_X, ABS_Y)]
+    others = [Event(EV_ABS, code, 0 if code in (ABS_GAS, ABS_BRAKE) or (axes is XPADNEO and code in (ABS_Z, ABS_RZ))
+                    else sum(axes[code]) // 2) for code in axes if code not in (ABS_X, ABS_Y)]
+    script = [None] * 20 + [held + middle[:1] + others, None, middle] + A_MOMENT + [held, None]
+    rig = ReaderRig(model, monkeypatch, script)
+    rig.pads[0].axes, rig.pads[0].held = axes, dict.fromkeys(axes, 0)
+    rig.run(monkeypatch)
+    assert [i.active for _, i in rig.sent] == [False] * 27 + [True, True, True]
+
+
+def test_a_held_stick_rolled_through_its_middle_is_not_let_go(model, monkeypatch):
+    """Rolled in circles by hand, a real stick was in its middle for up to 0.12 s at a time
+    (22 December 2026)."""
+    through = [LET_GO, None, FORWARD_PUSH, None]                    # in its middle for 0.125 s each time
+    rig = ReaderRig(model, monkeypatch, [None] + through * 5 + [LET_GO] + A_MOMENT + [FORWARD_PUSH, None])
+    rig.pads[0].held = {ABS_Y: 0}
+    rig.run(monkeypatch)
+    assert [i.active for _, i in rig.sent] == [False] * 26 + [True, True, True]
+
+
+def test_buttons_already_down_as_the_pad_connects_are_no_presses_except_stop(model, monkeypatch):
+    """As on the phone's page: a pocket that presses A must not stand the robot up."""
+    down = [Event(EV_KEY, code, 1) for code in (BTN_SOUTH, BTN_TR, BTN_EAST)]
+    rig = ReaderRig(model, monkeypatch, [None, down, [Event(EV_KEY, BTN_SOUTH, 0)], [Event(EV_KEY, BTN_SOUTH, 1)]])
+    rig.pads[0].held = dict.fromkeys(KERNEL, 0)                     # it has yet to report
+    rig.run(monkeypatch)
+    assert list(rig.controller._commands) == [("stop", None), ("toggle", None)], "STOP at once, A from its next press"
+
+
+def test_buttons_work_while_a_held_stick_is_waited_for(model, monkeypatch):
+    rig = ReaderRig(model, monkeypatch, [[Event(EV_KEY, BTN_SOUTH, 1)], [Event(EV_KEY, BTN_EAST, 1)]])
+    rig.pads[0].held = {ABS_Y: 0}
+    rig.run(monkeypatch)
+    assert list(rig.controller._commands) == [("toggle", None), ("stop", None)]
+    assert not any(i.active for _, i in rig.sent)
+
+
+def test_the_log_says_why_a_held_stick_does_nothing_and_when_it_works_again(model, monkeypatch, caplog):
+    caplog.set_level("INFO", "crab.gamepad")
+    rig = ReaderRig(model, monkeypatch, [None, None, LET_GO] + A_MOMENT + [FORWARD_PUSH, None, LET_GO, None])
+    rig.pads[0].held = {ABS_Y: 0}
+    rig.run(monkeypatch)
+    assert caplog.text.count("ignored until it is let go") == 1 and caplog.text.count("let go: they drive again") == 1
+    caplog.clear()
+    ReaderRig(model, monkeypatch, [None, FORWARD_PUSH, None, LET_GO]).run(monkeypatch)
+    assert "let go" not in caplog.text, "nothing to say about a pad that connects at rest"
 
 
 def test_with_two_pads_connected_the_second_is_let_go(model, monkeypatch):

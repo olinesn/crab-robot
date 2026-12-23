@@ -11,6 +11,9 @@
   D-pad up / down       body higher / lower
   press the right stick head back to the middle
 
+A pad that connects, or was lost with a stick held, drives only once its sticks and triggers have been
+let go: a robot that stopped because its pad was gone must not set off by itself. Buttons always work.
+
 PadMap turns raw pad events into an Intent and button commands, and does no I/O, so it is
 tested on any computer. PadReader is the thread that finds a pad and feeds it events.
 
@@ -53,6 +56,7 @@ BUTTONS = {
 DEADZONE = 0.12      # share of full stick travel ignored around the middle
 TRIGGER_SLACK = 0.05 # a trigger that doesn't rest at exactly zero must not count as held
 SEND_EVERY_S = 0.05
+LET_GO_S = 0.25      # at rest for this long is let go; a stick rolled through its middle is not
 ASK_AFTER_S = 0.3    # a held stick that says nothing for this long: ask the pad if it is still there
 
 
@@ -199,6 +203,12 @@ class PadReader(threading.Thread):
                     dev.set_absinfo(code, fuzz=0)
                 except Exception as e:
                     log.debug("could not ask the pad for small changes: %s", e)
+        # Linux has 0 for every axis until the pad's first report, and that says nothing about where
+        # the sticks are. Any other number came from the pad.
+        reported = any(info.value for _, info in axes)
+        waiting = pad.intent().active or not reported     # for the sticks to be let go once
+        told = False                                      # ...and the log says so
+        rest = None                                       # since when they have been at rest while waited for
         sent = 0.0
         heard = self.clock()                              # when the pad last said anything at all
         quiet = False
@@ -212,9 +222,13 @@ class PadReader(threading.Thread):
                     events = []
                 for e in events:
                     for name, value in pad.event(e.type, e.code, e.value):
-                        self.controller.command(name, value)
+                        # a button in the first report was down before the pad was here: no press.
+                        # STOP always counts. (The phone's page does the same: padCommands in intent.js)
+                        if reported or name == "stop":
+                            self.controller.command(name, value)
                 if events:
                     heard = self.clock()
+                    reported = True
             now = self.clock()
             if now - sent >= SEND_EVERY_S:
                 sent = now
@@ -231,10 +245,24 @@ class PadReader(threading.Thread):
                     link.want()
                 was_quiet, quiet = quiet, answers and intent.active and now - heard > self.quiet_s
                 if quiet:
-                    intent = NEUTRAL
+                    waiting = True
                     if not was_quiet:
                         log.warning("no news and no answer from the pad for %.1f s with a stick held: "
                                     "treating it as let go", self.quiet_s)
+                if quiet or intent.active or not reported:
+                    rest = None
+                elif waiting:
+                    rest = now if rest is None else rest
+                    if now - rest >= LET_GO_S:
+                        waiting = False
+                        if told:
+                            told = False
+                            log.info("the pad's sticks were let go: they drive again")
+                if waiting and intent.active:
+                    intent = NEUTRAL
+                    if reported and not quiet and not told:
+                        told = True
+                        log.info("the pad is here with a stick or trigger held: ignored until it is let go")
                 self.controller.submit("pad", intent, now)
                 self._rumble(evdev, dev)
 
