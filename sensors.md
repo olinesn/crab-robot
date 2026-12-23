@@ -236,7 +236,7 @@ The Pi sits on the robot's board; the legs are not on. A loose board can prove t
 - **Servo switch S2 stays off for every check in this section.** Whether a servo has power when no program holds the power pin is still an open question (bench step 1h measures it), and a servo is plugged in this week. With S2 off the question doesn't arise.
 - The second folder gets a `local.toml` of its own: the PIN line copied from `~/crab-robot`, the two sensors switched on, and `time_loop = true`.
 - **The robot program is stopped for these runs,** or its camera is free: only one program can have the camera, and a timing run whose video isn't playing is the flattering case again. So before a timing run counts, the video is seen playing on the phone. From bench step 9 on, the program starts at every boot, and stopping it then waits for the owner's "go".
-- **Before the ultrasonic sensor is pinged again, one reading with a multimeter,** everything unpowered: the ohms between the board's ECHO pin and pin 15 of the Pi's header (GPIO22). A kilohm or more means the board lowers the sensor's 5 V echo before it reaches the Pi. Near 0 means the echo arrives at 5 V, on a pin made for 3.3 V: the sensor then stays unplugged until it has a divider, unless the owner decides to go on as the kit is wired. The sensor has answered about a hundred pings so wired, which doesn't show the pin is within its rating.
+- **Before the ultrasonic sensor is pinged again, two readings with a multimeter,** everything unpowered: the ohms from the board's ECHO pin to pin 15 of the Pi's header (GPIO22), call it R1, and from pin 15 to ground, R2. The board lowers the sensor's 5 V echo to a safe level only if both resistors are there and R2 is no more than about 1.9 times R1: the pin then gets 3.3 V or less. One resistor in the line and none to ground lowers nothing, because the pin draws next to no current. If the Pi on the header makes R2 hard to read, measure with the board lifted off. Any other result (R1 near 0, no R2, a chip in between, a reading that won't settle) counts as not shown: the sensor then stays unplugged until it has a divider, unless the owner decides to go on as the kit is wired. The sensor has answered about a hundred pings so wired, which doesn't show the pin is within its rating.
 - Only one session uses the Pi at a time, and the bench sitting comes first.
 
 **Two trials came first,** before any build session: a throwaway script, run once on the Pi by the bench sitting on 23 December 2026, with the robot program stopped and no servo plugged in.
@@ -350,7 +350,7 @@ For every part: read `CLAUDE.md` first. The fix for a hung I2C bus (branch `clau
 - **Goal:** the real distance on the screen, from calls that never wait.
 - **Files:** `code/crab/hardware/ranger.py`, new; its name in its slot; `python3-libgpiod` in `setup_pi.sh`; tests with a stand-in for the pins; and in `roadmap.md`, the open-code table's line for trying the ultrasonic sensor, which names gpiozero today and should name `python3 -m crab check` on libgpiod.
 - **Tests:** the ultrasonic sensor's row above; `close()` frees the pins.
-- **Bench check:** first the multimeter reading between ECHO and pin 15, before any ping. Then its rows of the hands-off batch (the chips answer, no reading, the loop lines with this sensor on), then its rows of the owner's visit.
+- **Bench check:** first the two multimeter readings (ECHO to pin 15, pin 15 to ground), before any ping. Then its rows of the hands-off batch (the chips answer, no reading, the loop lines with this sensor on), then its rows of the owner's visit.
 - **Done:** tests green, the bench rows have their numbers, and `ranger_on_a_pi.json` is committed with the test that reads it.
 
 ### Together
@@ -360,7 +360,7 @@ When parts 2 and 3 are green, one of the two sessions makes a branch that merges
 ## Not decided, or not known
 
 - **How the board sits in the body,** and so the mounting entry: found by tilting, this week and again on the finished body.
-- **Whether the echo reaches the Pi's pin at 5 V or 3.3 V.** Freenove publishes no drawing of the board. Their kit is made to be wired this way, and the sensor has worked so wired since 23 December 2026. A multimeter reading settles it, and comes before the next ping (see the bench checks).
+- **Whether the echo reaches the Pi's pin at 5 V or 3.3 V.** Freenove publishes no drawing of the board. Their kit is made to be wired this way, and the sensor has worked so wired since 23 December 2026. Two multimeter readings settle it, and come before the next ping (see the bench checks).
 - **Whether this chip is a real MPU-6500 or a look-alike.** The identity can't say. The tilt check, and a temperature near the room's, are the evidence.
 - **How long this ultrasonic sensor's echo lasts when nothing answers:** 38 ms is often quoted, others measured about 200 ms, and some copies never let go. The first trial never missed an echo, so it is still open.
 - **Whether the GPIO calls hand Python's turn over** as I2C calls do, and so can cost 5 ms beside a busy thread.
