@@ -178,12 +178,25 @@ def run(a, model):
             stop.set()
             loop.join(timeout=2.0)
             controller.shutdown(beat=beat)  # sits down first if it was standing
-            hw.close()                      # the servos before anything that could hang
+            _let_go(hw)                     # the servos before anything that could hang
             if pad:
                 pad.stop()
             if camera:
                 _close_camera(camera)
     return code
+
+
+def _let_go(hw):
+    """Servos off, and done with the body. -> False if a servo board could not be told to stop."""
+    try:
+        hw.close()
+    except OSError as e:
+        print(f"crab: a servo board can't be reached ({type(e).__name__}: {e}), so it still sends its last "
+              "position.\n      Switch S2 (LOAD) off now: servo power is off, but comes back by itself some "
+              "seconds after this\n      program has ended. Leave S2 off until `python3 -m crab release` says "
+              "\"Servos released.\"", file=sys.stderr)
+        return False
+    return True
 
 
 def _close_camera(camera):
@@ -199,6 +212,8 @@ def _close_camera(camera):
 # last position without the program, so each of these has to end in letting go of them.
 ENDINGS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 CAMERA_CLOSE_S = 5.0        # closing a healthy one takes well under a second
+LOOK_S = 0.1                # `pose` and `joint` write this often: see write_servos in hardware/pi.py
+LOOKS_PER_READING = 5       # ...and read the cells every 0.5 s
 
 
 def _catch(handler):
@@ -520,15 +535,25 @@ def _hold(a, model, angles, title):
     hw = _real_body(model)
     if hw is None:
         return 1
+    failed = None
     with _ended_by(signal.default_int_handler):
         try:
-            return _hold_until_told(hw, model, angles)
+            code = _hold_until_told(hw, model, angles)
         except KeyboardInterrupt:
             print()
-            return 0
+            code = 0
+        except (OSError, RuntimeError) as e:    # a board or the bus stopped answering, or a board reset itself
+            failed = e
+            code = 1
         finally:
             _catch(signal.SIG_IGN)          # a second Ctrl+C must not cut letting go short
-            hw.close()
+            if not _let_go(hw):
+                code = 1
+    if failed:
+        what = (f"the servo boards stopped answering ({type(failed).__name__}: {failed})"
+                if isinstance(failed, OSError) else failed)
+        print(f"crab: not holding any more: {what}\n      Servo power is off.", file=sys.stderr)
+    return code
 
 
 def _hold_until_told(hw, model, angles):
@@ -563,8 +588,9 @@ def _hold_until_told(hw, model, angles):
     print("Holding. Ctrl+C lets go.")
     told, unread_s = volts is None, 0.0
     while True:
-        time.sleep(0.5)
-        hw.write_servos(sent)
+        for _ in range(LOOKS_PER_READING):
+            time.sleep(LOOK_S)
+            hw.write_servos(sent)
         volts = hw.read_battery()
         if volts is not None and model.battery_state(volts[0]) != "absent":
             if told:

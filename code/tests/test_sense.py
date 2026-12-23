@@ -12,9 +12,9 @@ from crab.hardware import SimHardware, pi, sensors
 from crab.hardware.pi import NO_SIGNAL, PiHardware
 from crab.hardware.sensors import Sensors
 from crab.intent import Intent
-from helpers import DT, Bench
+from helpers import DT, Bench, Clock
 from test_hardware_pi import FakeBus, fake_pins
-from test_sensors import Driver, Now, echo, no_answer, pull
+from test_sensors import Driver, echo, no_answer, pull
 
 
 def run(capsys, *argv):
@@ -24,20 +24,20 @@ def run(capsys, *argv):
 
 
 @pytest.fixture
-def now(monkeypatch):
+def clock(monkeypatch):
     """The commands' own clock: a sleep moves it, nothing waits."""
-    now = Now()
-    monkeypatch.setattr(cli._sense_until_told, "__defaults__", (now, lambda s: setattr(now, "t", now.t + s)))
+    clock = Clock()
+    monkeypatch.setattr(cli._sense_until_told, "__defaults__", (clock, clock.sleep))
     monkeypatch.setattr(cli, "_typed", lambda: None)
-    return now
+    return clock
 
 
 @pytest.fixture
-def board(monkeypatch, tmp_path, now):
+def board(monkeypatch, tmp_path, clock):
     """A Pi whose two sensors are these stand-ins, switched on in local.toml. -> the drivers and the bus."""
     class Board:
         bus = FakeBus()
-        imu, range = Driver(now, pull(3, -2)), Driver(now, echo(43.0))
+        imu, range = Driver(clock, pull(3, -2)), Driver(clock, echo(43.0))
     (tmp_path / "local.toml").write_text("[sensors.imu]\nenabled = true\n[sensors.range]\nenabled = true\n")
     monkeypatch.setattr(cli, "LOCAL_CONFIG", tmp_path / "local.toml")
     monkeypatch.setattr(pi, "LinuxI2C", lambda number: Board.bus)
@@ -139,18 +139,18 @@ def test_sense_with_everything_switched_off_says_how_to_switch_it_on(capsys, mon
     assert code == 1 and "--sim-tilt" in out
 
 
-def test_sense_shows_pretend_readings_too(capsys, now):
+def test_sense_shows_pretend_readings_too(capsys, clock):
     code, out, _ = run(capsys, "sense", "--sim", "--sim-tilt", "0,0", "--sim-range", "43", "--seconds", "0.1")
     assert code == 0 and "+9.81 m/s2" in out and "43.0 cm" in out
     code, out, _ = run(capsys, "sense", "--sim", "--sim-range", "400", "--seconds", "0.1")
     assert "no echo" in out
 
 
-def test_a_recording_keeps_every_reading_whole_and_the_notes_beside_them(capsys, board, now, monkeypatch, tmp_path):
+def test_a_recording_keeps_every_reading_whole_and_the_notes_beside_them(capsys, board, clock, monkeypatch, tmp_path):
     same = dict(echo(50.0), t=1.0)
     board.range.read = lambda: same                         # a slower sensor: the same reading again and again
     notes = {1000.5: "10 degrees nose down", 1001.0: "20"}
-    monkeypatch.setattr(cli, "_typed", lambda: notes.pop(round(now.t, 2), None))
+    monkeypatch.setattr(cli, "_typed", lambda: notes.pop(round(clock.now, 2), None))
     file = tmp_path / "run.json"
     code, out, _ = run(capsys, "sense", "--seconds", "2", "--record", str(file))
     assert code == 0 and "100 of the motion sensor, 1 of the ultrasonic sensor; 2 notes" in out
@@ -178,7 +178,7 @@ def test_a_recording_is_kept_however_the_command_is_ended(capsys, board, monkeyp
             os.kill(os.getpid(), sig)
     monkeypatch.setattr(cli, "_typed", typed)
     before = {s: signal.getsignal(s) for s in cli.ENDINGS}
-    code, out, _ = run(capsys, "sense", "--record")
+    code, out, _ = run(capsys, "sense", "--record", "--seconds", "5")      # were it not ended: 250 readings
     [file] = tmp_path.glob("sense-*.json")
     assert code == 0 and file.name in out
     assert 28 <= len(json.loads(file.read_text())["readings"]["imu"]) <= 30
@@ -211,19 +211,19 @@ def test_a_sensor_that_check_cannot_try_does_not_end_the_check():
 
 # ---------------------------------------------------------------- on the real board driver
 
-def real_body(model, bench_clock, **slots):
+def real_body(model, clock, **slots):
     bus, pins = FakeBus(), {}
     bus.chips[0x48].counts = {model.battery["servo_adc_channel"]: 134, model.battery["pi_adc_channel"]: 136}
-    hw = PiHardware(model, bus=bus, pins=fake_pins(pins), sleep=lambda s: None)
-    hw.sensors = Sensors({name: {"enabled": True} for name in slots}, bus, bench_clock, slots)
+    hw = PiHardware(model, bus=bus, pins=fake_pins(pins), sleep=lambda s: None, clock=clock)
+    hw.sensors = Sensors({name: {"enabled": True} for name in slots}, bus, clock, slots)
     return hw, bus, pins
 
 
 def test_the_real_driver_reads_no_sensor_in_an_update_that_lost_a_servo_message(model):
-    now = Now()
-    driver = Driver(now, pull())
-    hw, bus, pins = real_body(model, now, imu=driver)
-    bench = Bench(model, hw)
+    clock = Clock()
+    driver = Driver(clock, pull())
+    hw, bus, pins = real_body(model, clock, imu=driver)
+    bench = Bench(model, hw, clock)
     bench.stand()
     bench.run(1.0, Intent(forward=1.0))
     tries, updates = len(driver.tries), 0
@@ -238,10 +238,10 @@ def test_the_real_driver_reads_no_sensor_in_an_update_that_lost_a_servo_message(
 
 
 def test_the_real_driver_has_its_own_sensors_and_puts_them_away_without_a_word_on_the_bus(model):
-    hw, bus, pins = real_body(model, Now())
+    hw, bus, pins = real_body(model, Clock())
     assert PiHardware(model, bus=bus, pins=fake_pins({}), sleep=lambda s: None).sensors.on == [], "switched off as shipped"
-    driver = Driver(Now(), pull())
-    hw, bus, pins = real_body(model, Now(), imu=driver)
+    driver = Driver(Clock(), pull())
+    hw, bus, pins = real_body(model, Clock(), imu=driver)
     assert hw.read_feedback()["imu"] and driver.bus is bus
     order = []
     driver.close = lambda: order.append(("sensor", pins["power"].high, bus.closed))
@@ -251,8 +251,8 @@ def test_the_real_driver_has_its_own_sensors_and_puts_them_away_without_a_word_o
 
 
 def test_a_sensor_that_will_not_close_does_not_keep_the_servos_powered(model):
-    driver = Driver(Now(), pull())
-    hw, bus, pins = real_body(model, Now(), imu=driver)
+    driver = Driver(Clock(), pull())
+    hw, bus, pins = real_body(model, Clock(), imu=driver)
     hw.read_feedback()
     hw.set_servo_power(True)
     driver.close = lambda: 1 / 0

@@ -13,9 +13,9 @@ import pytest
 from crab import __main__ as cli
 from crab.controller import Controller
 from crab.hardware import pi
-from crab.hardware.pi import ADS7830, PCA9685, REFRESH_EVERY, BoardReset, PiHardware
+from crab.hardware.pi import ADS7830, CHECK_S, PCA9685, REFRESH_S, BoardReset, PiHardware
 from crab.intent import Intent
-from helpers import DT, Bench, Loop
+from helpers import DT, Bench, Clock, Loop
 
 MODE1, PRESCALE, LED0_ON_L = 0x00, 0xFE, 0x06
 SLEEP, AUTO_INCREMENT, FULL_OFF = 0x10, 0x20, 0x10
@@ -94,6 +94,7 @@ class FakeBus:
         self.fail = 0                   # this many of the next messages fail, as a glitch would
         self.dead = set()               # addresses that never answer
         self.garbled = []               # values handed back by the next reads instead of the real ones
+        self.clock = Clock()            # what the board driver on this bus goes by
         self.closed = False
 
     def _glitch(self, address):
@@ -143,8 +144,15 @@ def fake_pins(made):
 @pytest.fixture
 def rig(model):
     bus, pins = FakeBus(), {}
-    hw = PiHardware(model, bus=bus, pins=fake_pins(pins), sleep=lambda s: None)
+    hw = PiHardware(model, bus=bus, pins=fake_pins(pins), sleep=lambda s: None, clock=bus.clock)
     return hw, bus, pins
+
+
+def updates(hw, bus, angles, seconds):
+    """Send these angles 50 times a second for this long, as the control loop does while standing still."""
+    for _ in range(round(seconds / DT)):
+        hw.write_servos(angles)
+        bus.clock.sleep(DT)
 
 
 # ---------------------------------------------------------------- one servo board
@@ -393,29 +401,32 @@ def test_a_glitch_or_two_is_ridden_out_but_a_dead_bus_is_an_error(rig):
     hw.write_servos({15: 90})
     bus.fail = 3
     for angle in (91, 92, 93):
-        hw.write_servos({15: angle})            # lost, and not fatal
+        updates(hw, bus, {15: angle}, DT)       # lost, and not fatal
     assert hw.bad_writes == 3
     hw.write_servos({15: 94})
     assert bus.chips[0x41].pulse_us(15) == pytest.approx(500 + 2000 * 94 / 180, abs=2.45)
 
     bus.fail = 10_000
+    began = bus.clock.now
     with pytest.raises(OSError):
         for n in range(100):
-            hw.write_servos({15: 90 + n % 2})
-    assert 20 <= hw.bad_writes - 3 <= 30, "about half a second of failures before giving up"
+            updates(hw, bus, {15: 90 + n % 2}, DT)
+    assert 0.2 <= bus.clock.now - began <= 0.3, "a quarter of a second of failures before giving up"
+    assert hw.bad_writes - 3 > 10
 
 
 def test_failures_before_standing_up_do_not_count_against_the_new_stand(rig):
     hw, bus, pins = rig
     hw.set_servo_power(True)
-    bus.fail = 20
-    for _ in range(20):
-        hw.write_servos({15: 90})
+    updates(hw, bus, {15: 90}, CHECK_S)
+    bus.fail = 10
+    updates(hw, bus, {15: 90}, 10 * DT)
+    assert hw.bad_writes == 10 and bus.fail == 0
     hw.release()
     hw.set_servo_power(True)
-    bus.fail = 10                               # 30 in all, but only 10 since it stood up
-    for _ in range(10):
-        hw.write_servos({15: 90})
+    bus.fail = 10                               # 0.4 s of failures in all, but only 0.2 s since it stood up
+    updates(hw, bus, {15: 91}, 10 * DT)
+    assert hw.bad_writes == 20
     hw.write_servos({15: 90})
     assert bus.chips[0x41].pulse_us(15) == pytest.approx(1500, abs=2.45)
 
@@ -438,12 +449,11 @@ def test_unchanged_angles_are_sent_again_every_second(rig):
     chip = bus.chips[0x41]
     chip.reg[LED0_ON_L + 4 * 15 + 2] = 0        # one channel's pulse length, corrupted
     assert chip.pulse_us(15) != pytest.approx(1500, abs=2.45)
-    for _ in range(REFRESH_EVERY):
-        hw.write_servos({15: 90})
+    updates(hw, bus, {15: 90}, REFRESH_S + DT)
     assert chip.pulse_us(15) == pytest.approx(1500, abs=2.45)
 
 
-def test_a_board_that_reset_itself_is_noticed_within_a_second(rig):
+def test_a_board_that_reset_itself_is_noticed_at_once(rig):
     """After a dip in its supply the chip wakes up asleep with every output off: the legs go limp
     while the servos still have power. That has to stop the robot and say why, not carry on
     sending angles to a board that ignores them."""
@@ -452,8 +462,7 @@ def test_a_board_that_reset_itself_is_noticed_within_a_second(rig):
     hw.write_servos({15: 90, 16: 90})
     bus.chips[0x41].power_on()
     with pytest.raises(BoardReset, match="0x41"):
-        for _ in range(REFRESH_EVERY):
-            hw.write_servos({15: 90, 16: 90})
+        updates(hw, bus, {15: 90, 16: 90}, CHECK_S + DT)
     assert not isinstance(BoardReset("x"), OSError), "or it would be ridden out as a bus glitch"
 
     hw.release()                                # what the controller does on any fault
@@ -466,11 +475,9 @@ def test_a_board_that_reset_itself_is_noticed_within_a_second(rig):
 def test_one_misread_of_a_boards_state_is_not_believed(rig):
     hw, bus, pins = rig
     hw.set_servo_power(True)
-    for _ in range(REFRESH_EVERY - 2):
-        hw.write_servos({15: 90})
+    updates(hw, bus, {15: 90}, 0.5)
     bus.garbled = [0xFF]                        # the next read comes back as nonsense
-    hw.write_servos({15: 90})
-    hw.write_servos({15: 90})
+    updates(hw, bus, {15: 90}, CHECK_S + DT)
     assert bus.garbled == [], "the check did run"
     assert bus.chips[0x41].pulse_us(15) == pytest.approx(1500, abs=2.45)
 
@@ -480,14 +487,14 @@ def test_one_misread_of_a_boards_state_is_not_believed(rig):
 def pi_rig(model):
     bus, pins = FakeBus(), {}
     bus.chips[0x48].counts = {model.battery["servo_adc_channel"]: 134, model.battery["pi_adc_channel"]: 136}
-    return PiHardware(model, bus=bus, pins=fake_pins(pins), sleep=lambda s: None), bus, pins
+    return PiHardware(model, bus=bus, pins=fake_pins(pins), sleep=lambda s: None, clock=bus.clock), bus, pins
 
 
 def test_a_stick_push_reaches_the_servos_as_the_right_pulses(model):
     """The whole chain with the real driver in it: intent -> gait -> joint angles -> the pulse
     each of the twenty channels puts out, read back from the chips' registers."""
     hw, bus, pins = pi_rig(model)
-    bench = Bench(model, hw)
+    bench = Bench(model, hw, bus.clock)
     assert pins["power"].high is True
     bench.stand()
     assert pins["power"].high is False
@@ -517,7 +524,7 @@ def test_a_board_reset_mid_walk_stops_the_robot_and_says_why(model):
     hw, bus, pins = pi_rig(model)
     controller = Controller(model, hw)
     controller.command("stand")
-    loop = Loop(controller)
+    loop = Loop(controller, clock=bus.clock)
 
     def drive(elapsed):
         controller.submit("test", Intent(forward=1.0), loop.now)
@@ -540,23 +547,23 @@ def test_a_dead_bus_mid_walk_cuts_the_servo_supply(model):
     hw, bus, pins = pi_rig(model)
     controller = Controller(model, hw)
     controller.command("stand")
-    loop = Loop(controller)
+    loop = Loop(controller, clock=bus.clock)
     loop.run(3.0)
     assert controller.mode == "active"
     bus.dead = {0x40, 0x41, 0x48}               # the board stops answering, with the robot standing still
-    loop.run(1.0)
-    assert controller.mode == "active", "noticed at the once-a-second check, then given half a second"
-    loop.run(1.0)
+    loop.run(0.2)
+    assert controller.mode == "active" and hw.bad_writes > 0, "noticed within 0.1 s, then given a quarter of a second"
+    loop.run(0.3)
     assert controller.mode == "off" and "OSError" in controller.fault
     assert pins["power"].high is True, "the one thing still within reach"
-    loop.run(1.0)
+    loop.run(2.5)
     assert controller.telemetry()["battery"] is None
 
 
 def test_a_battery_reader_that_dies_alone_sits_the_robot_down(model):
     """The servo boards still answer, so nothing else notices: the real driver only says "unknown"."""
     hw, bus, pins = pi_rig(model)
-    bench = Bench(model, hw)
+    bench = Bench(model, hw, bus.clock)
     bench.stand()
     bench.run(1.0, Intent(forward=1.0))
     bus.dead = {0x48}
@@ -589,7 +596,7 @@ def test_check_grades_each_pair_of_cells(model, monkeypatch, capsys, counts, ser
 def test_a_servo_pair_that_reads_nothing_on_a_live_reader_sits_the_robot_down(model):
     """The reader still answers, with next to nothing for the servo pair: a wire off, or LOAD switched off."""
     hw, bus, pins = pi_rig(model)
-    bench = Bench(model, hw)
+    bench = Bench(model, hw, bus.clock)
     bench.stand()
     bench.run(1.0, Intent(forward=1.0))
     bus.chips[0x48].counts[model.battery["servo_adc_channel"]] = 2
@@ -603,7 +610,7 @@ def test_a_pi_on_usb_power_with_no_cells_raises_no_alarm(model):
     """The counts behind the readings of the real board: 2 and 68, through the real driver."""
     hw, bus, pins = pi_rig(model)
     bus.chips[0x48].counts = {model.battery["servo_adc_channel"]: 2, model.battery["pi_adc_channel"]: 68}
-    bench = Bench(model, hw)
+    bench = Bench(model, hw, bus.clock)
     buzzed = False
     for _ in range(round(16 / DT)):
         bench.run(DT)
@@ -620,14 +627,15 @@ def test_a_pi_on_usb_power_with_no_cells_raises_no_alarm(model):
 def test_one_lost_message_while_standing_still_is_put_right_on_the_next_update(rig):
     hw, bus, pins = rig
     hw.set_servo_power(True)
-    for _ in range(REFRESH_EVERY - 1):
-        hw.write_servos({15: 90, 16: 45})
-    bus.fail = 1                                # the once-a-second check hits a glitch
-    hw.write_servos({15: 90, 16: 45})
+    updates(hw, bus, {15: 90, 16: 45}, 0.5)
+    bus.fail = 1                                # the next check of the boards hits a glitch
+    for _ in range(10):
+        if not hw.bad_writes:
+            updates(hw, bus, {15: 90, 16: 45}, DT)
     assert hw.bad_writes == 1
     sent = len(bus.writes)
     hw.write_servos({15: 90, 16: 45})           # nothing changed, but both boards get everything again
-    assert len(bus.writes) > sent + 1
+    assert {address for address, data in bus.writes[sent:] if len(data) == 1 + 16 * 4} == {0x40, 0x41}
     sent = len(bus.writes)
     hw.write_servos({15: 90, 16: 45})           # and after that it is quiet again
     assert len(bus.writes) == sent

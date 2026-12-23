@@ -15,7 +15,7 @@ from crab.hardware import SimHardware, sensors
 from crab.hardware.sensors import CannotStart, Sensors
 from crab.intent import Intent
 from crab.model import RobotModel
-from helpers import DT, Bench, Loop, changed
+from helpers import DT, Bench, Clock, Loop, changed
 
 FORWARD = Intent(forward=1.0)
 G = 9.81
@@ -38,7 +38,7 @@ class Driver:
     def read(self):
         self.tries.append(self.clock())
         now = self.script.pop(0) if len(self.script) > 1 else self.script[0]
-        if callable(now) and not isinstance(now, type):
+        if callable(now):
             now = now()
         if isinstance(now, Exception):
             raise now
@@ -52,14 +52,6 @@ class Driver:
 
     def sense(self, reading):
         return "a reading"
-
-
-class Now:
-    def __init__(self, t=1000.0):
-        self.t = t
-
-    def __call__(self):
-        return self.t
 
 
 def pull(pitch=0.0, roll=0.0, g=1.0):
@@ -97,21 +89,21 @@ def shown(bench):
 
 # ---------------------------------------------------------------- the rests
 
-def tries_in(driver, box, now, seconds):
+def tries_in(driver, box, clock, seconds):
     """Ask the container 50 times a second for this long. -> when the driver was tried, from the start."""
-    start, before = now.t, len(driver.tries)
+    start, before = clock.now, len(driver.tries)
     for i in range(round(seconds / DT)):
-        now.t = start + i * DT
+        clock.now = start + i * DT
         box.read()
-    now.t = start + seconds
+    clock.now = start + seconds
     return [round(t - start, 2) for t in driver.tries[before:]]
 
 
 def test_a_sensor_that_does_not_answer_is_tried_once_per_rest_and_the_rests_double_up_to_30_s():
-    now = Now()
-    driver = Driver(now, no_answer())
-    box = Sensors({"imu": {"enabled": True}}, clock=now, slots={"imu": driver})
-    tries = tries_in(driver, box, now, 130)
+    clock = Clock()
+    driver = Driver(clock, no_answer())
+    box = Sensors({"imu": {"enabled": True}}, clock=clock, slots={"imu": driver})
+    tries = tries_in(driver, box, clock, 130)
     gaps = [b - a for a, b in zip(tries, tries[1:])]
     assert tries[0] == 0
     assert gaps == pytest.approx([1, 2, 4, 8, 16, 30, 30, 30], abs=0.03), "one failed read is enough for a rest"
@@ -120,99 +112,99 @@ def test_a_sensor_that_does_not_answer_is_tried_once_per_rest_and_the_rests_doub
 
 
 def test_one_good_reading_ends_the_rests_and_the_next_trouble_starts_at_1_s_again():
-    now = Now()
-    driver = Driver(now, no_answer(), no_answer(), no_answer(), pull(), no_answer(), no_answer(), pull())
-    box = Sensors({"imu": {"enabled": True}}, clock=now, slots={"imu": driver})
-    tries = tries_in(driver, box, now, 12)
+    clock = Clock()
+    driver = Driver(clock, no_answer(), no_answer(), no_answer(), pull(), no_answer(), no_answer(), pull())
+    box = Sensors({"imu": {"enabled": True}}, clock=clock, slots={"imu": driver})
+    tries = tries_in(driver, box, clock, 12)
     assert tries[:6] == pytest.approx([0, 1, 3, 7, 7.02, 8.02], abs=0.05)
     assert box.read()["imu"]["accel"] == pytest.approx((0, 0, G))
 
 
 def test_nothing_to_report_yet_is_no_failure_and_no_recovery():
-    now = Now()
-    driver = Driver(now, None, None, no_answer(), None, no_answer(), None)
-    box = Sensors({"imu": {"enabled": True}}, clock=now, slots={"imu": driver})
-    tries = tries_in(driver, box, now, 6)
+    clock = Clock()
+    driver = Driver(clock, None, None, no_answer(), None, no_answer(), None)
+    box = Sensors({"imu": {"enabled": True}}, clock=clock, slots={"imu": driver})
+    tries = tries_in(driver, box, clock, 6)
     assert tries[:4] == pytest.approx([0, 0.02, 0.04, 1.04], abs=0.03)
     assert tries[4:7] == pytest.approx([1.06, 3.06, 3.08], abs=0.05), "a chip that only just started has proved nothing"
 
 
 def test_a_time_out_rests_a_sensor_for_30_s_and_the_third_leaves_it_off():
-    now = Now()
+    clock = Clock()
 
     def hang():
-        now.t += 1.0
+        clock.now += 1.0
         return time_out()
-    driver = Driver(now, hang)
-    box = Sensors({"imu": {"enabled": True}}, clock=now, slots={"imu": driver})
+    driver = Driver(clock, hang)
+    box = Sensors({"imu": {"enabled": True}}, clock=clock, slots={"imu": driver})
     seen = []
     for _ in range(round(200 / DT)):
         before = len(driver.tries)
         assert box.read() == {"imu": None}
         if len(driver.tries) > before:
-            seen.append(now.t)                              # when that read came back
-        now.t += DT
+            seen.append(clock.now)                              # when that read came back
+        clock.now += DT
     assert len(driver.tries) == 3 == box.rests
     starts = driver.tries
     assert [b - a for a, b in zip(seen, starts[1:])] == pytest.approx([30, 30], abs=0.05), "counted from its end"
 
 
 def test_time_outs_are_counted_over_the_whole_run_not_in_a_row():
-    now = Now()
-    driver = Driver(now, time_out(), pull(), time_out(), pull(), time_out(), pull())
-    box = Sensors({"imu": {"enabled": True}}, clock=now, slots={"imu": driver})
-    tries_in(driver, box, now, 100)
+    clock = Clock()
+    driver = Driver(clock, time_out(), pull(), time_out(), pull(), time_out(), pull())
+    box = Sensors({"imu": {"enabled": True}}, clock=clock, slots={"imu": driver})
+    tries_in(driver, box, clock, 100)
     assert len(driver.tries) == 5 and box.read() == {"imu": None}
 
 
 def test_a_slow_call_rests_nothing():
-    now = Now()
+    clock = Clock()
 
     def slow():
-        now.t += 0.008
+        clock.now += 0.008
         return pull()
-    driver = Driver(now, slow)
-    box = Sensors({"imu": {"enabled": True}}, clock=now, slots={"imu": driver})
+    driver = Driver(clock, slow)
+    box = Sensors({"imu": {"enabled": True}}, clock=clock, slots={"imu": driver})
     for _ in range(500):
         assert box.read()["imu"] is not None
-        now.t += DT
+        clock.now += DT
     assert box.rests == 0 and driver.made == 1
 
 
 def test_a_sensor_that_cannot_start_is_tried_every_30_s_for_as_long_as_it_takes():
-    now = Now()
+    clock = Clock()
 
     class Held(Driver):
-        def __call__(self, settings, bus, clock):
-            self.tries.append(now())
-            if now() < 1200:
+        def __call__(self, settings, bus, its_clock):
+            self.tries.append(clock())
+            if clock() < 1200:
                 raise CannotStart("its pins are in use")
-            return super().__call__(settings, bus, clock)
-    driver = Held(now, echo(50.0))
-    box = Sensors({"range": {"enabled": True}}, clock=now, slots={"range": driver})
-    tries = tries_in(driver, box, now, 199)
+            return super().__call__(settings, bus, its_clock)
+    driver = Held(clock, echo(50.0))
+    box = Sensors({"range": {"enabled": True}}, clock=clock, slots={"range": driver})
+    tries = tries_in(driver, box, clock, 199)
     assert tries == pytest.approx([0, 30, 60, 90, 120, 150, 180], abs=0.2)
-    now.t = 1215
+    clock.now = 1215
     assert box.read()["range"]["cm"] == 50.0
 
 
 def test_one_sensor_in_trouble_does_not_disturb_the_other():
-    now = Now()
-    bad, good = Driver(now, ZeroDivisionError("a mistake")), Driver(now, echo(50.0))
-    box = Sensors(ON, clock=now, slots={"imu": bad, "range": good})
+    clock = Clock()
+    bad, good = Driver(clock, ZeroDivisionError("a mistake")), Driver(clock, echo(50.0))
+    box = Sensors(ON, clock=clock, slots={"imu": bad, "range": good})
     for _ in range(100):
         reading = box.read()
         assert reading["imu"] is None and reading["range"]["cm"] == 50.0
-        now.t += DT
+        clock.now += DT
     assert len(bad.tries) == 2 and len(good.tries) == 100
 
 
 def test_trouble_is_logged_once_not_at_every_try(caplog):
-    now = Now()
-    driver = Driver(now, *[no_answer()] * 5, pull(), no_answer())
-    box = Sensors({"imu": {"enabled": True}}, clock=now, slots={"imu": driver})
+    clock = Clock()
+    driver = Driver(clock, *[no_answer()] * 5, pull(), no_answer())
+    box = Sensors({"imu": {"enabled": True}}, clock=clock, slots={"imu": driver})
     with caplog.at_level(logging.INFO):
-        tries_in(driver, box, now, 31.5)
+        tries_in(driver, box, clock, 31.5)
     said = [r.getMessage() for r in caplog.records]
     assert len(said) == 3
     assert "motion sensor" in said[0] and "Remote I/O error" in said[0] and "Resting" in said[0]
@@ -220,10 +212,10 @@ def test_trouble_is_logged_once_not_at_every_try(caplog):
 
 
 def test_only_a_sensor_that_is_switched_on_is_ever_touched():
-    now = Now()
-    driver = Driver(now, pull())
+    clock = Clock()
+    driver = Driver(clock, pull())
     for settings in ({}, {"imu": {}}, {"imu": {"enabled": False}}, {"imu": {"enabled": "yes"}}, {"imu": True}, None, 3):
-        box = Sensors(settings, clock=now, slots={"imu": driver})
+        box = Sensors(settings, clock=clock, slots={"imu": driver})
         assert box.read() is None and box.on == []
         box.close()
     assert driver.made == 0 and driver.tries == []
@@ -238,10 +230,10 @@ def test_a_slot_with_no_driver_yet_gives_no_reading_when_switched_on(caplog):
 
 
 def test_a_driver_gets_its_settings_and_the_bus_and_is_closed_with_the_body():
-    now = Now()
-    driver = Driver(now, pull())
+    clock = Clock()
+    driver = Driver(clock, pull())
     bus = object()
-    hw = SimHardware(sensors=Sensors({"imu": {"enabled": True, "address": 0x68}}, bus, now, {"imu": driver}))
+    hw = SimHardware(sensors=Sensors({"imu": {"enabled": True, "address": 0x68}}, bus, clock, {"imu": driver}))
     hw.read_feedback()
     assert driver.settings["address"] == 0x68 and driver.bus is bus and driver.made == 1
     hw.close()
