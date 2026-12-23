@@ -103,11 +103,11 @@ While a read is blocked, the loop does nothing else: no button is carried out an
 | Rule | Promised | Today, one blocked read adds | With the bus fix, one blocked read adds |
 |---|---|---|---|
 | STOP (B, the screen, Esc) | the next update, 20 ms | up to 1 s | about 50 ms; up to 0.3 s at worst |
-| The driver's messages stop | 0.5 s | up to 1 s | the same |
-| A pad paired to the Pi is gone | 1.5 s | up to 1 s | the same |
+| The driver's messages stop | 0.5 s | up to 1 s | about 50 ms; up to 0.3 s at worst |
+| A pad paired to the Pi is gone | 1.5 s | up to 1 s | about 50 ms; up to 0.3 s at worst |
 | A servo board stops answering | 0.5 s | nothing: no sensor is read in an update whose servo message failed | nothing |
-| Cells low, flat or unread | a few seconds | up to 1 s | the same |
-| Nobody touches anything | 2 min | up to 1 s | the same |
+| Cells low, flat or unread | a few seconds | up to 1 s | about 50 ms; up to 0.3 s at worst |
+| Nobody touches anything | 2 min | up to 1 s | about 50 ms; up to 0.3 s at worst |
 
 - **Today a blocked read breaks STOP's promise by itself.** Switch S2 always works.
 - **What bounds it:** a shorter time-out for the whole bus. That changes how the servo boards' messages fail, so it is a change to a stop rule with its own table, and it has its own session since 23 December 2026 (see ["Found on the way"](#found-on-the-way)). The owner agreed to its rule the same day: a time-out of 20 ms for the whole bus, whichever program opened it. One I2C call can then hold the loop for about 50 ms (the time-out plus the bus controller's reset), or about 0.3 s in the worst case its code allows, when the controller tries to free a stuck data line.
@@ -236,6 +236,7 @@ The Pi sits on the robot's board; the legs are not on. A loose board can prove t
 - **Servo switch S2 stays off for every check in this section.** Whether a servo has power when no program holds the power pin is still an open question (bench step 1h measures it), and a servo is plugged in this week. With S2 off the question doesn't arise.
 - The second folder gets a `local.toml` of its own: the PIN line copied from `~/crab-robot`, the two sensors switched on, and `time_loop = true`.
 - **The robot program is stopped for these runs,** or its camera is free: only one program can have the camera, and a timing run whose video isn't playing is the flattering case again. So before a timing run counts, the video is seen playing on the phone. From bench step 9 on, the program starts at every boot, and stopping it then waits for the owner's "go".
+- **Before the ultrasonic sensor is pinged again, one reading with a multimeter,** everything unpowered: the ohms between the board's ECHO pin and pin 15 of the Pi's header (GPIO22). A kilohm or more means the board lowers the sensor's 5 V echo before it reaches the Pi. Near 0 means the echo arrives at 5 V, on a pin made for 3.3 V: the sensor then stays unplugged until it has a divider, unless the owner decides to go on as the kit is wired. The sensor has answered about a hundred pings so wired, which doesn't show the pin is within its rating.
 - Only one session uses the Pi at a time, and the bench sitting comes first.
 
 **Two trials came first,** before any build session: a throwaway script, run once on the Pi by the bench sitting on 23 December 2026, with the robot program stopped and no servo plugged in.
@@ -316,7 +317,7 @@ New behaviour comes with tests. Time is a number the tests move forward themselv
 
 Three parts. Part 1 comes first; parts 2 and 3 start from part 1's branch and can run side by side, each in its own session and on its own branch. The owner chose on 23 December 2026 to start part 1 as soon as this design is ready, and parts 2 and 3 once the two trials on the Pi have confirmed it, which they did the same day. Each brief below is complete with this file beside it.
 
-For every part: read `CLAUDE.md` first. Tests through the rig lock on the owner's Mac. Commit and push at each passing milestone. Timing tests run on simulated time. Nothing on the Pi without asking the bench sitting's session first, and S2 off for every sensor check. Only open-source libraries, and nothing copied from Freenove's folder. Draft pull request, CI Auto-fix, `/architect:review quick` before it is marked ready; the owner merges.
+For every part: read `CLAUDE.md` first. The fix for a hung I2C bus (branch `claude/bus-time-out-620a0a`) changes `code/crab/__main__.py`, `code/crab/hardware/pi.py`, `code/tests/helpers.py` and `test_hardware_pi.py` at the same time: look whether it has merged, keep your own changes to those files small, and bring `main` in once it lands. Tests through the rig lock on the owner's Mac. Commit and push at each passing milestone. Timing tests run on simulated time. Nothing on the Pi without asking the bench sitting's session first, and S2 off for every sensor check. Only open-source libraries, and nothing copied from Freenove's folder. Draft pull request, CI Auto-fix, `/architect:review quick` before it is marked ready; the owner merges.
 
 ### Part 1: the path and the page, with pretend readings
 
@@ -349,7 +350,7 @@ For every part: read `CLAUDE.md` first. Tests through the rig lock on the owner'
 - **Goal:** the real distance on the screen, from calls that never wait.
 - **Files:** `code/crab/hardware/ranger.py`, new; its name in its slot; `python3-libgpiod` in `setup_pi.sh`; tests with a stand-in for the pins; and in `roadmap.md`, the open-code table's line for trying the ultrasonic sensor, which names gpiozero today and should name `python3 -m crab check` on libgpiod.
 - **Tests:** the ultrasonic sensor's row above; `close()` frees the pins.
-- **Bench check:** its rows of the hands-off batch (the chips answer, no reading, the loop lines with this sensor on), then its rows of the owner's visit.
+- **Bench check:** first the multimeter reading between ECHO and pin 15, before any ping. Then its rows of the hands-off batch (the chips answer, no reading, the loop lines with this sensor on), then its rows of the owner's visit.
 - **Done:** tests green, the bench rows have their numbers, and `ranger_on_a_pi.json` is committed with the test that reads it.
 
 ### Together
@@ -359,7 +360,7 @@ When parts 2 and 3 are green, one of the two sessions makes a branch that merges
 ## Not decided, or not known
 
 - **How the board sits in the body,** and so the mounting entry: found by tilting, this week and again on the finished body.
-- **Whether the echo reaches the Pi's pin at 5 V or 3.3 V.** Freenove publishes no drawing of the board. Their kit is made to be wired this way, and the sensor has worked so wired since 23 December 2026. The bench sitting has been told how to check it with a multimeter.
+- **Whether the echo reaches the Pi's pin at 5 V or 3.3 V.** Freenove publishes no drawing of the board. Their kit is made to be wired this way, and the sensor has worked so wired since 23 December 2026. A multimeter reading settles it, and comes before the next ping (see the bench checks).
 - **Whether this chip is a real MPU-6500 or a look-alike.** The identity can't say. The tilt check, and a temperature near the room's, are the evidence.
 - **How long this ultrasonic sensor's echo lasts when nothing answers:** 38 ms is often quoted, others measured about 200 ms, and some copies never let go. The first trial never missed an echo, so it is still open.
 - **Whether the GPIO calls hand Python's turn over** as I2C calls do, and so can cost 5 ms beside a busy thread.
