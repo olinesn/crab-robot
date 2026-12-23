@@ -25,6 +25,8 @@ stretches = st.lists(st.tuples(
 
 # It got to the end of sitting down while a board was silent: found by Debian Trixie's Hypothesis, in CI.
 @example(phase="sitting down", into=1.0625, pattern=[("0x40", 0.0, 0.5, False), ("0x40", 1.0, 0.0, False)])
+# A board fell silent while a 0.3 s message was still running: found by 5000 new patterns.
+@example(phase="sitting down", into=1.09375, pattern=[("being freed", 0.03125, 0.0, False), ("0x40", 1.0, 0.0, False)])
 @given(phase=st.sampled_from(sorted(Drive.PHASES)), into=st.floats(0.02, 1.1), pattern=stretches)
 def test_power_goes_off_when_trouble_lasts_and_only_then(phase, into, pattern):
     with the_pi() as (hw, kernel, power, clock):
@@ -62,7 +64,10 @@ def test_power_goes_off_when_trouble_lasts_and_only_then(phase, into, pattern):
         cut = power.cut_at[0] if power.cut_at else None
 
         for start, bad_until, _, kind, _ in plan:
-            limit = RARE_S if kind == "being freed" else PROMISE_S
+            # A 0.3 s message that began in the trouble before this one may still be running: the rare case.
+            running_on = any(other == "being freed" and began <= start < ended + FREEING[0]
+                             for began, ended, _, other, _ in plan if began < ended)
+            limit = RARE_S if running_on else PROMISE_S
             if bad_until - start > limit:
                 assert cut is not None and cut <= start + limit, f"{kind} from {start:.2f}: off at {cut}"
                 break
