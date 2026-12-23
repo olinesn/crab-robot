@@ -9,6 +9,7 @@ A note for after the robot drives well from the pad and the phone. These were as
 5. Eventually, use an AI model to teach it to climb stairs.
 6. Keep its AI models and pipelines as compatible as possible with the MicroDuck from Pollen Robotics, which is on order.
 7. Eventually, drive it with a Steam controller and a Steam VR headset.
+8. More sensors that help the robot move through the world (asked for on 23 December 2026). The first of them, for seeing ahead, are designed in [see-ahead.md](see-ahead.md): a wide camera, a grid of distances and a lidar.
 
 Nothing below is built. The facts about products come from web research done on 22 December 2026 and were not checked again; prices and versions will have moved. Sources are at the end.
 
@@ -118,6 +119,12 @@ What to do early so this stays possible:
 - Video is MJPEG today. WebRTC would cut the delay.
 - Code worth reading first: SpesRobotics `teleop` (WebXR pose into Python, https built in), telegrip (Quest to robot arms over a WebSocket), Vuer, Open-TeleVision (a head-steered stereo camera), LeRobot's teleoperators.
 
+### 8. Sensors for moving through the world
+
+- **Seeing ahead comes first,** the owner's choice of 23 December 2026 over feeling the ground (foot switches and a current sensor, which are in feature 4's table). The design is [see-ahead.md](see-ahead.md): a wide camera on the head, an 8×8 grid of distances under it, a small lidar on a plate, and a depth camera later with the stairs. Nothing of it is ordered or built.
+- **For the driver and for the robot by itself,** "both from the start": the readings are kept raw, with their times, and the phone's pictures are made from them.
+- They plug into USB and the camera port, stay out of the walking loop, and stop, slow or steer nothing.
+
 ## Already in place for these
 
 - The robot is one file; the walk, the app's drawing and the tests read it.
@@ -139,6 +146,12 @@ This program is open source (Apache-2.0). The libraries it uses are open source 
 | **Calibration** | their server, their client and the `point.txt` file they write | **None yet.** This program can only take their file over. A calibration step of its own is designed in [calibration.md](calibration.md); it is not built |
 | Trying the ultrasonic sensor | `ultrasonic.py` | the sensor code being designed, on gpiozero |
 | Telling a fault in the robot from a fault in this code | their server | none needed: the robot runs without it |
+
+One piece of a later feature is free to pass on but not open source, accepted by the owner by name on 23 December 2026 ("Yes, named exception"):
+
+| Needed for | The piece | What it falls short in |
+|---|---|---|
+| The 8×8 grid of distances in [see-ahead.md](see-ahead.md) (ST's VL53L5CX) | the sensor's start-up file, 86 kB, which the host must send at every start | ST publishes it under the BSD-3-Clause licence, so anyone may copy, change and pass it on. It is a finished binary: no source was found. It is installed on the small board that reads the sensor, with Adafruit's library; this repository does not hold it |
 
 - The Pi's own start-up firmware is closed. It comes with the board and can't be replaced.
 - For the later features, check the licence of each servo library, simulator, training code and model before choosing it.
