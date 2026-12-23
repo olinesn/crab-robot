@@ -5,7 +5,7 @@ A Freenove Big Hexapod kit (FNK0052) on a Raspberry Pi 5, driven with an Xbox pa
 ## Where it stands
 
 - **As of 22 December 2026 this program has never moved the robot.** The tests, on a simulated robot, pass on the robot's own Pi too, and `check` has read its chips there. Update this line when that changes.
-- **Next is [bench-test.md](bench-test.md), from step 2.** It needs the kit built and calibrated, with charged cells. Left over from step 1b: only the iPhone. On 22 December 2026 the Pi got `main` at 018434d, its setup script was run again, and then it got the code of olinesn/crab-robot#23 (a returning pad waits until its stick is let go). **Before step 4, copy any newer fix to the Pi** (how: "On the Pi" in that file). The owner does the steps in person and brings back the "Numbers to bring back" table.
+- **Next is "Before the legs" in [bench-test.md](bench-test.md)** (steps 1c to 1j, added on 23 December 2026): the iPhone, the ultrasonic sensor, the program as a service, the servos' cells, one loose servo, the head. The legs go on in the week of 28 December at the earliest. After that, step 4: it needs the kit built and calibrated. On 22 December 2026 the Pi got `main` at 018434d, its setup script was run again, and then it got the code of olinesn/crab-robot#23 (a returning pad waits until its stick is let go). **Before step 4, copy any newer fix to the Pi** (how: "On the Pi" in that file). The owner does the steps in person and brings back the "Numbers to bring back" table.
 - This robot's own settings live on the Pi in `local.toml` and `calibration.json`. `code/deploy.sh` copies code changes there without touching them, and restarts the robot program only when given `--restart`.
 - The repository is public on GitHub (`olinesn/crab-robot`), so anyone can read what is pushed.
 
@@ -23,7 +23,8 @@ A Freenove Big Hexapod kit (FNK0052) on a Raspberry Pi 5, driven with an Xbox pa
   `uv run --no-project --python 3.11 --with pytest --with aiohttp --with pillow --with hypothesis python -m pytest -q`
   Without `--with hypothesis` the random-input tests are skipped. On the owner's Mac a full run goes through the rig lock, in the background. A single test file may skip the lock: end that command with `# rig: skip one small test file, not LUCID`.
   The phone app's own tests: `node --test tests/js/`. A fix adds a test that fails before it; new behaviour comes with a test.
-- **Freenove's code is CC BY-NC-SA 3.0.** Read facts from it; never copy it. This repository is Apache-2.0. The reference servo angles in `code/tests/data/` are a hand copy of the kit's formulas, checked for real only by bench steps 4, 5 and 8.
+- **All code the robot needs is to be open source and shareable.** The owner, 23 December 2026: "In the future, I want all necessary code to be open source and shareable." So: choose only libraries and tools that anyone may use, change and pass on, and check the licence before building on one. Never add a step that can only be done with Freenove's code or a closed program without saying so. What still falls short is listed in [roadmap.md](roadmap.md).
+- **Freenove's code is CC BY-NC-SA 3.0,** which forbids commercial use, so it isn't open source. Read facts from it; never copy it. This repository is Apache-2.0. The reference servo angles in `code/tests/data/` are a hand copy of the kit's formulas, checked for real only by bench steps 4, 5 and 8.
 
 ## How the work is split
 
@@ -40,6 +41,7 @@ The owner adopted this on 22 December 2026. Models and efforts follow the owner'
 | Tests, red-team, fuzz | helpers or sessions | Opus at High |
 | CI and pull request upkeep, status checks | a light session | Sonnet at Medium |
 
+- **A steward session (Sonnet at Medium) keeps this repository's status, CI and pull request upkeep.** Working sessions send it their milestones, and one line when they stop to wait for the owner.
 - **Start fresh at each phase, and at each bench sitting.** A sitting ends by committing the filled rows of the "Numbers to bring back" table, so the next session starts from the repository.
 - **A fix that needs something only another open pull request has** (its CI, for example) starts from that pull request's branch, not from `main`: from `main` it would run without it. Say the same in a brief for another session.
 - **"Done" must be checkable:** the tests pass, the bench table has its numbers, and a review ran at plan time and before done.

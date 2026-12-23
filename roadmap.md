@@ -33,6 +33,9 @@ Nothing below is built. The facts about products come from web research done on 
 - **The robot today** has the first two and the knee: turn, lift, knee.
 - **A crab-style leg adds one or two hinges past the knee.** The leg can then fold into a crab's "Z", keep its tip pointing straight down as the body moves, and reach up onto a step.
 - A crab walks sideways because its big hinges bend in the plane pointing out from its body. This robot's walk already treats every direction alike, so it goes sideways as fast as forwards.
+- **Open design question: a third axis at the hip.** Asked for on 23 December 2026, in the owner's words: "in future versions, I'd like the hip joints to function more like a ball joint (so that the legs can rotate along a third axis, for movements that are currently restricted with the existing design), and would likely need a third servo at the hip joint for each leg. I have access to a laser cutter and 1/4" acrylic, if parts need to be remade. I would need help with this design, I'm not sure if three servos per leg at each hip joint makes sense, or if there's a better way to design a ball joint."
+  - Nothing is decided. It needs a design session of its own, together with the extra joints above.
+  - To work with: a laser cutter, and 1/4" acrylic for parts that have to be remade.
 - **In the software:**
   - `kinematics.py` solves a three-joint leg exactly. A leg with more joints than a foot position needs must be given a rule for the spare ones, such as "keep the last segment upright". With a rule it can be solved exactly again.
   - The robot file gets a list of joints per leg, and the fixed joint order grows. Decide that order once: a learned policy depends on it.
@@ -123,6 +126,22 @@ What to do early so this stays possible:
 - Every input sends the same intent message over a documented WebSocket.
 - The loop runs at 50 Hz with a fixed joint order.
 - The program can serve https.
+
+## All necessary code open source and shareable
+
+The owner, 23 December 2026: "In the future, I want all necessary code to be open source and shareable."
+
+This program is (Apache-2.0), and so are the libraries it uses (licences read on PyPI on 23 December 2026: aiohttp, evdev, gpiozero, lgpio, Pillow, picamera2, dbus-python). What still needs Freenove's code, whose licence forbids commercial use:
+
+| Needed for | Freenove's part | Open replacement |
+|---|---|---|
+| Holding the servos while the legs go on | `servo.py` | `python3 -m crab pose assembly` sends the same angles to all 20 servos (compared on 23 December 2026). Not yet tried on the robot |
+| **Calibration** | their server, their client and the `point.txt` file they write | **None yet.** This program can only take their file over. It needs a calibration step of its own, to be designed |
+| Trying the ultrasonic sensor | `ultrasonic.py` | the sensor code being designed, on gpiozero |
+| Telling a fault in the robot from a fault in this code | their server | none needed: the robot runs without it |
+
+- The Pi's own start-up firmware is closed. It comes with the board and can't be replaced.
+- For the later features, check the licence of each servo library, simulator, training code and model before choosing it.
 
 ## A possible order
 
