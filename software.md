@@ -91,7 +91,7 @@ sudo systemctl stop crab-robot
 
 | Command | What it does |
 |---|---|
-| `python3 -m crab check` | looks for the chips, cells, sensors, camera and pad, and asks a Bluetooth pad whether it answers. Moves nothing |
+| `python3 -m crab check` | looks for the chips, cells, camera and pad, tries each sensor that is switched on, and asks a Bluetooth pad whether it answers. Moves nothing |
 | `python3 -m crab sense` | prints what the switched-on sensors say, twice a second. `--seconds 60` ends it by itself. `--record` keeps every reading in a file, with the notes you type while it runs. Moves nothing |
 | `python3 -m crab release` | servos limp and unpowered, now |
 | `python3 -m crab pose assembly` | holds the pose the servo horns were fitted in |

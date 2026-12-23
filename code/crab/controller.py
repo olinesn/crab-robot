@@ -47,7 +47,8 @@ FOLLOW_FULL = math.radians(45)       # ...and turns at full rate this far beyond
 ENGAGE_ORDER = (0, 3, 1, 4, 2, 5)    # opposite corners first
 TILT_STALE_S = 0.5         # a tilt is shown for this long after the last good reading
 ONE_G = 9.81               # m/s2
-PULL_OFF_BY = 0.25         # an average pull this share away from 1 g is no tilt: shaken, dropped or misread
+PULL_OFF_BY = 0.25         # an average pull this share away from 1 g is no tilt: shaken, dropped or misread. A
+                           # starting value: the bench may change it once the robot walks
 MOST_KEPT = 1000           # readings kept for the screen, whatever the settings say
 LOOP_LINE_S = 60.0         # with time_loop: one line in the log this often
 LATE_S = 0.005             # ...in which an update that started later than this counts as late

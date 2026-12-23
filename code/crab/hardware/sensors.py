@@ -23,6 +23,8 @@ from __future__ import annotations
 import logging
 import time
 
+from ..intent import is_number
+
 log = logging.getLogger("crab.sensors")
 
 SLOTS = {"imu": None, "range": None}        # name in the messages and under [sensors] -> its driver. None: not built yet
@@ -99,7 +101,7 @@ class Sensors:
         try:
             if seat.sensor is None:
                 seat.sensor = seat.driver(seat.settings, self._bus, self._clock)
-            reading = seat.sensor.read()
+            reading = _whole(seat.name, seat.sensor.read())
         except Exception as e:          # a sensor that fails, or a mistake in its code: never the walk's problem
             self._rest(seat, e)
             return None
@@ -143,23 +145,41 @@ class Sensors:
     # ---------------------------------------------------------------- for the bench commands
 
     def check(self):
-        """Try each sensor, switched on or not. -> lines for `python3 -m crab check`."""
+        """Try each sensor that is switched on. -> lines for `python3 -m crab check`. One that is switched
+        off is not touched here either: the reason may be that its wiring isn't known to be safe."""
         lines = []
         for name, driver in self._slots.items():
-            off = "" if name in self.on else f"   (switched off: enabled = false under [sensors.{name}])"
             if driver is None:
-                lines.append(f"{TITLES[name]}: this version can't read it yet{off}")
+                lines.append(f"{TITLES[name]}: this version can't read it yet")
+                continue
+            if name not in self.on:
+                lines.append(f"{TITLES[name]}: switched off, so not tried (enabled = true under [sensors.{name}] "
+                             "in local.toml switches it on)")
                 continue
             try:
                 found = [str(line) for line in driver.check(self._settings[name], self._bus)]
             except Exception as e:
                 found = [f"could not ask ({_said(e)})"]
-            lines += [f"{TITLES[name]}: {found[0] if found else 'nothing to say'}{off}", *(f"    {x}" for x in found[1:])]
+            lines += [f"{TITLES[name]}: {found[0] if found else 'nothing to say'}", *(f"    {x}" for x in found[1:])]
         return lines
 
     def sense(self, name, reading):
         """One reading as text, for `python3 -m crab sense`."""
         return as_text(name, reading, self._slots.get(name))
+
+
+def _whole(name, reading):
+    """This reading, if it has what hardware/__init__.py promises. If not, its driver has a mistake in it."""
+    if reading is not None:
+        values = [reading["t"]]
+        if name == "imu":
+            (ax, ay, az), (gx, gy, gz) = reading["accel"], reading["gyro"]
+            values += [ax, ay, az, gx, gy, gz]
+        elif reading["state"] == "ok":
+            values.append(reading["cm"])
+        if not all(map(is_number, values)) or reading.get("state", "ok") not in ("ok", "no_echo"):
+            raise ValueError(f"not a reading: {reading}")
+    return reading
 
 
 def as_text(name, reading, driver=None):

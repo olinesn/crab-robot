@@ -270,6 +270,36 @@ def test_whatever_a_sensor_does_the_servos_are_sent_the_same(model, trouble):
     assert len(bench.drivers["imu"].tries) > 2
 
 
+@pytest.mark.parametrize("nonsense", [
+    {"t": 1.0}, {"t": 1.0, "accel": (0, 0)}, dict(pull(), t=None), dict(pull(), t=1.0, accel=(0, math.inf, 0)),
+    dict(pull(), t=1.0, gyro=(0, 0, math.nan)), dict(pull(), t=1.0, accel=("0", 0, 0)), [1], "text", 7])
+def test_a_driver_that_gives_nonsense_is_rested_like_one_that_fails(nonsense):
+    clock = Clock()
+    driver = Driver(clock, None)
+    driver.read = lambda: driver.tries.append(clock()) or nonsense
+    box = Sensors({"imu": {"enabled": True}}, clock=clock, slots={"imu": driver})
+    assert tries_in(driver, box, clock, 5) == pytest.approx([0, 1, 3], abs=0.03)
+    assert box.read() == {"imu": None} and box.trouble("imu")
+
+
+@pytest.mark.parametrize("nonsense", [{"state": "ok", "cm": None}, {"state": "ok", "cm": math.nan}, {"state": "far", "cm": 3.0}, {"cm": 3.0}])
+def test_so_is_a_distance_that_is_none(nonsense):
+    clock = Clock()
+    box = Sensors({"range": {"enabled": True}}, clock=clock, slots={"range": Driver(clock, nonsense)})
+    assert box.read() == {"range": None} and box.rests == 1
+
+
+@pytest.mark.parametrize("felt", [{"imu": {"t": 1.0, "accel": (math.nan, 0, 0)}}, {"imu": {"accel": (0, 0, G)}}, {"imu": 7},
+                                  {"range": {"t": 1.0, "state": "ok", "cm": math.inf}}, {"range": {"t": 1.0}}])
+def test_nonsense_from_the_body_itself_reaches_neither_the_walk_nor_the_app(model, felt):
+    """The loop trusts no body: a pretend one, or a later one, has no container to check its readings."""
+    bench = Bench(model)
+    bench.hw.read_feedback = lambda: dict(felt)
+    assert drive(bench) == drive(Bench(model)) and bench.c.fault is None
+    assert shown(bench) == {"tilt" if "imu" in felt else "range": None}
+    json.dumps(bench.c.telemetry(), allow_nan=False)
+
+
 def test_a_body_whose_sensor_part_is_broken_altogether_still_walks(model, caplog):
     class Broken(SimHardware):
         def read_feedback(self):

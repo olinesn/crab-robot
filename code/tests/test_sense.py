@@ -193,15 +193,16 @@ def test_a_recording_is_kept_however_the_command_is_ended(capsys, board, monkeyp
 
 # ---------------------------------------------------------------- check
 
-def test_check_tries_each_sensor_also_one_that_is_switched_off(capsys, board, monkeypatch, tmp_path):
+def test_check_tries_a_sensor_that_is_switched_on_and_leaves_the_other_alone(capsys, board, monkeypatch, tmp_path):
     (tmp_path / "local.toml").write_text("[sensors.imu]\nenabled = true\n")
+    board.range.check = lambda *_: pytest.fail("it is switched off: perhaps its wiring isn't safe yet")
     there = cli.Path.exists
     monkeypatch.setattr(cli.Path, "exists", lambda self: str(self).startswith("/dev/i2c-") or there(self))
     monkeypatch.setattr(pi, "probe", lambda model: {"servo board 0x41": True})
     code, out, _ = run(capsys, "check")
     assert code == 0
     assert "  motion sensor: found\n      at 104\n" in out
-    assert "  ultrasonic sensor: found   (switched off: enabled = false under [sensors.range])" in out
+    assert "  ultrasonic sensor: switched off, so not tried (enabled = true under [sensors.range]" in out
     assert board.bus.writes == [] and board.imu.tries == [], "it moved nothing, and used only the check"
 
 
@@ -210,7 +211,7 @@ def test_a_sensor_that_check_cannot_try_does_not_end_the_check():
         @staticmethod
         def check(settings, bus):
             raise no_answer()
-    lines = Sensors({}, slots={"imu": Broken, "range": None}).check()
+    lines = Sensors({"imu": {"enabled": True}}, slots={"imu": Broken, "range": None}).check()
     assert lines[0].startswith("motion sensor: could not ask (OSError") and "Remote I/O error" in lines[0]
     assert lines[1].startswith("ultrasonic sensor: this version can't read it yet") and len(lines) == 2
 

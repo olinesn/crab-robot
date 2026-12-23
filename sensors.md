@@ -72,8 +72,12 @@ What each sensor can do, and what follows. It is the same in every mode (resting
 | ultrasonic: the echo line never rises (not plugged in, a wire off) | notes "none" 50 ms after the ping and pings again at the next turn | `ahead –` |
 | ultrasonic: no echo (the echo line rises and runs to its full length) | notes "no echo". It doesn't ping again until the echo line is low | `ahead no echo`, once no ping of the last second was heard |
 | ultrasonic: the echo line stays high for over a second (some copies of this sensor hang) | notes "none", and tries a ping once a second | `ahead –` |
-| ultrasonic: its pins are held by another program, or the Pi's GPIO library is too old | the sensor is not started; the loop tries again every 30 s | `ahead –` |
-| any error inside the sensor code itself (a bug) | caught where the loop calls it, logged once, counted as no reading, and the sensor rests. It never reaches the rule "any error inside the control loop: servo power off" | `tilt –` / `ahead –` |
+| ultrasonic: its pins are held by another program, or the Pi's GPIO library is too old | the sensor is not started (its driver raises `CannotStart`); the loop tries again every 30 s, for as long as it takes | `ahead –` |
+| any error inside the sensor code itself (a bug), or a reading that isn't one (a value missing, or not a number) | caught where the loop calls it, logged once, counted as no reading, and the sensor rests. It never reaches the rule "any error inside the control loop: servo power off" | `tilt –` / `ahead –` |
+
+**After any failure the driver is closed, and a new one is made at the next try.** So the chip is set up afresh each time. Closing sends nothing on the bus, which may be what is in trouble.
+
+**The 25 % is a starting value,** `PULL_OFF_BY` in `controller.py`. The bench may change it once the robot walks.
 
 **A sensor is never rested for being slow by the clock alone.** Python lets one thread run at a time and passes the turn every 5 ms. A call that hands the turn over, as every I2C and GPIO call does, can wait several milliseconds to get it back while the web server or the video is busy. That is true of today's servo messages too. So a healthy sensor can look slow by a few milliseconds, and only an error or a time-out rests it.
 
@@ -141,7 +145,7 @@ While a read is blocked, the loop does nothing else: no button is carried out an
 - **No smoothing.** The screen shows the nearest distance of the last second. A middle-of-three would throw away the single true echoes of a thing that is heard only now and then. This week's bench check counts readings that are too short, which the nearest-of-a-second would show.
 - **The speed of sound is taken as 343 m/s** (20 °C). At 0 °C a true metre reads 3.5 cm long, at 35 °C 2.5 cm short.
 - **Sound at 40 kHz** is above what people hear and inside what dogs and cats hear. It pings ten times a second whenever the sensor is switched on. If that bothers a pet, the fix is to ping only while a screen is connected, as the camera already does.
-- **`check` becomes the way to try the sensor,** in place of Freenove's `ultrasonic.py`: it pings for a second and shows the distance, "no echo", or that the echo line never rose.
+- **`check` becomes the way to try the sensor,** in place of Freenove's `ultrasonic.py`. It tries only a sensor that is switched on, because the reason for "off" may be that its wiring isn't known to be safe. Switched on, it pings for a second and shows the distance, "no echo", or that the echo line never rose.
 
 ## Axes, signs and units
 
@@ -329,7 +333,7 @@ For every part: read `CLAUDE.md` first. The fix for a hung I2C bus (branch `clau
   - `code/crab/hardware/sim.py`: pretend readings, with `--sim-tilt` and `--sim-range` beside `--sim-volts`.
   - `code/crab/controller.py`: the read at the end of the update inside a catch-all, skipped after a failed servo message; `controller.feedback`; the half-second average and the nearest of a second; the `sense` entry; the loop's timing line behind `time_loop`.
   - `code/crab/model.py` and the robot file: the `[sensors]` and `time_loop` settings, and the conventions.
-  - `code/crab/__main__.py`: `--real-sensors` and `--real-camera` with `--sim` (a pretend body with the board's real sensors, and with the Pi's real camera instead of the test card); the bench command `sense`, which prints what the container's sensors give, twice a second, and can record it (`--record`); `check` calls each slot's hook.
+  - `code/crab/__main__.py`: `--real-sensors` and `--real-camera` with `--sim` (a pretend body with the board's real sensors, and with the Pi's real camera instead of the test card); the bench command `sense`, which prints what the container's sensors give, twice a second, and can record it (`--record`); `check` calls the hook of each sensor that is switched on.
   - `code/web/`, `code/tests/js/`, `test_app_js.py`: the two lines in the lower left corner of the video.
   - `software.md` and `design.md`: the message table, the new command, the screen.
 - **Tests:** both "the walk comes first" rows and "display only", with a stand-in sensor; no sensor after a failed servo message; the rests; the state message; the loop's timing; the page.
