@@ -227,7 +227,8 @@ def test_edges_from_before_a_ping_are_not_its_echo():
 
 @pytest.mark.parametrize("wrong", [{"trigger_pin": 4}, {"echo_pin": 4}, {"trigger_pin": 17}, {"trigger_pin": 2}, {"echo_pin": 3},
                                    {"trigger_pin": None}, {"echo_pin": "22"}, {"echo_pin": True}, {"echo_pin": 27},
-                                   {"every_updates": 0}, {"every_updates": "5"}])
+                                   {"every_updates": 0}, {"every_updates": "5"},
+                                   {"max_cm": "300"}, {"max_cm": 0}, {"max_cm": float("nan")}])
 def test_a_wrong_setting_claims_no_pin(wrong):
     """Above all a trigger pin of 4: a trigger rests low, and low on that pin switches the servos on."""
     with pytest.raises(CannotStart) as said:

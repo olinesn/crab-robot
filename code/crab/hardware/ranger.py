@@ -16,6 +16,7 @@ import errno
 import glob
 import time
 
+from ..intent import is_number
 from . import CannotStart
 
 US_PER_CM = 58.0            # echo per centimetre of distance, by the datasheet: sound at about 343 m/s, 20 C
@@ -47,6 +48,8 @@ class Ranger:
         self._every, self._max_cm = settings.get("every_updates", 5), settings.get("max_cm", 300)
         if type(self._every) is not int or self._every < 1:
             raise CannotStart(f"every_updates = {self._every!r} is not a number of updates")
+        if not is_number(self._max_cm) or self._max_cm <= 0:
+            raise CannotStart(f"max_cm = {self._max_cm!r} is not a distance")
         self._clock = clock
         self._calls = 0
         self._reading = None
