@@ -111,6 +111,20 @@ Added on 23 December 2026, for the days before the legs go on. 1c to 1g need no 
   - Then step 7 below. Watch the ribbon and the sensor's wires as the head goes to its ends: if one pulls tight, S2 off, and give it more slack or a smaller `limits` entry.
   - Last, one test picture with the camera in the head.
 
+- [ ] **1k. Hang the bus, and see servo power go off.** The rule that cuts servo power when the I2C bus hangs ([design.md](design.md), "When the I2C bus is in trouble") has only run against a stand-in. Do this before step 9, where the program first holds the robot up. It needs no wire: the Pi pulls its own clock line low for a few seconds, with `bench/hang_bus.py`. Not run yet (23 December 2026): the Pi was in use for the first servos.
+  - **First with S2 off.** No servo gets a signal. In `~/crab-robot`, with the robot program stopped:
+    ```bash
+    python3 bench/hang_bus.py measure
+    ```
+    ```bash
+    python3 bench/hang_bus.py measure --old
+    ```
+    Pass: the first says that servo power went off within 0.5 s, and that a failed message took about 20 to 50 ms. The second uses Linux's own time-out, so there a message takes about 1 s. Keep the line of numbers that each prints.
+  - **Then with S2 on and no servo plugged in,** on the owner's "go". The multimeter on a red (V) and a black (G) pin of two servo blocks, as in 1h. `python3 -m crab release` first, then S2 on, then `python3 -m crab joint head.pan 0`: about 5 V. In a second terminal: `python3 bench/hang_bus.py hold 60`. Pass: 0 V at once, and the first terminal says why it stopped. Keep watching: the program has ended, so the power comes back by itself some 5 to 23 s later.
+  - **S2 off before the 60 s are over,** because a servo board that could not be reached still sends the old position. Then `python3 -m crab release`, wait for "Servos released.", and only then S2 on again.
+  - **Once a loose servo moves (1i), the same with that servo,** with a hand at S2. Pass: within half a second its arm turns freely.
+  - If the script was killed while it held the line: `python3 bench/hang_bus.py let-go`.
+
 **From S1 the Pi's supply was too low during its first minute; at rest it is not measured.** Tried once, on 23 December 2026, with the USB cable out, both pairs of cells in and S2 off: 4.42 to 4.43 V where it had 5.16 V on USB, and `vcgencmd get_throttled` gave `0x50005` (too low now, and before). The Pi was still busy starting. Its cells held about 8.1 V meanwhile (worked out from the reading, not measured with a meter). **Until this is measured, run the Pi from USB only.** To measure it, in this order:
 1. Shut the Pi down. Unplug the USB cable and lay it out of reach. S1 and S2 off.
 2. Put a jumper wire on the pin marked 5V in the inner row of the port that the ultrasonic sensor uses. Its free end must touch nothing. (Don't probe that port itself with power on: the next pin goes straight to the Pi.)
@@ -237,6 +251,7 @@ Clear two metres of floor. Start at speed 1.
 | 1h | Servo cells with S2 on and no cells in; volts at a free servo port (a) after a restart, (b) after `release` | 0.1 V with S2 on and no cells, so USB doesn't reach the servos' side. Volts at a servo port, S2 on, no servo plugged in: 5.20 V right after a restart, before any program; 5.20 V while `joint` holds; 0 V while the program runs at rest; 0 V about 5 s after a program ended; 5.20 V again within 23 s of its end, and still 6 minutes after. |
 | 1i | First servo: holds, limp after Ctrl+C, same amount to each side? | No movement, with either head servo, and clicking from the board; 5.20 V on the meter while it clicked. The second servo didn't move with Freenove's `servo.py` either. Cause open. |
 | 1i | Loose servo: moves at every half degree? Comes back to within how many mm? Swing in degrees? | |
+| 1k | Bus hung: seconds until servo power is off; how long a message takes to fail (20 ms time-out, and Linux's own) | |
 | 2 | Connection board V1.0 or V2.0 | |
 | 3 | Battery channels as in the robot file, or swapped? | The servo pair is as in the robot file: 0.1 V without its cells, 7.94 V with them, where the multimeter gave 8.11 V before they went in (0.17 V low, inside the 0.2 V limit). S2 makes no difference to it. The Pi's pair is as in the robot file too: 4.1 V without its cells, 9.1 V with them on S1. **That 9.1 V is wrong** (multimeter: 8.18 V): the reader measures against the board's own 5 V, so when that sags, the cells look fuller than they are. |
 | 6 | Hip height when lying, on three legs (mm); the six third numbers of `point.txt`; what `rest_height_mm` was set to | |

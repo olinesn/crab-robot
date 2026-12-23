@@ -18,14 +18,22 @@ import time
 log = logging.getLogger("crab.hardware")
 
 I2C_SLAVE = 0x0703          # ioctl: choose which device this file handle talks to
+I2C_TIMEOUT = 0x0702        # ioctl: how long a message may take before it fails, in units of 10 ms
+BUS_TIME_OUT = 2            # 20 ms. The longest message takes 1.5 ms at 400 kHz, 6 ms at 100 kHz
 
 # PCA9685 registers and bits (NXP datasheet, sections 7.3.1 and 7.3.5)
 MODE1, PRESCALE, LED0_ON_L = 0x00, 0xFE, 0x06
 SLEEP, AUTO_INCREMENT = 0x10, 0x20
 OSCILLATOR_HZ = 25_000_000
 NO_SIGNAL = bytes((0, 0, 0, 0x10))   # the channel's "always off" bit: no pulses, servo goes limp
-REFRESH_EVERY = 50                   # every this many updates (1 s): check the boards, resend everything
-MAX_BAD_WRITES = 25                  # this many failed writes in a row = stop trying (0.5 s)
+
+# The promise is: servo power off within 0.5 s of a servo board or the bus failing (../../../design.md, "What
+# stops the robot"). These are times, not counts: `pose` writes less often than the control loop does, and a
+# message on a hung bus takes far longer to fail than one that nobody answers.
+CHECK_S = 0.1                        # ask the boards this often whether they are still set up
+REFRESH_S = 1.0                      # send every channel again this often, changed or not
+GIVE_UP_S = 0.25                     # this long with nothing but failed updates...
+GIVE_UP_UPDATES = 2                  # ...and at least this many of them: stop trying
 
 
 class BoardReset(RuntimeError):
@@ -34,7 +42,13 @@ class BoardReset(RuntimeError):
 
 
 class LinuxI2C:
-    """An I2C bus through /dev/i2c-N: write(address, bytes) and read(address, n)."""
+    """An I2C bus through /dev/i2c-N: write(address, bytes) and read(address, n).
+
+    If the bus hangs (its clock line stuck low), a message waits out the bus's time-out before it fails.
+    Linux's own is 1 s, and nothing can interrupt the wait: neither Ctrl+C nor STOP. So every opening of
+    the bus sets a short one. It belongs to the bus, not to this program: it holds for every program that
+    uses the bus, and until the Pi restarts. It is not put back at the end. Linux doesn't say what it was,
+    and a bench command that ended would lengthen it under a running robot."""
 
     def __init__(self, bus=1):
         self.path = f"/dev/i2c-{bus}"
@@ -43,6 +57,7 @@ class LinuxI2C:
     def _handle(self, address):
         if address not in self._handles:
             fd = os.open(self.path, os.O_RDWR)
+            fcntl.ioctl(fd, I2C_TIMEOUT, BUS_TIME_OUT)
             fcntl.ioctl(fd, I2C_SLAVE, address)
             self._handles[address] = fd
         return self._handles[address]
@@ -129,16 +144,18 @@ def _gpiozero_pins(power_pin, buzzer_pin):
 
 
 class PiHardware:
-    def __init__(self, model, bus=None, pins=None, sleep=time.sleep):
+    def __init__(self, model, bus=None, pins=None, sleep=time.sleep, clock=None):
         hw = model.hardware
+        self._clock = clock or time.monotonic
         self.bus = bus or LinuxI2C(hw["i2c_bus"])
         self._power, self._buzzer = (pins or _gpiozero_pins)(hw["servo_power_pin"], hw["buzzer_pin"])
         self.boards = [PCA9685(self.bus, a, hw["pwm_hz"], hw["pulse_us"], sleep) for a in hw["pca9685"]]
         self.adc = ADS7830(self.bus, hw["adc_address"], hw["adc_volts_per_count"])
         self._battery_channels = (model.battery["servo_adc_channel"], model.battery["pi_adc_channel"])
-        self.bad_writes = 0          # failed I2C writes since start
-        self._bad_run = 0
-        self._writes = 0
+        self.bad_writes = 0          # failed updates since start
+        self._bad_run = 0            # failed updates in a row, now
+        self._bad_since = None       # when the first of those began
+        self._checked = self._refreshed = self._clock()
 
     def set_servo_power(self, on):
         if on:
@@ -146,34 +163,47 @@ class PiHardware:
             # board that can't be reached raises here, and the supply then stays off.
             for board in self.boards:
                 board.start()
-            self._bad_run = 0
+            self._bad_run, self._bad_since = 0, None
             self._power.off()        # low = on
         else:
             self._power.on()
 
     def write_servos(self, angles):
+        """Send every servo its angle. Call it at least every 0.1 s while servos have power, also when no
+        angle changes: that is how a board that fails is noticed in time. Raises once that has happened;
+        the caller then lets go with release() or close()."""
         per_board = [{} for _ in self.boards]
         for channel, angle in angles.items():
             per_board[channel // 16][channel % 16] = angle
-        self._writes += 1
-        # Once a second, and on every update after one that failed: check that the boards are
-        # still set up, and send every channel again whether or not its angle changed.
-        check = self._writes % REFRESH_EVERY == 0 or self._bad_run > 0
+        now = self._clock()
+        # On every update after one that failed: check that the boards are still set up, and send every
+        # channel again whether or not its angle changed.
+        check = self._bad_run > 0 or now - self._checked >= CHECK_S - 0.001
+        refresh = self._bad_run > 0 or now - self._refreshed >= REFRESH_S - 0.001
         try:
             for board, mine in zip(self.boards, per_board):
                 # Asked twice before believing it: one misread must not drop the robot.
                 if check and not board.running() and not board.running():
                     raise BoardReset(f"the servo board at 0x{board.address:02x} reset itself: "
                                      "its supply dipped. Check the cells and the board's power.")
-                board.set(mine, force=check)
-            self._bad_run = 0
+                board.set(mine, force=refresh)
         except OSError:
-            # One lost message is not worth falling over for: the next update tries again. Half
-            # a second of nothing but failures is a board that is no longer under control.
+            # One lost message is not worth falling over for: the next update tries again. A quarter of a
+            # second of nothing but failures is a board that is no longer under control. It is counted
+            # from the first failure, not from the last success: a Pi that was busy elsewhere for a
+            # moment is no sign of a sick bus.
             self.bad_writes += 1
             self._bad_run += 1
-            if self._bad_run > MAX_BAD_WRITES:
+            if self._bad_since is None:
+                self._bad_since = now
+            if self._bad_run >= GIVE_UP_UPDATES and self._clock() - self._bad_since >= GIVE_UP_S:
                 raise
+        else:
+            self._bad_run, self._bad_since = 0, None
+            if check:
+                self._checked = now
+            if refresh:
+                self._refreshed = now
 
     def release(self):
         """Servo supply off, and no signal on any channel."""
