@@ -7,6 +7,7 @@ import errno
 import json
 import logging
 import math
+import re
 import shutil
 import subprocess
 import sys
@@ -240,8 +241,10 @@ def test_a_drivers_own_file_can_be_imported_first(tmp_path):
     (package / "hardware" / "new.py").write_text("from . import CannotStart\n\nclass New:\n    trouble = CannotStart\n")
     slots = package / "hardware" / "sensors.py"
     text = slots.read_text()
-    assert '"imu": None' in text and "\nSLOTS = " in text
-    slots.write_text(text.replace("\nSLOTS = ", "\nfrom .new import New\n\nSLOTS = ").replace('"imu": None', '"imu": New'))
+    text, slot = re.subn(r'"imu": \w+', '"imu": New', text, count=1)       # whatever has that slot now
+    text, table = re.subn("\nSLOTS = ", "\nfrom .new import New\n\nSLOTS = ", text)
+    assert slot == table == 1
+    slots.write_text(text)
     for first in ("crab.hardware.new", "crab.hardware.sensors", "crab.hardware.pi", "crab.controller"):
         done = subprocess.run([sys.executable, "-c", f"import {first}, crab.hardware.sensors as s; from crab.hardware import CannotStart\n"
                                                      "assert s.SLOTS['imu'].trouble is s.CannotStart is CannotStart"],
