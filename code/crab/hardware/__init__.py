@@ -33,11 +33,10 @@ learned walking policy will all read.
 
 
 class CannotStart(RuntimeError):
-    """What a sensor's driver raises when the sensor can't be used, and a second from now won't be different:
-    its pins are held by another program, or a library is missing. It is tried again after the longest rest,
-    for as long as it takes (sensors.py)."""
+    """The sensor can't be used, and a second from now won't be different: its pins are held by another
+    program, or a library is missing. It is tried again after the longest rest, for as long as it takes."""
 
 
-from .sim import SimHardware        # noqa: E402
+from .sim import SimHardware      # noqa: E402  after the class: a driver and sensors.py both import that from here
 
 __all__ = ["CannotStart", "SimHardware"]

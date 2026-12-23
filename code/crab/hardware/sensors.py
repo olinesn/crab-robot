@@ -23,8 +23,8 @@ from __future__ import annotations
 import logging
 import time
 
-from . import CannotStart
 from ..intent import is_number
+from . import CannotStart
 from .mpu import Mpu
 
 log = logging.getLogger("crab.sensors")

@@ -7,6 +7,9 @@ import errno
 import json
 import logging
 import math
+import shutil
+import subprocess
+import sys
 
 import pytest
 
@@ -14,7 +17,7 @@ from crab.controller import Controller, LoopTimes
 from crab.hardware import SimHardware, sensors
 from crab.hardware.sensors import CannotStart, Sensors
 from crab.intent import Intent
-from crab.model import RobotModel
+from crab.model import CODE_DIR, RobotModel
 from helpers import DT, Bench, Clock, Loop, changed
 
 FORWARD = Intent(forward=1.0)
@@ -227,6 +230,23 @@ def test_a_slot_with_no_driver_yet_gives_no_reading_when_switched_on(caplog):
     assert box.read() == {"imu": None, "range": None}
     assert box.rests == 0 and len(caplog.records) == 2
     assert "can't read it yet" in box.trouble("imu")
+
+
+def test_a_drivers_own_file_can_be_imported_first(tmp_path):
+    """A driver needs CannotStart, and sensors.py needs the driver for its slot. The driver's own tests import
+    the driver before anything else."""
+    package = tmp_path / "crab"
+    shutil.copytree(CODE_DIR / "crab", package, ignore=shutil.ignore_patterns("__pycache__"))
+    (package / "hardware" / "new.py").write_text("from . import CannotStart\n\nclass New:\n    trouble = CannotStart\n")
+    slots = package / "hardware" / "sensors.py"
+    text = slots.read_text()
+    assert '"imu": None' in text and "\nSLOTS = " in text
+    slots.write_text(text.replace("\nSLOTS = ", "\nfrom .new import New\n\nSLOTS = ").replace('"imu": None', '"imu": New'))
+    for first in ("crab.hardware.new", "crab.hardware.sensors", "crab.hardware.pi", "crab.controller"):
+        done = subprocess.run([sys.executable, "-c", f"import {first}, crab.hardware.sensors as s; from crab.hardware import CannotStart\n"
+                                                     "assert s.SLOTS['imu'].trouble is s.CannotStart is CannotStart"],
+                              cwd=tmp_path, capture_output=True, text=True, timeout=30)
+        assert done.returncode == 0, f"{first} first: {done.stderr}"
 
 
 def test_a_driver_gets_its_settings_and_the_bus_and_is_closed_with_the_body():
