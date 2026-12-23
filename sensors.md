@@ -1,6 +1,6 @@
 # Tilt and distance on the screen: the kit's two sensors
 
-A design, asked for by the owner on 23 December 2026 as the first step of feature 4 in [roadmap.md](roadmap.md) ("Feeling what the robot feels"). **Part 1 of the build is done: pretend readings travel the whole way to the screen. No real sensor is read yet.** The owner made its four choices the same day; each is marked where it applies. The build's parts are at the end, each written as the brief for a fresh session.
+A design, asked for by the owner on 23 December 2026 as the first step of feature 4 in [roadmap.md](roadmap.md) ("Feeling what the robot feels"). **Part 1 of the build is done: pretend readings travel the whole way to the screen.** The ultrasonic sensor's driver (part 3) is written and tested against a stand-in. It has not yet read the real sensor. The owner made its four choices the same day; each is marked where it applies. The build's parts are at the end, each written as the brief for a fresh session.
 
 Other files: [design.md](design.md) (how the robot is driven) · [software.md](software.md) (the code and the messages) · [bench-test.md](bench-test.md) (the bench steps)
 
@@ -137,6 +137,7 @@ While a read is blocked, the loop does nothing else: no button is carried out an
 ### The ultrasonic sensor (HC-SR04: trigger on GPIO27, echo on GPIO22)
 
 - **Through the kernel's GPIO interface** (libgpiod, the package `python3-libgpiod`, version 2; the Pi has 2.2.1). It gives the time of each edge on the echo pin as the kernel saw it, so the distance doesn't depend on when Python gets to run.
+- **It refuses the pins of servo power, the buzzer and the I2C bus,** whatever `local.toml` says. A trigger pin rests low, and low on GPIO4 switches the servos on.
 - **It needs version 2 of that library,** which Debian Trixie has. Bookworm has 1.6, with another interface: there `check` says so and the line reads `–`. `setup_pi.sh` installs the package. The tests use a stand-in for it and never import it, so they run everywhere.
 - **Every fifth update, a ping:** the trigger pin is raised, held for at least 10 µs by the clock, and lowered. Python's two calls alone left it high for as little as 6.7 µs when tried. Ten pings a second leaves the 60 ms between pings that the sensor asks for.
 - **From the second update after a ping, a look:** have new edges arrived? A rising and a falling edge give the echo's length: 58 µs per centimetre. An echo from 3 m is over 17 ms after the ping, so nothing is missed by not looking sooner, and the loop makes fewer calls.
@@ -178,11 +179,12 @@ Chosen once, for the screen and for a later policy. They go into the robot file,
 
 ```
 {"imu":   None, or {"t": seconds, "accel": (x, y, z), "gyro": (x, y, z), "temp_c": 31.2, "raw": (ax, ay, az, t, gx, gy, gz)},
- "range": None, or {"t": seconds, "state": "ok" or "no_echo", "cm": 43.2 or None}}
+ "range": None, or {"t": seconds, "state": "ok" or "no_echo", "cm": 43.2 or None, "raw": (ping, echo up, echo down)}}
 ```
 
 - A key is left out when its sensor is switched off, and is `None` when it is on but has no reading.
 - **A sensor slower than the loop gives its newest reading again until it has another.** The same `t` is the same reading, and counts once.
+- **`raw` of a distance** is three times in nanoseconds: the ping, and the two edges of the echo line. `sense --record` keeps them, so the recording from the bench can be put through the driver again, and shows how long the echo lasts when nothing answers.
 - The controller keeps the latest in `controller.feedback`. That is where a policy will read it, 50 times a second. Servos that report back will add their own key later.
 
 The state message gains one entry:
