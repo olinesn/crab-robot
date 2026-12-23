@@ -275,7 +275,7 @@ The Pi sits on the robot's board; the legs are not on. A loose board can prove t
 | Check | How | Pass |
 |---|---|---|
 | Which chip axis is which | lay the board flat, then lower its front edge, then its right edge. `check` prints the raw pull along each chip axis | the `axes` entry is filled in, and the screen then says ↓ when the front is lowered and → when the right side is lowered |
-| Tilt against a known angle | tape the board and a phone to the same stiff sheet (a clipboard, a book). Read the phone's own level and the app, at level and at about 10°, 20° and 30° each way, nose and side | within 2° of the phone after taking off the level reading |
+| Tilt against a known angle | tape the board and a phone to the same stiff sheet (a clipboard, a book). Read the phone's own level and the app, at level and at about 10°, 20° and 30° each way, nose and side. `python3 bench/mpu_bench.py tilt` records it, compares, and makes `mpu_on_a_pi.json` | within 2° of the phone after taking off the level reading |
 | Distance against a tape measure | a flat book or box, square to the sensor, at 10, 20, 50, 100 and 200 cm | within 1 cm or 3 %, whichever is more. Out of 100 pings at each distance: how many gave no echo, and how many were off by more than 2 cm |
 | A thing it hears poorly | the sensor as it stood on 23 December 2026, facing the thing about 118 cm away; then open space | the share of pings that hear it; the screen holds about 118 cm instead of flickering; open space reads `ahead no echo` |
 | The recordings | `python3 -m crab sense --record` during the tilt and distance checks, with the angles and distances typed in as it goes | `mpu_on_a_pi.json` and `ranger_on_a_pi.json` are committed under `code/tests/data/`, each with a test that reads it |
@@ -346,9 +346,10 @@ For every part: read `CLAUDE.md` first. The fix for a hung I2C bus (branch `clau
 
 - **Starts from:** part 1's branch.
 - **Goal:** the real tilt on the screen, the time it costs, and a recording.
-- **Files:** `code/crab/hardware/mpu.py`, new (identity, set-up, one read, the once-a-second look, conversion; the facts are in ["Facts"](#facts-and-where-they-come-from)); a combined write-then-read for `LinuxI2C` in `hardware/pi.py`; its name in its slot; `sense --board-traffic`; tests, and the two stand-in chips.
+- **Files:** `code/crab/hardware/mpu.py`, new (identity, set-up, one read, the once-a-second look, conversion; the facts are in ["Facts"](#facts-and-where-they-come-from)); a combined write-then-read for `LinuxI2C` in `hardware/pi.py`; its name in its slot; `sense --board-traffic`; tests, and the two stand-in chips; [code/bench/mpu_bench.py](code/bench/mpu_bench.py), which does all its rows on the board.
 - **Tests:** the driver against both stand-in chips; axes and angles; the recording, which is from this robot's MPU-6500.
-- **Bench check** (from `~/crab-sensors`): the hands-off batch, then its rows of the owner's visit. It fills in `axes` in the robot file.
+- **Bench check** (from `~/crab-sensors`, with `bench/mpu_bench.py`, whose first lines say how): the hands-off batch, then its rows of the owner's visit. It fills in `axes` in the robot file.
+- **The recording** is made by `sense --record`, which that script starts. The script then cuts it down to `mpu_on_a_pi.json`: 20 s lying still, and the 2.5 s before each angle typed. The test puts the recorded bytes through the driver again.
 - **Done:** tests green, the bench rows have their numbers in the pull request, and `mpu_on_a_pi.json` is committed with the test that reads it.
 
 ### Part 3: the ultrasonic sensor

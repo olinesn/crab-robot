@@ -5,3 +5,6 @@ calibration.json
 .pytest_cache/
 node_modules/
 __pycache__/
+
+# What bench/mpu_bench.py writes on the Pi. Its settings files hold the PIN.
+bench-mpu/
