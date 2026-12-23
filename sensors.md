@@ -1,6 +1,6 @@
 # Tilt and distance on the screen: the kit's two sensors
 
-A design, asked for by the owner on 23 December 2026 as the first step of feature 4 in [roadmap.md](roadmap.md) ("Feeling what the robot feels"). **Nothing here is built yet.** The owner made its four choices the same day; each is marked where it applies. The build's parts are at the end, each written as the brief for a fresh session.
+A design, asked for by the owner on 23 December 2026 as the first step of feature 4 in [roadmap.md](roadmap.md) ("Feeling what the robot feels"). **Part 1 of the build is done: pretend readings travel the whole way to the screen. No real sensor is read yet.** The owner made its four choices the same day; each is marked where it applies. The build's parts are at the end, each written as the brief for a fresh session.
 
 Other files: [design.md](design.md) (how the robot is driven) · [software.md](software.md) (the code and the messages) · [bench-test.md](bench-test.md) (the bench steps)
 
@@ -67,7 +67,7 @@ What each sensor can do, and what follows. It is the same in every mode (resting
 | has lost its settings (its supply dipped: an MPU-6500 comes back awake, at other ranges, and keeps sending numbers that look right) | once a second the loop reads one setting back. If it is not what was set: no reading, and the chip is set up afresh | `tilt –` for about a second |
 | reads the same bytes 25 times running (stuck) | counts as no reading, rests the sensor, and sets it up afresh on the next try | `tilt –` |
 | gives one wild value | stores it. Nothing acts on it. The screen's angle is an average over half a second | a short wobble |
-| reports a pull far from 1 g on average (shaken, dropped, or at the wrong range) | stores it | `tilt –`: an angle worked out from it would be wrong |
+| reports a pull more than 25 % away from 1 g on average (shaken, dropped, or at the wrong range) | stores it | `tilt –`: an angle worked out from it would be wrong |
 | comes back after a gap | the next good reading counts at once | the numbers |
 | ultrasonic: the echo line never rises (not plugged in, a wire off) | notes "none" 50 ms after the ping and pings again at the next turn | `ahead –` |
 | ultrasonic: no echo (the echo line rises and runs to its full length) | notes "no echo". It doesn't ping again until the echo line is low | `ahead no echo`, once no ping of the last second was heard |
@@ -111,7 +111,7 @@ While a read is blocked, the loop does nothing else: no button is carried out an
 
 - **Today a blocked read breaks STOP's promise by itself.** Switch S2 always works.
 - **What bounds it:** a shorter time-out for the whole bus. That changes how the servo boards' messages fail, so it is a change to a stop rule with its own table, and it has its own session since 23 December 2026 (see ["Found on the way"](#found-on-the-way)). The owner agreed to its rule the same day: a time-out of 20 ms for the whole bus, whichever program opened it. One I2C call can then hold the loop for about 50 ms (the time-out plus the bus controller's reset), or about 0.3 s in the worst case its code allows, when the controller tries to free a stuck data line.
-- **The fix's own times are in its own table, not here.** By its plan of 23 December 2026, in a hung bus STOP, a lost pad and the cell rules act within 0.1 s (0.6 s in that worst case), and servo power is off within 0.5 s (1.3 s in that worst case). Those times come from the program's code against a stand-in bus on a simulated clock: the fix had no pull request yet, and nothing of it was measured on the Pi. What a sensor read adds comes on top of them, once per hang.
+- **The fix's own times are in its own table, not here** ([design.md](design.md), "When the I2C bus is in trouble"). It merged on 23 December 2026. By its plan of that day, in a hung bus STOP, a lost pad and the cell rules act within 0.1 s (0.6 s in that worst case), and servo power is off within 0.5 s (1.3 s in that worst case). Those times come from the program's code against a stand-in bus on a simulated clock; nothing of it was measured on the Pi. What a sensor read adds comes on top of them, once per hang. With a stand-in for the motion sensor on that bus, servo power still goes off within 0.5 s, and in the worst case after 1.5 s instead of 1.3 s.
 - **Until that fix is in, the motion sensor is not switched on in a robot that stands.** This week's checks run on a pretend body with servo switch S2 off, where a blocked read delays nothing that matters.
 - **How often it can happen:** once per hang, then 30 s of rest; three times at most in one run of the program. In a hang that also stops the servo messages of a robot that is up, the sensor is not read at all.
 - **The ultrasonic sensor is not on the I2C bus** and has no call that can block this way.
@@ -178,6 +178,7 @@ Chosen once, for the screen and for a later policy. They go into the robot file,
 ```
 
 - A key is left out when its sensor is switched off, and is `None` when it is on but has no reading.
+- **A sensor slower than the loop gives its newest reading again until it has another.** The same `t` is the same reading, and counts once.
 - The controller keeps the latest in `controller.feedback`. That is where a policy will read it, 50 times a second. Servos that report back will add their own key later.
 
 The state message gains one entry:
@@ -233,7 +234,7 @@ The Pi sits on the robot's board; the legs are not on. A loose board can prove t
 
 - The build's branch is copied to a second folder: `bash code/deploy.sh <user>@<the Pi's name>.local crab-sensors`. `~/crab-robot` is left as it is.
 - There it runs by hand with a pretend body, the real sensors and the real camera: `python3 -m crab --sim --real-sensors --real-camera --port 8081`. A pretend body sends no servo any signal and claims no pin, neither servo power (GPIO4) nor the buzzer (GPIO17). The real camera is there for the loop's timing: `--sim` alone shows a drawn test card, which loads the Pi far less than the camera's video does.
-- **Servo switch S2 stays off for every check in this section.** Whether a servo has power when no program holds the power pin is still an open question (bench step 1h measures it), and a servo is plugged in this week. With S2 off the question doesn't arise.
+- **Servo switch S2 stays off for every check in this section.** With S2 on, a servo has power whenever no program holds the power pin: at once after a restart of the Pi, and again 5 to 23 s after a program has ended (measured on 23 December 2026). A servo is plugged in this week.
 - The second folder gets a `local.toml` of its own: the PIN line copied from `~/crab-robot`, the two sensors switched on, and `time_loop = true`.
 - **The robot program is stopped for these runs,** or its camera is free: only one program can have the camera, and a timing run whose video isn't playing is the flattering case again. So before a timing run counts, the video is seen playing on the phone. From bench step 9 on, the program starts at every boot, and stopping it then waits for the owner's "go".
 - **Before the ultrasonic sensor is pinged again, two readings with a multimeter,** everything unpowered: the ohms from the board's ECHO pin to pin 15 of the Pi's header (GPIO22), call it R1, and from pin 15 to ground, R2. The board lowers the sensor's 5 V echo to a safe level only if both resistors are there and R2 is no more than about 1.9 times R1: the pin then gets 3.3 V or less. One resistor in the line and none to ground lowers nothing, because the pin draws next to no current. If the Pi on the header makes R2 hard to read, measure with the board lifted off. Any other result (R1 near 0, no R2, a chip in between, a reading that won't settle) counts as not shown: the sensor then stays unplugged until it has a divider, unless the owner decides to go on as the kit is wired. The sensor has answered about a hundred pings so wired, which doesn't show the pin is within its rating.

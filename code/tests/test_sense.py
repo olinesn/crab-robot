@@ -162,6 +162,12 @@ def test_a_recording_keeps_every_reading_whole_and_the_notes_beside_them(capsys,
     assert kept["settings"]["imu"]["enabled"] is True and kept["settings"]["imu"]["accel_range_g"] == 4
 
 
+def test_a_reading_that_json_does_not_know_does_not_cost_the_recording(capsys, board, tmp_path):
+    board.imu.script = [dict(pull(), raw=b"\x01\x02")]
+    code, out, _ = run(capsys, "sense", "--seconds", "1", "--record", str(tmp_path / "run.json"))
+    assert code == 0 and len(json.loads((tmp_path / "run.json").read_text())["readings"]["imu"]) == 50
+
+
 def test_a_recording_never_writes_over_another_and_says_so_before_it_starts(capsys, board, tmp_path):
     file = tmp_path / "run.json"
     file.write_text("the last one")

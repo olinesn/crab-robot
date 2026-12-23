@@ -144,11 +144,11 @@ class Controller:
             began = clock()
             try:
                 self.tick(began)
+                if times:
+                    times.update(began, began - planned)
             except Exception as e:      # never leave servos driven by a loop that has broken
                 if self._fail(repr(e)):
                     log.exception("control loop fault")
-            if times:
-                times.update(began, began - planned)
             loops += 1
             if beat and loops % max(1, rate // 2) == 0:
                 beat()

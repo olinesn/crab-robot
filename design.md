@@ -71,12 +71,12 @@ Hardware numbers come from Freenove's server code (`control.py`, `servo.py`, `ad
 | Servo power | GPIO4: low = on, high = off |
 | Buzzer | GPIO17 |
 | Battery reader | ADS7830 at 0x48: channel 0 = servo cells, channel 4 = Pi cells (to be confirmed, bench step 3) |
-| Motion sensor | An MPU-6500 at I2C address 0x68, where Freenove's papers say MPU6050. It gives 0x70 as its identity (read on 23 December 2026), which its register map lists for the MPU-6500; an MPU6050 gives 0x68. Not used yet |
-| Ultrasonic sensor | HC-SR04: trigger on GPIO27, echo on GPIO22 (`ultrasonic.py`). Not used yet |
+| Motion sensor | An MPU-6500 at I2C address 0x68, where Freenove's papers say MPU6050. It gives 0x70 as its identity (read on 23 December 2026), which its register map lists for the MPU-6500; an MPU6050 gives 0x68. Not read yet: its place in the program is ready |
+| Ultrasonic sensor | HC-SR04: trigger on GPIO27, echo on GPIO22 (`ultrasonic.py`). Not read yet: its place in the program is ready |
 | Cells | four 18650, unprotected, flat-top: two for the Pi (switch S1, "CTRL") and two for the servos (S2, "LOAD"); 7–8.4 V per pair |
 | Not published | servo model, torque and speed; camera field of view; weight |
 
-Not used by this software yet: the ultrasonic sensor, the LED board and the motion sensor.
+Not used by this software yet: the ultrasonic sensor, the LED board and the motion sensor. The way from the two sensors to the screen is built, and pretend readings travel it; the code that reads the real ones comes next ([sensors.md](sensors.md)).
 
 ## How one update works (50 times a second)
 
@@ -90,6 +90,8 @@ Not used by this software yet: the ultrasonic sensor, the LED board and the moti
    - When the sticks are let go, every foot returns to its rest spot and the legs stop.
 5. **The joints** ([code/crab/kinematics.py](code/crab/kinematics.py)) are solved for each foot, then turned into servo angles with the kit's signs, the joint limits and this robot's calibration.
 6. **The servos** get their angles: one I2C message per board, two in all, so every servo on a board changes at the same moment. At 400 kHz that takes about 3 ms (the kit's code sends four messages per servo). Ten times a second it also asks both boards whether they are still set up.
+
+7. **The sensors** come last, when every servo has its angle: tilt and distance ahead, for the screen only. Not in an update whose servo message failed, and a sensor that fails is left alone for 1 s, then 2, 4 and up to 30. Whatever goes wrong there, the walk goes on. Both are switched off in the robot file.
 
 **Frame and order.** x is forward, y is left, z is up, from the middle of the body. The joints have one fixed order, used everywhere: for each leg RF, RM, RR, LR, LM, LF its turn, lift and knee joint, then head pan, head tilt. The whole robot is described in one file, [code/config/freenove_big_hexapod.toml](code/config/freenove_big_hexapod.toml); a bigger body or more joints start there.
 
@@ -106,6 +108,21 @@ Top speeds follow from the settings in the robot file (longest step 70 mm). They
 - Turning on the spot: 28, 39 and 50 °/s in tripod.
 - The fastest any servo is asked to turn on the tests' set drive (forward, left, turning and a mix) is about 210, 270 and 375 °/s at speeds 1, 2 and 3 (tripod, body 45 mm up). With the sticks moved about at random it is up to about 410 °/s at speed 3. With the body raised to its highest (100 mm), these become about 470 and 540 °/s at speed 3. **Whether the kit's servos keep up at speed 3 is unknown**: their speed isn't published. Bench step 11 answers it.
 - If feet scuff as they land, set `dwell` in the robot file (0.08 to 0.12): feet then come straight down for the last few millimetres, at the cost of 25–40 % more servo speed.
+
+## Tilt and distance on the screen
+
+Two short lines in the lower left corner of the video, always the same size, so that no button moves while you drive:
+
+| Line | Means |
+|---|---|
+| `tilt ↑2° ←1°` | the nose is 2° up and the left side 1° down. An angle that rounds to 0° is left out |
+| `tilt level` | both angles are under 1° |
+| `ahead 43 cm`, `ahead 1.2 m` | the nearest thing the sensor on the head heard in the last second |
+| `ahead no echo` | the sensor works, and nothing came back. **That is not "clear":** it misses things that are soft, thin or slanted |
+| `head sees 43 cm` | the same, with the head turned or tilted more than 15°, so it isn't ahead of the robot |
+| `tilt –`, `ahead –` | the sensor is switched on but gives no usable reading |
+
+A line is hidden while its sensor is switched off, as both are in the robot file. **Nothing stops, slows or refuses because of these readings.** [sensors.md](sensors.md) says why, and what would have to be true first.
 
 ## What stops the robot
 
@@ -156,7 +173,7 @@ Times are from the start of the trouble until servo power is off, and each is th
 
 - **How:** the bus gets a time-out of 20 ms. Power goes off after 0.25 s of nothing but failed updates, and at least two of them, counted from the first one. One lost message never drops the robot, not even if the Pi stalls right after it.
 - **The time-out belongs to the bus, not to this program.** It holds for every program that uses the bus, until the Pi restarts. Freenove's programs send messages of a few bytes, so 20 ms is plenty for them.
-- **One message can hold the loop for about 50 ms** on a hung bus (20 ms, and up to 25 ms while the bus controller is set up again), and for 0.3 s in the rare case. Read in the kernel's source, not measured. Anything else that reads the bus inside the loop adds its own.
+- **One message can hold the loop for about 50 ms** on a hung bus (20 ms, and up to 25 ms while the bus controller is set up again), and for 0.3 s in the rare case. Read in the kernel's source, not measured. Anything else that reads the bus inside the loop adds its own: with a stand-in for the motion sensor on the bus, every time in the table holds except the rare one, which becomes 1.5 s in the tests (1.6 s at most).
 - **After the program has ended, servo power comes back by itself** within about 20 s if S2 is on (measured on the board on 23 December 2026). As a rule that is harmless: the boards were told to stop, so the servos stay limp. If a board could not be reached, it still sends its last position, and the servos would pull again. The program says so then: **switch S2 off, and leave it off until `python3 -m crab release` says "Servos released."**
 - **Not covered:** a message that never comes back at all. The kernel's code has no way for that to happen, short of a fault in the kernel itself. Switch S2 works then.
 
@@ -193,6 +210,6 @@ What this costs:
 
 - **One file describes the robot**, and the walking code, the app's leg drawing and the tests all read it.
 - **The walk knows nothing about servos**, so a learned policy can later replace or correct it.
-- **The body is behind a small interface** ([code/crab/hardware/](code/crab/hardware/)) with a `read_feedback()` that returns nothing today. Servos that report position and current slot in there.
+- **The body is behind a small interface** ([code/crab/hardware/](code/crab/hardware/)) with a `read_feedback()` for what the robot feels. Today that is tilt and distance (pretend ones so far). Servos that report position and current slot in there too.
 - **Every input speaks the same intent message.** A Steam controller or a VR page is one more sender. The intent already carries an absolute head angle (`pan_to`, `tilt_to`) for a headset.
 - **50 updates a second**, the same rate MicroDuck's walking policies run at.

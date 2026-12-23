@@ -458,7 +458,7 @@ class Recording:
                 rows.append(reading)
 
     def save(self):
-        self.path.write_text(json.dumps(self.data) + "\n")
+        self.path.write_text(json.dumps(self.data, default=str) + "\n")      # str: rather that than lose it all
         counts = ", ".join(f"{len(rows)} of the {TITLES[name]}" for name, rows in self.data["readings"].items())
         return f"Wrote {self.path}: readings {counts}; {len(self.data['notes'])} notes."
 

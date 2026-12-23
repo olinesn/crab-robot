@@ -10,7 +10,7 @@ import math
 
 import pytest
 
-from crab.controller import Controller
+from crab.controller import Controller, LoopTimes
 from crab.hardware import SimHardware, sensors
 from crab.hardware.sensors import CannotStart, Sensors
 from crab.intent import Intent
@@ -594,6 +594,15 @@ def test_an_update_far_too_late_counts_as_late_although_the_loop_then_starts_its
     with caplog.at_level(logging.INFO):
         loop.run(2.0)
     assert " 1 started over 5 ms late" in loop_lines(caplog)[0]
+
+
+def test_a_mistake_in_the_timing_cannot_end_the_loop_with_the_servos_powered(model, monkeypatch):
+    hw, loop = timed(model)
+    loop.run(0.5)
+    assert hw.power is True
+    monkeypatch.setattr(LoopTimes, "update", lambda *_: 1 / 0)
+    loop.run(0.5)
+    assert hw.power is False and "ZeroDivisionError" in loop.c.fault
 
 
 def test_nothing_is_timed_unless_it_is_asked_for(model, caplog):
