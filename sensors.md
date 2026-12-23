@@ -48,7 +48,7 @@ No stop rule, speed limit or refusal reads these values. The controller stores t
 Before anything acts on a reading, all of these would have to be true:
 
 1. **The level offset is measured on the finished body,** standing on a floor known to be level. A loose board can't give it. An uncorrected chip can be 3° off by itself.
-2. **The readings are recorded while the robot walks** (bench step 11), so that it is known how much servo shake and footfalls move them. Tilt worked out from the pull of gravity alone is wrong whenever the body speeds up or slows down.
+2. **The readings are recorded while the robot walks,** in a walk after the first one (the first walk, bench step 11, is with the sensors off), so that it is known how much servo shake and footfalls move them. Tilt worked out from the pull of gravity alone is wrong whenever the body speeds up or slows down.
 3. **A table of every input state against every robot mode** is shown first, and reviewed, as for any stop or battery rule (the table below is its display-only form). The battery rule's history shows why: its first version covered only "no answer".
 4. **For the distance:** the head's real angle is known (hobby servos don't report it), and it is measured how often the sensor misses things. The first bench try already shows that it misses often.
 5. **A count over hours,** on the real robot, of wrong readings per hour.
@@ -277,7 +277,8 @@ The Pi sits on the robot's board; the legs are not on. A loose board can prove t
 
 - **The level offset is measured again,** with the robot standing on a level floor, and written to `local.toml`.
 - **The loop with real servo messages:** sensors off, then on, robot on its box with the legs stepping in the air (step 10), with a phone connected and the video playing. The loop lines and the count of failed servo messages are compared.
-- **A recording during the first walk** (step 11): how much the tilt wobbles, whether the ultrasonic sensor's readings change while the servos run, and whether the motion sensor ever loses its settings or a read ever fails under servo load.
+- **A recording during a walk after the first one.** The first walk (step 11) is with the sensors off, as the next section says. In the next walk, with them on: how much the tilt wobbles, whether the ultrasonic sensor's readings change while the servos run, and whether the motion sensor ever loses its settings or a read ever fails under servo load.
+  - **Nothing can make this recording yet.** The recorders in this design are bench commands, run in place of the robot program. The robot program itself keeps no readings while it walks. That writer is a later piece, and this design doesn't describe it.
 - **The mounting entry is checked** on the finished body: nose down reads ↓.
 
 ## When it reaches `main` and the Pi
