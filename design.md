@@ -71,12 +71,12 @@ Hardware numbers come from Freenove's server code (`control.py`, `servo.py`, `ad
 | Servo power | GPIO4: low = on, high = off |
 | Buzzer | GPIO17 |
 | Battery reader | ADS7830 at 0x48: channel 0 = servo cells, channel 4 = Pi cells (to be confirmed, bench step 3) |
-| Motion sensor | An MPU-6500 at I2C address 0x68, where Freenove's papers say MPU6050. It gives 0x70 as its identity (read on 23 December 2026), which its register map lists for the MPU-6500; an MPU6050 gives 0x68. Not read yet: its place in the program is ready |
+| Motion sensor | An MPU-6500 at I2C address 0x68, where Freenove's papers say MPU6050. It gives 0x70 as its identity (read on 23 December 2026), which its register map lists for the MPU-6500; an MPU6050 gives 0x68. The program reads either, but has not yet run on the real chip. How the chip sits in the body (`axes` in the robot file) is a guess until the bench check |
 | Ultrasonic sensor | HC-SR04: trigger on GPIO27, echo on GPIO22 (`ultrasonic.py`). Not read yet: its place in the program is ready |
 | Cells | four 18650, unprotected, flat-top: two for the Pi (switch S1, "CTRL") and two for the servos (S2, "LOAD"); 7–8.4 V per pair |
 | Not published | servo model, torque and speed; camera field of view; weight |
 
-Not used by this software yet: the ultrasonic sensor, the LED board and the motion sensor. The way from the two sensors to the screen is built, and pretend readings travel it; the code that reads the real ones comes next ([sensors.md](sensors.md)).
+Not used by this software yet: the ultrasonic sensor and the LED board. The way from the two sensors to the screen is built, and so is the code that reads the motion sensor, switched off; the ultrasonic sensor's comes next ([sensors.md](sensors.md)).
 
 ## How one update works (50 times a second)
 

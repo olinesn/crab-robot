@@ -114,6 +114,11 @@ class FakeBus:
         real = self.chips[address].read(n)
         return bytes([self.garbled.pop(0)] * n) if self.garbled else real
 
+    def write_read(self, address, data, n):
+        self._glitch(address)                   # one transfer: it goes through or fails as a whole
+        self.chips[address].write(bytes(data))
+        return self.chips[address].read(n)
+
     def close(self):
         self.closed = True
 

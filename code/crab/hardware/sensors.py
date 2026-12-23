@@ -25,10 +25,11 @@ import time
 
 from ..intent import is_number
 from . import CannotStart
+from .mpu import Mpu
 
 log = logging.getLogger("crab.sensors")
 
-SLOTS = {"imu": None, "range": None}        # name in the messages and under [sensors] -> its driver. None: not built yet
+SLOTS = {"imu": Mpu, "range": None}        # name in the messages and under [sensors] -> its driver. None: not built yet
 TITLES = {"imu": "motion sensor", "range": "ultrasonic sensor"}
 
 FIRST_REST_S = 1.0          # after one failed read; twice as long after each further one

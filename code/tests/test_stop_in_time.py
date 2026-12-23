@@ -10,6 +10,7 @@ on a hung bus waits out in full.
 A time in the table is the worst case over the moment the trouble starts, so every test tries many moments.
 Time is a number that messages and sleeps move forward: nothing waits.
 """
+import ctypes
 import types
 from contextlib import contextmanager
 
@@ -27,7 +28,7 @@ from test_hardware_pi import FakeADS7830, FakePCA9685, FakePin
 PROMISE_S = 0.5             # design.md: servo power is off this long after the trouble starts...
 RARE_S = 1.3                # ...and this long in the one case where a message can take 0.3 s
 SERVO_BOARDS, READER = (0x41, 0x40), 0x48
-I2C_SLAVE, I2C_TIMEOUT = 0x0703, 0x0702
+I2C_SLAVE, I2C_TIMEOUT, I2C_RDWR, I2C_M_RD = 0x0703, 0x0702, 0x0707, 0x0001
 EAGAIN, ENOTTY, ETIMEDOUT, EREMOTEIO = 11, 25, 110, 121     # Linux's numbers, whatever runs the tests
 MODEL = RobotModel.load(local=None, calibration=None)
 
@@ -61,11 +62,33 @@ class Kernel:
             self._files[fd] = value
         elif request == I2C_TIMEOUT:
             self.time_out = value * 0.010       # for the whole bus, whichever file it was set through
+        elif request == I2C_RDWR:
+            self._transfer(bytes(value))
         else:
             raise OSError(ENOTTY, "not something /dev/i2c-1 does")
 
+    def _transfer(self, request):
+        """Several messages with nothing in between: read out of memory as the kernel does it on a 64-bit
+        machine, from the numbers of its own i2c.h and i2c-dev.h, not with the program's structures."""
+        assert len(request) == 16
+        at, count = (int.from_bytes(part, "little") for part in (request[:8], request[8:12]))
+        parts = []
+        for i in range(count):
+            message = ctypes.string_at(at + 16 * i, 16)
+            address, flags, n = (int.from_bytes(message[j:j + 2], "little") for j in (0, 2, 4))
+            parts.append((address, flags, n, int.from_bytes(message[8:], "little")))
+        assert len({address for address, *_ in parts}) == 1, "the Pi's bus driver takes one address per transfer"
+        chip = self._to(parts[0][0], sum(n + 1 for _, _, n, _ in parts) - 1)
+        for _, flags, n, data in parts:
+            if flags & I2C_M_RD:
+                ctypes.memmove(data, chip.read(n), n)
+            else:
+                chip.write(ctypes.string_at(data, n))
+
     def _message(self, fd, n):
-        address = self._files[fd]
+        return self._to(self._files[fd], n)
+
+    def _to(self, address, n):
         started, wrong = self.clock.now, self.trouble(address)
         if wrong is None:
             self.clock.sleep((n + 1) * 9 / 400_000)
