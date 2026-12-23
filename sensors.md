@@ -92,7 +92,7 @@ This is a change to the loop's timing, so it went to the steward for the coordin
 - **The sensors are read after the servos have their angles,** at the end of the update. A few milliseconds lost there come out of the update's spare time, and never delay a servo message or a button of the same update. When a policy reads these values, the read moves to the start of the update, which is then a change of its own.
 - **Why the motion sensor is read inside the loop and not by a thread:** the kernel runs one message at a time on the bus, whoever asks. A thread's read would still make a servo message wait, at a moment nobody chose, and a hung read would hold the servo messages up all the same. Read in the loop, it costs the same half millisecond at the same point of every update. A second I2C bus would be the only real separation, and the sensor's socket is wired to this one.
 - **Why the ultrasonic sensor needs no thread either:** the echo can last 23 ms for 4 m, and far longer with no echo. But nothing has to wait for it. The kernel notes the time of each edge on the echo pin and keeps it until asked. The loop asks with a wait of zero, on the updates after a ping. Tried on the Pi on 23 December 2026: 60 pings out of 60 came back this way, all between 173.0 and 173.5 cm.
-- **How the added time is measured on the Pi.** With `time_loop = true` under `[control]`, the loop times itself: for each update, how long its work took and how late it started. Once a minute, and when it exits, it logs one line: updates, mean and longest work time, the number that started more than 5 ms late, the mean and longest time spent in the sensors, the number of rests, and the count of failed servo messages. Two one-minute runs, sensors off and then on, **with a phone connected and the video playing**, give the difference. Without the phone the other threads are idle and the run would flatter the result.
+- **How the added time is measured on the Pi.** With `time_loop = true` under `[control]`, the loop times itself: for each update, how long its work took and how late it started. Once a minute, and when it exits, it logs one line: updates, mean and longest work time, the number that started more than 5 ms late, the mean and longest time spent in the sensors, the number of rests, and the count of failed servo messages. Two one-minute runs, sensors off and then on, **with a phone connected and the real camera's video playing**, give the difference. Without the phone, or with `--sim`'s drawn test card in the camera's place, the other threads have little to do and the run would flatter the result.
 
 ### What a blocked read delays
 
@@ -100,17 +100,17 @@ Reading the motion sensor does add one way to lose the bus that the robot doesn'
 
 While a read is blocked, the loop does nothing else: no button is carried out and no rule is applied. On this Pi a blocked I2C message waits **1 s**, the kernel's default (read in its source; not measured). The program sets no time-out of its own today. So, with one blocked sensor read:
 
-| Rule ([design.md](design.md)) | Promised | With one blocked read today (1 s) | With the bus fix (about 50 ms) |
+| Rule ([design.md](design.md)) | Promised | With one blocked read today (1 s) | With the bus fix: planned, not merged or measured (about 50 ms; 0.3 s at worst) |
 |---|---|---|---|
-| STOP (B, the screen, Esc) | the next update, 20 ms | up to about 1 s | up to about 70 ms |
-| The driver's messages stop | 0.5 s | up to about 1.5 s | about 0.55 s |
-| A pad paired to the Pi is gone | 1.5 s | up to about 2.5 s | about 1.55 s |
+| STOP (B, the screen, Esc) | the next update, 20 ms | up to about 1 s | up to about 70 ms; about 0.3 s at worst |
+| The driver's messages stop | 0.5 s | up to about 1.5 s | about 0.55 s; 0.8 s at worst |
+| A pad paired to the Pi is gone | 1.5 s | up to about 2.5 s | about 1.55 s; 1.8 s at worst |
 | A servo board stops answering | 0.5 s | up to about 1.5 s | within 0.5 s: the fix cuts servo power 0.25 s after the first failed servo update, and no sensor is read while servo messages fail |
-| Cells low, flat or unread | a few seconds | 1 s more | 50 ms more |
-| Nobody touches anything | 2 min | 1 s more | 50 ms more |
+| Cells low, flat or unread | a few seconds | 1 s more | 50 ms more; 0.3 s at worst |
+| Nobody touches anything | 2 min | 1 s more | 50 ms more; 0.3 s at worst |
 
 - **Today none of these fit their promise,** STOP least of all. Switch S2 always works.
-- **What bounds it:** a shorter time-out for the whole bus. That changes how the servo boards' messages fail, so it is a change to a stop rule with its own table, and it has its own session since 23 December 2026 (see ["Found on the way"](#found-on-the-way)). The owner agreed to its rule the same day: a time-out of 20 ms for the whole bus, whichever program opened it. One I2C call can then hold the loop for about 50 ms (the time-out plus the bus controller's reset), or about 0.3 s in the worst case its code allows, when the controller tries to free a stuck data line. These figures are from the kernel's source; that session measures them on the Pi.
+- **What bounds it:** a shorter time-out for the whole bus. That changes how the servo boards' messages fail, so it is a change to a stop rule with its own table, and it has its own session since 23 December 2026 (see ["Found on the way"](#found-on-the-way)). The owner agreed to its rule the same day: a time-out of 20 ms for the whole bus, whichever program opened it. One I2C call can then hold the loop for about 50 ms (the time-out plus the bus controller's reset), or about 0.3 s in the worst case its code allows, when the controller tries to free a stuck data line. These figures are that session's plan, read from the kernel's source: on 23 December 2026 the fix had no pull request yet, and nothing of it was measured. So even with the fix, a STOP can wait about 0.3 s in the worst case, against a promise of 20 ms; whether that is acceptable belongs to that fix's own table.
 - **Until that fix is in, the motion sensor is not switched on in a robot that stands.** This week's checks run on a pretend body with servo switch S2 off, where a blocked read delays nothing that matters.
 - **How often it can happen:** once per hang, then 30 s of rest; three times at most in one run of the program.
 - **The ultrasonic sensor is not on the I2C bus** and has no call that can block this way.
@@ -231,7 +231,7 @@ The Pi sits on the robot's board; the legs are not on. A loose board can prove t
 **How it runs without touching the folder the servo steps use:**
 
 - The build's branch is copied to a second folder: `bash code/deploy.sh <user>@<the Pi's name>.local crab-sensors`. `~/crab-robot` is left as it is.
-- There it runs by hand with a pretend body and the real sensors: `python3 -m crab --sim --real-sensors --port 8081`. A pretend body sends no servo any signal and claims no pin, neither servo power (GPIO4) nor the buzzer (GPIO17).
+- There it runs by hand with a pretend body, the real sensors and the real camera: `python3 -m crab --sim --real-sensors --real-camera --port 8081`. A pretend body sends no servo any signal and claims no pin, neither servo power (GPIO4) nor the buzzer (GPIO17). The real camera is there for the loop's timing: `--sim` alone shows a drawn test card, which loads the Pi far less than the camera's video does.
 - **Servo switch S2 stays off for every check in this section.** Whether a servo has power when no program holds the power pin is still an open question (bench step 1h measures it), and a servo is plugged in this week. With S2 off the question doesn't arise.
 - The second folder gets a `local.toml` of its own: the PIN line copied from `~/crab-robot`, the two sensors switched on, and `time_loop = true`.
 - Only one session uses the Pi at a time, and the bench sitting comes first.
@@ -256,7 +256,7 @@ The Pi sits on the robot's board; the legs are not on. A loose board can prove t
 |---|---|---|
 | The chips answer | `python3 -m crab check` from the second folder. It names the motion sensor's chip and shows its tilt; it pings the ultrasonic sensor for a second and shows what came back | both shown |
 | No reading | in the second folder's `local.toml`, set the motion sensor's `address` to 0x69 and the echo pin to an unused one, and start again | both lines read `–`, the log says the sensor rests, and the loop line is as with the sensors off |
-| The loop, with and without | two one-minute runs, sensors off and then on, with a phone connected and the video playing. Compare the loop lines | mean work time up by less than 1 ms; no more late updates than without |
+| The loop, with and without | two one-minute runs, sensors off and then on, with a phone connected and the real camera's video playing. Compare the loop lines | mean work time up by less than 1 ms; no more late updates than without |
 | A chip that resets | while the program runs: `i2cset -y 1 0x68 0x6B 0x80`, which tells the chip to reset itself | `tilt –` within a second, then the numbers again; the log says it was set up afresh |
 | Both kinds of bus traffic | `python3 -m crab sense --seconds 120 --board-traffic`, with the robot program stopped and S2 off: 50 times a second it reads the motion sensor and sends both servo boards the "no signal" message that `release` sends. It claims no pin | no failed message and no failed read in 6,000 updates |
 
@@ -273,7 +273,7 @@ The Pi sits on the robot's board; the legs are not on. A loose board can prove t
 **After the legs are on** (the bench sitting adds these to its checklist; they are not this design's to run):
 
 - **The level offset is measured again,** with the robot standing on a level floor, and written to `local.toml`.
-- **The loop with real servo messages:** sensors off, then on, robot on its box with the legs stepping in the air (step 10). The loop lines and the count of failed servo messages are compared.
+- **The loop with real servo messages:** sensors off, then on, robot on its box with the legs stepping in the air (step 10), with a phone connected and the video playing. The loop lines and the count of failed servo messages are compared.
 - **A recording during the first walk** (step 11): how much the tilt wobbles, whether the ultrasonic sensor's readings change while the servos run, and whether the motion sensor ever loses its settings or a read ever fails under servo load.
 - **The mounting entry is checked** on the finished body: nose down reads ↓.
 
@@ -325,7 +325,7 @@ For every part: read `CLAUDE.md` first. Tests through the rig lock on the owner'
   - `code/crab/hardware/sim.py`: pretend readings, with `--sim-tilt` and `--sim-range` beside `--sim-volts`.
   - `code/crab/controller.py`: the read at the end of the update inside a catch-all, skipped after a failed servo message; `controller.feedback`; the half-second average and the nearest of a second; the `sense` entry; the loop's timing line behind `time_loop`.
   - `code/crab/model.py` and the robot file: the `[sensors]` and `time_loop` settings, and the conventions.
-  - `code/crab/__main__.py`: `--real-sensors` with `--sim`; the bench command `sense`, which prints what the container's sensors give, twice a second, and can record it (`--record`); `check` calls each slot's hook.
+  - `code/crab/__main__.py`: `--real-sensors` and `--real-camera` with `--sim` (a pretend body with the board's real sensors, and with the Pi's real camera instead of the test card); the bench command `sense`, which prints what the container's sensors give, twice a second, and can record it (`--record`); `check` calls each slot's hook.
   - `code/web/`, `code/tests/js/`, `test_app_js.py`: the two lines in the lower left corner of the video.
   - `software.md` and `design.md`: the message table, the new command, the screen.
 - **Tests:** both "the walk comes first" rows and "display only", with a stand-in sensor; no sensor after a failed servo message; the rests; the state message; the loop's timing; the page.
