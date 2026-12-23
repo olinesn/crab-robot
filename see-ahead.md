@@ -15,7 +15,7 @@ Other files: [sensors.md](sensors.md) (tilt and distance from the kit's own two 
 - **Display only.** Nothing stops, slows or steers because of these readings. ["Display only"](#display-only) says what would have to be true first.
 - **Each part is tried first with the Pi alone,** on its USB supply. Nothing is fixed to the robot before its first walk, and nothing runs from the robot's own cells until the low supply on switch S1 is explained.
 - **Open source,** as the owner asked, with one exception the owner accepted by name: the grid sensor's start-up file, which anyone may copy and pass on but which has no source.
-- **Cost:** about $213 for everything on the list, at the prices of 23 December 2026, before shipping. The lidar is $96 of it.
+- **Cost:** about $195 to order now, or $225 with the longer-range grid sensor as well, at the prices of 23 December 2026, before shipping. The lidar is $96 of it. Posts and screws, about $15, wait until the head is measured.
 
 ## The owner's choices
 
@@ -54,7 +54,7 @@ Heights are above the floor, for the first build's stance. They come from Freeno
 |---|---|---|---|
 | **Shows** | 102° across and 67° up and down, where the kit's camera shows about 54° and 41° | 64 distances in a square of 45° by 45°, 15 times a second | about 500 distances per turn, all round, 10 turns a second, out to 12 m |
 | **Sits** | on the head, 143 mm up when level | under the head's tab, about 100 mm up, tilted 30° down | on a plate above the cover; its beam about 221 mm up |
-| **Floor it reaches** | head level: from 34 cm ahead of the body's middle. Head fully down (40°): from 15 cm to over a metre | by geometry from 17 to 85 cm ahead of the middle. A grey floor probably answers to about 50 to 65 cm (worked out, not measured) | none |
+| **Floor it reaches** | head level: from 34 cm ahead of the body's middle. Head fully down (40°): from 15 cm to over a metre | by geometry from 17 to 85 cm ahead of the middle. A grey floor probably answers to about 64 cm in the dark and about 48 cm in daylight of 5,000 lux, 43 cm in the corner squares (worked out, not measured) | none |
 | **The spots where the front feet land** (217 to 232 mm ahead, 132 mm to each side) | in the picture, with the head down | **not seen**: they lie 38 to 40° to the side of its middle ray, and it sees 22.5° to each side | not seen |
 | **Straight ahead, one second of walking past the feet** (44 cm ahead) | in the picture | seen: the strip is about 14 cm wide where the feet land and 35 cm wide half a metre ahead | only what is 22 cm tall or more |
 | **Can't** | give a distance; see in the dark | tell a hole from a black mat, a shiny floor or strong sun: all four give no reading. See to the sides or behind | see anything lower than its beam, any drop, glass unless nearly square on. A mirror gives wrong distances |
@@ -67,7 +67,7 @@ Heights are above the floor, for the first build's stance. They come from Freeno
 
 ### What walking does to each
 
-Nobody knows yet how far this body pitches and rolls while it walks. The motion sensor's recording of the first walk (bench step 11) will say.
+Nobody knows yet how far this body pitches and rolls while it walks. A recording of the motion sensor while the robot walks will say. By [sensors.md](sensors.md) the first walk (bench step 11) is made with that sensor off and a second one with it on, and nothing yet writes its readings while the robot program walks.
 
 | Tilt of the body | Lidar: where its beam meets a flat floor, from 221 mm up | Grid: what a ray 10° below level reads, from 100 mm up |
 |---|---|---|
@@ -121,8 +121,8 @@ Facts from each maker's data sheet, read on 23 December 2026. Sources are in [Fa
   - A second bus on the Pi exists (`i2c2-pi5` on GPIO12 and 13). But the kit's connection board covers both of the header's 5 V pins and, in its newer version, the 3.3 V pin too. Which version this robot has is not yet known, and the free pins sit under the cover with about 12 mm above them.
   - No USB-to-I2C bridge found is good: one has no driver in Raspberry Pi OS's kernel, one seems to cut long messages short, one is slow.
   - On a small board the sensor is a USB device like the lidar. One reader program serves both, and neither can hold up anything on the Pi.
-- **Why the VL53L5CX and not the VL53L8CX, which sees about twice as far:** an open reader exists for the L5CX and has been used by others (Adafruit's library and its example that sends 8×8 frames over USB, both MIT). For the L8CX on an RP2040 no reader with a usable licence was found, and Pololu asks for wires under 8 cm. By the sums the L5CX reaches the floor far enough ahead. The first bench trial measures that on the owner's own floors; if it falls short, the L8CX is the step up, with a reader written from ST's own driver.
-- **Alternatives looked at:** the VL53L7CX (wider, but only 350 mm on grey in daylight); single distance sensors such as the VL53L1X, which need no start-up file and give one number each; ams's TMF8829 (up to 48×32 zones, its file also free and without source, one seller, on a break); DFRobot's SEN0628, an L7CX with its own RP2040 and USB, whose firmware source was not found.
+- **Why the VL53L5CX and not the VL53L8CX, which sees about twice as far:** an open reader exists for the L5CX and has been used by others (Adafruit's library and its example that sends 8×8 frames over USB, both MIT). For the L8CX on an RP2040 no reader with a usable licence was found, and Pololu asks for wires under 8 cm. By the sums the L5CX reaches the floor far enough ahead in a dim room (64 cm, against the 44 cm that one second of walking needs) and only just in daylight of 5,000 lux (48 cm; 43 cm in the corner squares). The first bench trial measures that on the owner's own floors. If it falls short, the L8CX is the step up, with a reader written from ST's own driver; because the daylight margin is thin, its carrier is on the list to order with the rest.
+- **Alternatives looked at:** the VL53L7CX (wider, but only 350 mm on grey in daylight); the VL53L8CH, an L8CX that also gives the raw signal of each zone, which ST suggests for floor sensing (its driver and its file's licence were not read: a candidate if the L8CX is needed); single distance sensors such as the VL53L1X, which need no start-up file and give one number each; ams's TMF8829 (up to 48×32 zones, its file also free and without source, one seller, on a break); DFRobot's SEN0628, an L7CX with its own RP2040 and USB, whose firmware source was not found.
 
 ### Lidar: LDROBOT STL-19P (sold as the "D500 kit")
 
@@ -133,15 +133,17 @@ Facts from each maker's data sheet, read on 23 December 2026. Sources are in [Fa
 | Accuracy | ±10 mm to 0.5 m, ±20 mm to 2 m, ±30 mm beyond | ±30 mm |
 | Beam above its base | 27.2 mm (from its drawing) | 29.8 mm |
 | Size, weight | 54.0 × 46.3 × 35.0 mm, 45 g | 55.6 × 55.6 × 41.3 mm, 110 g |
-| Fixing | three through holes of 2.5 mm: two 46.8 mm apart, the third 31.9 mm away on the middle line | four M2.5 threads from below on a 43 mm square; screws no deeper than 4 mm |
+| Fixing | three ears with through holes of 2.5 mm, sunk 2 mm for a screw's head: two 46.8 mm apart on a line 8.5 mm to one side of the spinning middle, the third 23.4 mm to the other side | four M2.5 threads from below on a 43 mm square; screws no deeper than 4 mm |
 | Supply | 4.5 to 5.5 V; 290 mA running; **start current "TBD" in its data sheet** | 4.8 to 5.2 V; 230 mA running, 260 at most; **800 mA to start** |
 | Signal | one data line out, 230,400 baud, 3.3 V (3.6 V at most); a speed input, 3.3 V | data both ways, 460,800 baud, about 3.3 V |
 | To the Pi | through the kit's small USB adapter (a CP2102 chip): the Pi sees a USB serial port | the same kind of adapter |
-| Motor | no documented command stops it: it only talks, never listens | spins only while a scan is asked for |
+| Motor | spins by itself at 10 turns a second while its speed pin is at ground. It takes no commands, but a square signal on that pin "can be used to control the start, stop and speed of the motor" (data sheet, 3.2) | spins only while a scan is asked for, on a command |
+| Zero direction | along the line of the two holes; angles count clockwise seen from above | not read |
 | Laser, light, life | 905 nm, Class 1; works to 60,000 lux; 10,000 hours | 905 nm, Class 1; 40,000 lux; life not stated |
 
-- **Why the STL-19P:** 45 g against 110 g at the top of the robot, a dark-target range of 8 m, and a start current that is at least not known to pass what the Pi gives. The C1's 800 mA start is more than the 600 mA a Pi 5 gives all its USB ports together on this robot's own supply.
-- **What it gives up:** the STL-19P may spin whenever it has power. How its adapter wires the speed pin is not documented; a multimeter tells, and the trial looks. Its own development manual was not found: two library projects and one builder's notes say it sends the LD19's packet, whose manual is public.
+- **Why the STL-19P:** 45 g against 110 g at the top of the robot, a dark-target range of 8 m, and a supply range of 4.5 to 5.5 V where the C1 asks for 4.8 V at least. The C1's 800 mA start is more than the 600 mA a Pi 5 gives all its USB ports together on this robot's own supply.
+- **That reason may not last.** If the lidar gets its own 5 V converter on the robot, as [Power](#power) expects, the C1's start current stops mattering. The C1 then has three things for it: it stops on a command, its protocol document names it, and it costs $16 to $27 less. It weighs 65 g more. The lidar is the one part whose choice is still the owner's to make (see [Not decided](#not-decided-not-known-not-measured)).
+- **What the STL-19P gives up:** with its speed pin at ground it spins whenever it has power. Stopping it needs a signal on that pin, which the grid's small board could give at 3.3 V; how the kit's USB adapter wires the pin is not documented, so the trial looks with a multimeter. Its own development manual was not found: two library projects and one builder's notes say it sends the LD19's packet, whose manual is public.
 - **Its window must be clear all round.** Head, posts, ribbon and cables all stay below the beam, or they show as fixed marks.
 - **Other small ones:** the LD06 (smaller, 42 g, older); the STL-27L (25 m, four times the points, no USB adapter in the box); YDLIDAR's T-mini Plus (840 mA to start); triangulation lidars with lives of 1,500 to 2,200 hours. A lidar with no moving part reaches only 30 cm.
 
@@ -162,7 +164,9 @@ Not ordered now. Read so that the choice is ready.
 
 ## The parts list
 
-Prices and stock as each shop's page showed them on 23 December 2026, between 12:20 and 1:12 PM Eastern, before shipping and tax. Nothing is ordered.
+Prices and stock as each shop's page showed them on 23 December 2026, between 12:20 and 1:12 PM Eastern (the last cable at about 4:45 PM), before shipping and tax. Nothing is ordered.
+
+**To order now.** Every bench trial runs from these.
 
 | Part | Shop | Price | Stock that day |
 |---|---|---|---|
@@ -172,17 +176,25 @@ Prices and stock as each shop's page showed them on 23 December 2026, between 12
 | QT Py RP2040 (not needed if the owner's own board serves) | Adafruit 4900 | $9.95 | in stock |
 | 4-wire cable with a plug for the QT Py and bare ends for the carrier, 12 cm, Pololu 5520 (check the wire order before power) | Pololu | $1.44 | 206 |
 | USB-A to USB-C cable, 15 cm, for the QT Py | Adafruit 4472 | $2.95 | in stock |
-| D500 lidar kit: STL-19P, USB adapter, USB cable, 4-wire cable | Waveshare | $95.99 | in stock by the page's data |
-| USB power meter that keeps the highest current, USB-C (Mini OLED USB C Power Analyzer) | Adafruit 6271 | $14.95 | in stock |
-| Four M3 posts, 40 mm, threaded at both ends, aluminium (95947A069); **length to be confirmed after the head is measured** | McMaster-Carr | $1.49 each | not shown |
-| M3 screws: 12 mm (2696) and 16 mm (2698), packs of 25 | Pololu | $2.38 and $3.31 | 27 and 48 |
-| M2.5 screws, 12 mm, 100 (92005A075), and M2.5 nuts, 25 (Pololu 1967), for the lidar: **try one in the lidar's 2.5 mm holes first; M2 may be needed** | McMaster-Carr, Pololu | $6.13 and $2.97 | not shown; 68 |
-| **Total** | five shops | **about $213** | |
+| D500 lidar kit: STL-19P, USB adapter, USB-A to micro-USB cable, 4-wire cable | Waveshare | $95.99 | in stock by the page's data |
+| USB power meter that keeps the highest current, USB-C in and out (Mini OLED USB C Power Analyzer) | Adafruit 6271 | $14.95 | in stock |
+| USB-C to micro-USB cable, 1 m, to put the meter in the lidar's lead | Adafruit 3878 | $3.50 | in stock |
+| **Total** | four shops | **$195.39** | |
+| Recommended with it: VL53L8CX carrier, Pololu 3419, so that the step up doesn't wait for the post | Pololu | $29.95 | 440 |
+| **Total with it** | | **$225.34** | |
 
-- **Could also be ordered now,** so that the step up doesn't wait for the post: the VL53L8CX carrier, Pololu 3419, $29.95, 440 in stock.
+**To order after the head is measured.** No trial needs them, and two of their sizes are not settled.
+
+| Part | Shop | Price | Stock that day |
+|---|---|---|---|
+| Four M3 posts, threaded at both ends, aluminium, about 40 mm (95947A069 is the 40 mm one) | McMaster-Carr | $1.49 each | not shown |
+| M3 screws: 12 mm (2696) and 16 mm (2698), packs of 25 | Pololu | $2.38 and $3.31 | 27 and 48 |
+| Three M2 screws of about 12 mm with nuts, for the lidar's 2.5 mm holes | not looked up | | |
+
+- **The meter's limits.** Its page does not say whether USB data passes through it, nor how short a peak it catches. If no data passes, the current is read with the meter in the lead and the data is checked without it. A motor's first rush may be shorter than the meter can see: the Pi's own voltage reading and its low-voltage flag are watched beside it.
+- **Shipping and arrival were not read:** each shop gives them only at checkout, for an address. Waveshare's page does not say where it ships from. The slowest parcel sets the date of the trials.
 - **Other shops for the same parts:** the lidar kit at DFRobot (SEN0547), $119, "Only 19 Left". The wide camera at CanaKit, $37.95; out of stock at Adafruit and SparkFun. Adafruit's own VL53L5CX board, which plugs in without soldering, $19.95, went out of stock during the day. The RPLIDAR C1: Waveshare $79.99; DFRobot $69, out of stock; RobotShop $71.92 and Seeed $69 as read earlier in the day, when a second look was refused.
 - **Amazon listings, found by search and not opened** (the app's browser refuses amazon.com, so no price or stock was read): Camera Module 3 Wide, B0BRY757NX; RPLIDAR C1 by WayPonDEV, B0CMTXV5RC; an LD19 kit by youyeetoo, B0B1QCV4XR, which is the discontinued model; ST's own VL53L5CX board, B0BGJ3GVHR.
-- **The meter is USB-C,** and the lidar's adapter has a micro-USB socket: a cable from USB-C to micro-USB is needed to put the meter in the lidar's lead. Not looked up. How short a peak any of these meters catches is not stated on their pages.
 
 ## Licences
 
@@ -235,13 +247,14 @@ Heights in this section are above the top face of the main plate, the big six-si
 
 ### The lidar and its plate
 
-The plate is [see-ahead-plate.svg](see-ahead-plate.svg), at 1:1 in millimetres, for the owner's laser cutter and 1/4 inch (6.35 mm) acrylic. Its own middle is the lidar's middle, 14 mm behind the body's middle.
+The plate is [see-ahead-plate.svg](see-ahead-plate.svg), at 1:1 in millimetres, for the owner's laser cutter and 1/4 inch (6.35 mm) acrylic. Its own middle is the lidar's spinning middle, 14 mm behind the body's middle.
 
 | | |
 |---|---|
 | Outline | 66 mm front to back, 94 mm side to side, corners rounded at 5 mm. It reaches from f = −47 (the cover's rear edge) to f = +19 |
 | Four post holes, 3.4 mm | 16 mm ahead of and behind the plate's middle, 39.5 mm to each side: over the cover's outermost left and right slots |
-| Three lidar holes, 2.7 mm | two of them 16 mm ahead of the plate's middle, 23.4 mm to each side; the third 15.9 mm behind it, on the middle line |
+| Three lidar holes, 2.4 mm, for M2 screws | two of them 8.5 mm behind the plate's middle, 23.4 mm to each side; the third 23.4 mm ahead of it, on the middle line |
+| The lidar on it | its socket faces the rear, over the notch; its zero mark points to the robot's right, so the program turns its angles by a quarter turn (a setting) |
 | Cable notch | 14 × 8 mm, in the middle of the rear edge |
 | Posts | M3, threaded at both ends, **about 40 mm**; a 16 mm screw from under the cover through a slot into each, a 12 mm screw through the plate into its top |
 | Stack | cover top 35, posts to 75, plate to 81.4, beam at 108.6 mm above the main plate: about 221 mm above the floor |
@@ -249,7 +262,7 @@ The plate is [see-ahead-plate.svg](see-ahead-plate.svg), at 1:1 in millimetres, 
 
 - **Why it stops at f = +19:** to stay out of the room the head needs, and to leave a finger's room above the two switches.
 - **Why 40 mm posts:** the beam must pass over the head's highest point with room for three things: the head's height is good to about 3 mm, a lidar's beam may lean up to 2° (about 5 mm at the head), and the camera's ribbon arches as high as the head. 40 mm leaves about 15 mm. **The length is confirmed after the head is measured** (rows 4 and 10 of the measuring list): the beam's height is to be the head's highest point plus 15 mm.
-- **Before any acrylic is cut:** print the drawing on paper at 100 %, check its 50 mm bar with a ruler, and try it on the real cover and the real lidar. Two things are not known well enough to cut from: where the lidar's holes lie around its spinning middle and which way its zero mark points (its two data sheets also disagree by 1.3 mm on its height), and the cover's slots, where an M3 screw is a tight fit in 3.0 mm.
+- **Before any acrylic is cut:** print the drawing on paper at 100 %, check its 50 mm bar with a ruler, and try it on the real cover and the real lidar. The lidar's holes are from its data sheet's drawing (good to 0.2 mm by that drawing; the older LD19's two papers disagree by 1.3 mm on its height). The cover's slots are from the 3D model, and an M3 screw is a tight fit in 3.0 mm.
 - **The other mount, not chosen:** an adapter plate flat on the cover, with no posts. The beam is then 69 mm above the main plate: over the legs' tops in a normal step, but the level head hides 13 to 17° to each side of straight ahead. It is 40 mm lower.
 - **The USB adapter** is taped under the plate; its cable runs to a USB socket at the rear. The camera's ribbon is led under the plate.
 
@@ -304,10 +317,11 @@ grid ──USB───┘  (second program)  └─ one small picture, 10 times
 camera ──ribbon── the robot program's camera thread, as today ──> /video.mjpg
 ```
 
-- **Raw first.** The second program keeps every reading as it came: each lidar turn as angles, distances and brightness, each grid frame as 64 distances and 64 status values, each with the time it arrived, on the Pi's own steady clock. The robot program stamps its motion readings with the same clock, so a later program can join them. A recording is written only when asked for (`--record`).
+- **Raw first.** The second program keeps every reading as it came: each lidar turn as angles, distances and brightness, each grid frame as 64 distances and 64 status values, each with the time it arrived, on the Pi's own steady clock. The bench command `sense --record` stamps the motion sensor's readings with the same clock, so the two can be joined later. **The walking program itself keeps no motion readings today:** a recording of the body's lean while the robot walks needs a writer of its own, outside the loop (see [Later](#later-each-on-the-owners-word)). A recording is written only when asked for (`--record`).
 - **The picture for the phone is made from that:** the grid's 64 squares, and a ring of 120 steps of 3° with the nearest point in each over the last three turns. About 1 kB, ten times a second.
 - **It reaches the page through the web server, not through the loop.** The server already adds the pad's and the camera's state to each state message from its own thread. It adds a `see` entry the same way. The controller never touches it.
 - **This differs from [sensors.md](sensors.md) on purpose.** Tilt and distance go through `read_feedback()` and the controller, because a walking policy will read them 50 times a second. Nothing reads these pictures in the loop yet. When something does, the loop reads the newest one from memory the two programs share, with no call that can wait: a design of its own.
+- **STOP comes through the same web server.** Every phone's STOP arrives on the server's one loop, which also reads the new socket. So that loop takes from the socket at most one message every 50 ms, keeps only the newest, and drops unread anything over 4 kB. A flood or nonsense on the socket then costs the server next to nothing. Part 1 tests that STOP is carried out in its usual time during a flood. The steward was told on 23 December 2026, since this is a stop's path.
 - **Failing apart.** The second program is a service of its own. If it crashes, hangs or loses a USB plug, no picture arrives, and after half a second the page shows empty tiles. The robot program doesn't start it, wait for it or restart it.
 
 | | Added in the robot program | Elsewhere |
@@ -323,7 +337,7 @@ camera ──ribbon── the robot program's camera thread, as today ──> /v
 3. Pass: the loop's mean work time up by less than 0.2 ms, no more late updates than without, and the video's frame rate unchanged. The second program's share of a core is read from `top` beside it.
 4. The same pair with the kit's camera, then the wide one.
 
-Before either sensor is here, part 1 of the build runs the same pair with pretend readings at the real rates.
+Part 1 of the build runs the same pair with pretend readings at the real rates. Parts 3 and 4 each run it again with their real sensor, since a real USB device's work differs from a pretend one's.
 
 ## What the driver sees
 
@@ -390,27 +404,29 @@ One throwaway trial per part, each with the Pi alone on its USB supply, the robo
 | **A. Wide camera** | plugged into the free camera port. Which sensor mode today's request picks; the width of the picture, from a ruler 1 m away, with today's settings and with the full mode at 16:9; pictures a second and the encoder's share of the Pi at both; focus fixed at 1 m | that the swap needs the code change, and what it costs |
 | | on the head, unpowered: do the holes meet, and is the ribbon long enough at both ends of the swing | the mount |
 | **B. Grid** | carrier, small board and Adafruit's example: do frames arrive over USB; seconds to start; frames a second; frames lost in 10 minutes | the reader |
-| | on a stand 100 mm above the floor, tilted 30° down, on each floor of the home (hard, rug, the darkest mat): which rows answer, and to what distance | **the floor range, which decides L5CX or L8CX.** Pass: the floor answers at least 44 cm ahead of where the body's middle would be |
+| | on a stand 100 mm above the floor, tilted 30° down, on each floor of the home (hard, rug, the darkest mat), in a dim room and by a bright window: which rows answer, and to what distance | **the floor range, which decides L5CX or L8CX.** Pass: the floor answers at least 44 cm ahead of where the body's middle would be |
+| | the same at 20°, 40° and 50° down, and from 90 and 110 mm up | **the tilt.** 30° was taken from the sums and never compared; a steeper one wins if the far rows give no reading. The bracket is drawn only after this |
 | | a 3 cm block at 30 and at 50 cm; a table's edge or a stair going down; a patch of sun; 15 minutes of warming up | what a thing, an edge and sunlight look like in the 64 numbers and their status |
 | | the kit camera's picture with the sensor on, then off | whether its light shows in the video |
-| **C. Lidar** | with everything unpowered, a multimeter from the adapter's speed pin to ground. Then plugged in through the meter: does the motor spin at once; current at start and running | whether it can be stopped, and what it draws |
+| **C. Lidar** | with everything unpowered, a multimeter from the adapter's speed pin to ground. Then plugged in through the meter: does the motor spin at once; the highest current at start, and the current running. The meter may read a motor's first rush low | how it can be stopped, and what it draws |
 | | packets in 10 minutes and how many fail their check; points per turn; turns a second; a plain Python reader's share of a core | the reader |
 | | on a stand 221 mm high: tilted 2°, 3° and 5° towards the floor; a glass door, a mirror, black furniture, a chair's legs at 1, 2 and 3 m | what leaning and the home's own surfaces do to the picture |
 | | with the grid running 20 cm away, then off: points that change | whether the two disturb each other. One user's lidar of this kind was disturbed by this sensor's light |
-| **D. Together** | all three, a phone connected and the video playing: the Pi's supply voltage and `vcgencmd get_throttled` through a start and ten minutes | that the USB supply carries them |
+| **D. Together** | all three, a phone connected and the video playing, through a start and ten minutes: the meter's highest current on each USB lead, the Pi's supply voltage and `vcgencmd get_throttled` | whether the robot's own supply could carry them. Pass: the two highest currents add to less than 0.6 A, the most the Pi gives its USB ports there. The bench supply gives 1.6 A, so a run that merely works on it proves nothing |
+| | once more on a plain 3 A supply, on which the Pi holds its USB ports to 0.6 A itself | the same limit, enforced for real. That supply was itself too weak for a moment at two starts ([bench-test.md](bench-test.md)), so a low-voltage flag there is not by itself the sensors' doing |
 
 ## The build, in parts
 
 Each part is one session, on its own branch, started on the owner's word. For every part: read `CLAUDE.md` first; tests through the rig lock on the owner's Mac; commit and push at each passing milestone; timing tests on simulated time; at least one test reads a recording made by the real part; nothing on the Pi without asking the bench sitting's session; only open-source libraries; draft pull request, CI Auto-fix, `/architect:review quick` before it is marked ready; the owner merges.
 
-Parts 1 and 2 need no new part and can start at once. Parts 3 and 4 start from part 1's branch, each after its bench trial.
+**None of the four starts at once.** `CLAUDE.md` says: "Add nothing that only a simulator can check until bench steps 1b to 11 have reported back." Part 1 is fed pretend readings only, so it waits for those steps unless the owner makes an exception for it by name, as was done for one case in [sensors.md](sensors.md). Part 2 starts after trial A, with the wide camera on the bench. Parts 3 and 4 start from part 1's branch, each after its own trial. The bench trials themselves are not builds: they start when the parts arrive.
 
 ### Part 1: the second program and the two tiles, with pretend readings
 
 - **Starts from:** the branch of [sensors.md](sensors.md)'s part 1 (olinesn/crab-robot#32) if it has not merged, since the page's fixed boxes come from there; otherwise `main`.
 - **Goal:** a reading travels from a source in the second program to a tile on the phone, and a recording can be written. No real sensor.
 - **Files:** `code/crab/eyes/`, new (the program, the sources' common shape, the raw frames and the recording, the picture maker, pretend sources at the real rates, the local socket's sending end); `code/crab/server.py` (the receiving end, the `see` entry, the half-second rule); `code/web/` and `code/tests/js/` (the two tiles); the robot file (`[sensors.grid]` and `[sensors.lidar]`, off by default, with each sensor's place and angle in the body's frame); a service file for the second program in `setup_pi.sh`; `software.md`.
-- **Tests:** the walk is the same whatever arrives on the socket, including nonsense, a flood, and nothing; `see` has the shapes above; stale after half a second, on a simulated clock; STOP's place is the same for every picture; the recording reads back.
+- **Tests:** the walk is the same whatever arrives on the socket, including nonsense, a flood, and nothing; STOP from a phone is carried out in its usual time during a flood; `see` has the shapes above; stale after half a second, on a simulated clock; STOP's place is the same for every picture; the recording reads back.
 - **Bench check:** the owner reads both tiles on a phone, from the Mac. On the Pi: the loop's timing pair, second program off and then on with pretend readings at the real rates, a phone connected and the video playing.
 
 ### Part 2: the wide camera
@@ -425,19 +441,21 @@ Parts 1 and 2 need no new part and can start at once. Parts 3 and 4 start from p
 - **Goal:** the real grid in its tile, from under the head.
 - **Files:** the few lines for the small board, under `code/firmware/grid/` (Adafruit's example as the base, with a version, a frame counter and a check sum added: it has none); how to put CircuitPython and the library on the board, in `software.md`; the grid's source in `code/crab/eyes/`; the bracket's drawing; the row for the start-up file in [roadmap.md](roadmap.md) is already there.
 - **Tests:** frames with a wrong check sum, a gap in the counter or an unknown version are dropped and counted; a recording from the real sensor gives the distances the bench wrote down.
-- **Bench check:** trial B's rows again on the finished code; the bracket tried in paper first.
+- **Bench check:** trial B's rows again on the finished code; the loop's timing pair with the real grid running, a phone connected and the video playing; the bracket tried in paper first.
 
 ### Part 4: the lidar
 
 - **Goal:** the real ring in its tile, and the plate.
 - **Files:** the lidar's source in `code/crab/eyes/` (the 47-byte packet: two fixed bytes, speed, start angle, twelve points of distance and brightness, end angle, time, check byte; angles turned from the lidar's clockwise count into the body's frame); tests.
 - **Tests:** the worked example in the maker's manual gives its printed check byte; packets cut in the middle, with a wrong check byte or with noise between them are dropped and counted; a recording from the real lidar gives a wall at the taped distance.
-- **Bench check:** trial C's rows on the finished code; the plate in paper, then in acrylic.
+- **Bench check:** trial C's rows on the finished code; the loop's timing pair with the real lidar running, a phone connected and the video playing; the plate in paper, then in acrylic.
 
 ### Later, each on the owner's word
 
 - **The parts go onto the robot** after its first walk (bench step 11) with nothing added, and after S1 is measured.
+- **A recording of the motion readings while the robot walks,** written outside the loop, with the same clock. Without it nobody learns how far the body leans.
 - **The body's lean joined to the readings,** and from it the grid against the flat floor and the lidar without its floor points.
+- **A second camera fixed on the body,** on the free camera port, looking down at the front feet: the feet's landing spots are in the wide camera's picture only while the head looks down. It costs a second video stream.
 - **Two more grids turned outward,** for the spots where the feet land.
 - **A guard** that acts on a reading: its table first (see ["Display only"](#display-only)).
 - **A map** from the lidar, for a robot that finds its own way.
@@ -449,7 +467,9 @@ As for tilt and distance ([sensors.md](sensors.md)): both sensors are off in the
 
 ## Not decided, not known, not measured
 
+- **Which lidar.** The STL-19P is listed; the RPLIDAR C1 is the better choice if the lidar gets its own 5 V converter and a motor that stops on a command matters more than 65 g. The plate's three lidar holes and build part 4 follow the choice.
 - **Which camera the owner already has** (the Amazon listing B092Z9M5V3 could not be opened), and **which small board.**
+- **Whether anything covers the Pi's camera sockets** on this robot, such as a cooler. The free connectors here are read from the tutorial and the model; nobody has looked at the real board.
 - **The real kit.** Every height here is from the 3D model. To measure once the body and the head are built: the plates' thickness; the cover's hole square (86 mm) and slot widths (3.0 and 4.0 mm); the head's top, level and at its highest (79 and 93 mm above the main plate); the lens's height (31 mm); the highest a knee comes while a foot is lifted (46 to 56 mm, 65 at worst); the main plate above the floor when standing (112 mm); how far the head really tilts; where the camera's ribbon runs with the cover on; the finger's room above the switches; the robot's weight with its cells (about 2.1 kg, from one buyer's review).
 - **The room under the head's tab** for the grid's bracket.
 - **Which connection board this robot has** (V1.0 or V2.0). Nothing here depends on it.
@@ -485,6 +505,7 @@ Researched on 23 December 2026 by four research leads with reader helpers; every
 | Black vinyl gave an L5CX 19 to 34 % valid readings; a halogen lamp beside it rejected almost 45 %; readings settle after 15 minutes | Caroleo, Albini, Maiolino, *Sensors* 2026, 26, 1639 |
 | Eight VL53L5CX on a large four-legged robot gave a height map good for steps of 9 to 17 cm | arxiv.org/abs/2609.31008 |
 | STL-19P and RPLIDAR C1: every row of the table | the STL-19P data sheet V1.0 (28 September 2023, on Waveshare's server); the C1 data sheet v1.1 and user manual |
+| STL-19P: where its holes lie round its spinning middle, its zero direction, and that a signal on its speed pin starts and stops the motor | the same data sheet, sections 5.1, 5.5 and 3.2, read again from its drawings after the review of this note |
 | The LD19 is discontinued; the D500 kit holds the STL-19P | waveshare.com/dtof-lidar-ld19.htm, waveshare.com/d500-lidar-kit.htm, dfrobot.com/product-2610.html |
 | The LDROBOT packet: 47 bytes, 12 points, a check byte; the manual's example gives the printed check byte when worked through | the LD19 Development Manual V2.3 (on Elecrow's server). That the STL-19P sends the same packet: two library projects (kaiaai/lds2d, kaiaai/LDS) and one builder's notes, not its own manual |
 | What a flat slice misses; glass only nearly square on; a small hexapod's maps scored 1.33 times worse than a tracked robot's with the same lidar, at 7 mm/s | arxiv.org/abs/1805.12338; arxiv.org/abs/2212.08633; *Sensors* 2024, 24(2), 639 |
