@@ -86,7 +86,8 @@ Added on 23 December 2026, for the days before the legs go on. 1c to 1g need no 
   - Log in to the Pi first, then type the command there. **The "go" comes before S2 goes on:** the servo may have power from that moment (1h measures it). Then S2 on, and `python3 -m crab joint head.pan 0`. Pass: it turns to one position, holds it when you push the arm gently, and stays quiet.
   - Ctrl+C, once. Pass: the arm turns freely.
   - Then `joint head.pan 45` and `joint head.pan -45`. Pass: the same amount to each side, so 0 is the middle of its travel.
-  - **If it hums, gets hot, jerks or stops obeying: S2 off at once.** Don't wait for the program or for Ctrl+C: if the servo boards' own connection hangs, each message may wait about a second before it fails.
+  - **If it hums, gets hot, jerks or stops obeying: S2 off at once,** not Ctrl+C. Ctrl+C is right only while everything answers. If the servo boards don't, the program can't tell them to stop their signal, and as it ends it lets go of the pin that switches servo power, which then falls back to "on".
+  - **S2 off too** if the servo doesn't go limp after Ctrl+C, goes limp and then stiffens again, or the program ends with a Python error (OSError, TimeoutError). Leave S2 off until `python3 -m crab release` has ended with "Servos released."
   - **"Not moving: ..."** is a safety check. Don't get around it: stop, and tell the session what it says.
 - [ ] **1j. The head, without the legs, and step 7:**
   - Freenove fits the head after the legs, but it sits on a servo arm at the front of the body, where the legs aren't in the way (judged from their pictures, not tried).
