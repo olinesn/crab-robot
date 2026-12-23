@@ -163,6 +163,7 @@ CI runs that script on Debian Bookworm and Trixie too.
 | `test_controller.py`, `test_intent.py` | standing, sitting, driving, every stop rule, batteries, faults |
 | `test_hardware_pi.py` | the board driver against stand-ins that behave like the real chips, register by register |
 | `test_stop_in_time.py`, `test_stop_in_time_properties.py` | that servo power goes off in time when the I2C bus hangs or a board falls silent, in every mode and in `pose` and `joint`, whenever it starts; and that trouble that passes doesn't drop the robot |
+| `test_power_stays_off.py` | that no servo pulls after the program has ended with a board it could not reach, and that a normal end leaves servo power as it was |
 | `test_bench_hang_bus.py` | the script that hangs the robot's real bus (bench step 1k): that it lets go of the line however it ends |
 | `test_gamepad.py`, `test_padlink.py`, `test_camera.py`, `test_server.py` | the pad reader (with 37 s recorded from a real pad), asking a pad whether it is still there, the camera, and the server over real HTTP and WebSocket on this computer |
 | `test_model.py`, `test_cli.py`, `test_pi_files.py` | the robot file, the command line (including one run of the whole program), the Pi setup files, and the update script: copying to a folder on this computer, and to a pretend Pi whose program it must not restart unasked |
@@ -196,7 +197,7 @@ CI runs that script on Debian Bookworm and Trixie too.
 | 4 | Do the head servos turn the way the robot file guesses? | Flip `sign` in `local.toml` (bench step 7). |
 | 5 | Which battery reading is which pair? | Swap the two channels in `local.toml` (bench step 3). |
 | 6 | Is the rest height right? | Bench step 6 says what to set: 0 with a calibration made on the sheet, where the hips' height is already inside the calibration ([calibration.md](calibration.md), finding 1). Too high makes the robot hop as it wakes. |
-| 7 | Does servo power stay off after the program has exited? **No** (measured on 23 December 2026): it comes back by itself 5 to 23 s later, with S2 on. | It only matters if the servo boards are still sending pulses, and `release` stops those. The S2 switch always works. |
+| 7 | Does servo power stay off after the program has exited? **No** (measured on 23 December 2026): it comes back by itself 5 to 23 s later, with S2 on. | It only matters if the servo boards are still sending pulses. `release` stops those, unless a board can't be reached: then the program leaves servo power off as it ends ([design.md](design.md), "The power lock"; not tried on the board yet). The S2 switch always works. |
 | 8 | Does an iPhone reconnect after the page has been in the background? | iOS 26 can hang such a reconnect. The page reloads itself when it can reach the robot but can't open the socket three times running. |
 | 9 | Do all chips answer at 400 kHz I2C? | Remove the `i2c_arm_baudrate` line that `setup_pi.sh` added to `/boot/firmware/config.txt`. Updates then take about 12 ms of each 20 ms. |
 | 10 | Can the phone reach the robot on the network it will live on? | See "No shared Wi-Fi" above. Bench step 1b finds out before the robot is built. |
