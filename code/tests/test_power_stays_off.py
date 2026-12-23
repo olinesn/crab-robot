@@ -170,10 +170,27 @@ def test_the_program_started_on_a_hung_bus_keeps_servo_power_off_as_it_gives_up(
         robot.kernel.chips[0x40].write(bytes((0x06, 0, 0, 0x33, 0x01)))
         assert robot.pulling
         robot.kernel.trouble = all_of(HUNG)
-        for _ in range(3):
-            assert robot.run("--no-pad", "--no-camera") == 1
+        for command in (["--no-pad", "--no-camera"],) * 3 + (["pose", "stand"], ["joint", "head.pan", "20"]):
+            assert robot.run(*command) == 1
             assert not robot.pulling
-        assert "could not reach the robot's board" in capsys.readouterr().err
+            said = capsys.readouterr().err
+            assert "could not reach the robot's board" in said
+            assert "stays off" in said and "crab release" in said and "S2" in said and "restart" in said
+
+
+def test_a_board_in_use_by_another_program_is_not_called_locked(monkeypatch, capsys):
+    """The pins are taken: nothing was cut, and nothing stays off."""
+    class Busy(Exception):
+        pass
+
+    def taken(model):
+        raise Busy("GPIO busy")
+
+    monkeypatch.setattr("crab.hardware.pi.PiHardware", taken)
+    for command in (["pose", "stand"], ["release"]):
+        assert cli.main(command) == 1
+        said = capsys.readouterr().err
+        assert "systemctl stop crab-robot" in said and "stays off" not in said
 
 
 def test_the_robot_program_ended_with_a_board_silent_keeps_servo_power_off():
