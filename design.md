@@ -167,13 +167,13 @@ Times are from the start of the trouble until servo power is off, and each is th
 The cells are **unprotected**, so nothing but this software stops them being run flat. A cell taken below about 3 V is damaged, and can be dangerous to recharge.
 
 - Warn at 6.8 V (3.4 V a cell). Stop at 6.4 V (3.2 V a cell): the robot sits down, cuts servo power and refuses to stand. The kit's own server only beeps, and only below 5.5 to 6 V.
-- While the robot rests, a pair that reads next to nothing is taken as switched off or missing, not flat: the screen says "servos off" or "Pi: no cells". The limit is 4.0 V for the servo pair and 4.6 V for the Pi's, which reads 4.0 V with no cells in and the Pi on USB power.
-- While the robot is up, its servos have power, so a servo pair under 4.0 V is a wrong reading, or LOAD was switched off. It counts as no reading.
+- While the robot rests, a pair that reads next to nothing is taken as missing, not flat: the screen says "servos: no cells" or "Pi: no cells". The limit is 4.0 V for the servo pair and 4.6 V for the Pi's, which reads 4.0 V with no cells in and the Pi on USB power.
+- While the robot is up, its servo cells must be there, so a servo pair under 4.0 V is a wrong reading, or its holder came unplugged. It counts as no reading.
 - One low reading never sits the robot down by itself, however low. It is averaged with the ones before it, also after a gap in the readings. How far the voltage really dips under load has not been measured yet (bench step 11).
 - The Pi's pair is shown and warned about, but never stops the walk: the Pi can't switch itself off.
 - If the cells can't be read at all, nothing would notice them running flat. So the robot warns, then sits down, and stands again only once a reading is back. One missed reading is no alarm: the last one counts for about 2 s.
 - **The readings are only as good as the board's 5 V, and they err the wrong way.** The reader measures the cells against that supply. On 23 December 2026 it sagged to 4.43 V with the Pi on S1, and both pairs read 9.1 V, more than two full cells can have. At that supply the 6.4 V stop would come only at about 5.7 V (2.8 V a cell). Nothing corrects for this yet.
-- **The reader sits ahead of switch S2,** so the program can't see whether S2 is on (measured the same day).
+- **The reader sits ahead of switch S2,** so the program can't see whether S2 is on (measured the same day). With S2 off it stands, walks and holds as if the servos had power, and says nothing. When S2 comes back on, every servo jumps at once to where the program has them by then. **So press STOP, B or Ctrl+C before S2 goes back on:** that ends the signals, and the servos stay limp. The app's help, `pose` and `joint` say so. Only a sensor behind the switch could tell the program.
 - All thresholds and times are in `[battery]` in the robot file. `enforce = false` shows the readings, and warns when there are none, but never refuses to move.
 - Charge the cells in a proper 18650 charger: the robot's USB port doesn't charge them. Don't leave cells in a robot you aren't using: the Pi's pair drains with S1 on.
 

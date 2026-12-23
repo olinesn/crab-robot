@@ -112,6 +112,7 @@ Added on 23 December 2026, for the days before the legs go on. 1c to 1g need no 
   - Last, one test picture with the camera in the head.
 
 - [ ] **1k. Hang the bus, and see servo power go off.** The rule that cuts servo power when the I2C bus hangs ([design.md](design.md), "When the I2C bus is in trouble") has only run against a stand-in. Do this before step 9, where the program first holds the robot up. It needs no wire: the Pi pulls its own clock line low for a few seconds, with `bench/hang_bus.py`. Not run yet (23 December 2026): the Pi was in use for the first servos.
+  - **Copy the code to the Pi first,** with the robot program stopped: `bash code/deploy.sh <user>@<the Pi's name>.local`, from a checkout that has both the stop rule and the power lock (olinesn/crab-robot#28 and olinesn/crab-robot#29). `bench/hang_bus.py` came with the first. Without the second, servo power comes back by itself in the part with S2 on.
   - **First with S2 off.** No servo gets a signal. In `~/crab-robot`, with the robot program stopped:
     ```bash
     python3 bench/hang_bus.py measure

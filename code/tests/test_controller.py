@@ -410,7 +410,7 @@ def test_servo_supply_switched_off_is_reported_as_that(model):
     assert bench.c.mode == "off"
     assert bench.events()[-1] == "servo_power_off"
     assert bench.hw.buzzing is False, "an absent set is not a flat one: no alarm"
-    bench.hw.volts = (7.9, 8.0)            # the LOAD switch is turned on
+    bench.hw.volts = (7.9, 8.0)            # the servos' cells are plugged in
     bench.run(1.0)
     assert bench.c.telemetry()["battery"]["servo_state"] == "ok", "seen at once, not averaged in slowly"
     bench.stand()
