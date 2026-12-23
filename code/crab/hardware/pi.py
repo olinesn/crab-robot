@@ -15,6 +15,8 @@ import logging
 import os
 import time
 
+from .sensors import Sensors
+
 log = logging.getLogger("crab.hardware")
 
 I2C_SLAVE = 0x0703          # ioctl: choose which device this file handle talks to
@@ -136,6 +138,7 @@ class PiHardware:
         self.boards = [PCA9685(self.bus, a, hw["pwm_hz"], hw["pulse_us"], sleep) for a in hw["pca9685"]]
         self.adc = ADS7830(self.bus, hw["adc_address"], hw["adc_volts_per_count"])
         self._battery_channels = (model.battery["servo_adc_channel"], model.battery["pi_adc_channel"])
+        self.sensors = Sensors(model.sensors, self.bus)
         self.bad_writes = 0          # failed I2C writes since start
         self._bad_run = 0
         self._writes = 0
@@ -193,8 +196,12 @@ class PiHardware:
         except OSError:
             return None
 
+    @property
+    def sensor_rests(self):
+        return self.sensors.rests
+
     def read_feedback(self):
-        return None      # hobby servos report nothing (see crab/hardware/__init__.py)
+        return self.sensors.read()      # hobby servos report nothing (see crab/hardware/__init__.py)
 
     def buzzer(self, on):
         self._buzzer.on() if on else self._buzzer.off()
@@ -204,6 +211,7 @@ class PiHardware:
             self.release()
             self.buzzer(False)
         finally:
+            self.sensors.close()
             for pin in (self._power, self._buzzer):
                 pin.close()
             if hasattr(self.bus, "close"):

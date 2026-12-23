@@ -82,6 +82,8 @@ class RobotModel:
         self.hardware = cfg["hardware"]
         self.battery = cfg["battery"]
         self.safety = cfg["safety"]
+        self.sensors = cfg.get("sensors", {})    # not checked here: a mistake in them must not keep the robot
+                                                 # from starting, or `release` from working (hardware/sensors.py)
         self.offsets = dict(offsets or {})       # joint name -> degrees
 
         shape = Leg3(cfg["leg"]["coxa_mm"], cfg["leg"]["femur_mm"], cfg["leg"]["tibia_mm"])

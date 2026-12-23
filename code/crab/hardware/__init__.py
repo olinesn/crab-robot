@@ -6,13 +6,29 @@ A body is any object with these methods (see sim.py for the smallest one):
   write_servos(angles)      {channel: servo angle 0-180}; channels left out get no signal
   release()                 no signal to any servo, and the supply off: the robot goes limp
   read_battery()            (servo volts, Pi volts), or None if they can't be read
-  read_feedback()           what the servos report about themselves, or None. Today's hobby
-                            servos report nothing, so this is always None. Servos that report
-                            position, speed and current (see ../../../roadmap.md) return it
-                            here, which is what grip force, leg resistance and a learned
-                            walking policy will all read.
+  read_feedback()           what the robot feels: see below. None from a body with no sensors
   buzzer(on)
   close()
+
+and these two numbers, which only ever go up. A body that leaves them out counts as 0:
+
+  bad_writes                updates of the servos that failed. After one, no sensor is read in that update
+  sensor_rests              times a sensor was put to rest (sensors.py)
+
+read_feedback() is called at the end of every update, 50 times a second, and must return at once:
+
+  {"imu":   None, or {"t": seconds, "accel": (x, y, z), "gyro": (x, y, z), "temp_c": 31.2,
+                      "raw": (ax, ay, az, t, gx, gy, gz)},
+   "range": None, or {"t": seconds, "state": "ok" or "no_echo", "cm": 43.2 or None}}
+
+  - A key is left out when its sensor is switched off, and None when it is on but has no reading.
+  - "t" is when the reading was taken. A sensor slower than the loop gives its newest reading again
+    until it has another: the same "t" is the same reading.
+  - Axes, signs and units are in the robot file, under [sensors.imu]. "raw" is as the chip gave it.
+
+Today's hobby servos report nothing about themselves. Servos that report position, speed and current
+(see ../../../roadmap.md) add a key of their own here, which is what grip force, leg resistance and a
+learned walking policy will all read.
 """
 from .sim import SimHardware
 
