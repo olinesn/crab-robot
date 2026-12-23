@@ -127,6 +127,22 @@ What to do early so this stays possible:
 - The loop runs at 50 Hz with a fixed joint order.
 - The program can serve https.
 
+## All necessary code open source and shareable
+
+The owner, 23 December 2026: "In the future, I want all necessary code to be open source and shareable."
+
+This program is (Apache-2.0), and so are the libraries it uses (licences read on PyPI on 23 December 2026: aiohttp, evdev, gpiozero, lgpio, Pillow, picamera2, dbus-python). What still needs Freenove's code, whose licence forbids commercial use:
+
+| Needed for | Freenove's part | Open replacement |
+|---|---|---|
+| Holding the servos while the legs go on | `servo.py` | `python3 -m crab pose assembly` sends the same angles to all 20 servos (compared on 23 December 2026). Not yet tried on the robot |
+| **Calibration** | their server, their client and the `point.txt` file they write | **None yet.** This program can only take their file over. It needs a calibration step of its own, to be designed |
+| Trying the ultrasonic sensor | `ultrasonic.py` | the sensor code being designed, on gpiozero |
+| Telling a fault in the robot from a fault in this code | their server | none needed: the robot runs without it |
+
+- The Pi's own start-up firmware is closed. It comes with the board and can't be replaced.
+- For the later features, check the licence of each servo library, simulator, training code and model before choosing it.
+
 ## A possible order
 
 1. Bench-test and tune the kit as it is ([bench-test.md](bench-test.md)).

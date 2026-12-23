@@ -71,7 +71,7 @@ Hardware numbers come from Freenove's server code (`control.py`, `servo.py`, `ad
 | Servo power | GPIO4: low = on, high = off |
 | Buzzer | GPIO17 |
 | Battery reader | ADS7830 at 0x48: channel 0 = servo cells, channel 4 = Pi cells (to be confirmed, bench step 3) |
-| Motion sensor | MPU6050 at 0x68. Not used yet |
+| Motion sensor | MPU6050 at 0x68 by Freenove's papers. On this robot the chip gives 0x70 as its identity, where an MPU6050 gives 0x68: probably an MPU6500, not checked against its datasheet (read on 23 December 2026). Not used yet |
 | Ultrasonic sensor | HC-SR04: trigger on GPIO27, echo on GPIO22 (`ultrasonic.py`). Not used yet |
 | Cells | four 18650, unprotected, flat-top: two for the Pi (switch S1, "CTRL") and two for the servos (S2, "LOAD"); 7–8.4 V per pair |
 | Not published | servo model, torque and speed; camera field of view; weight |
