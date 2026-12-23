@@ -146,6 +146,8 @@ The cells are **unprotected**, so nothing but this software stops them being run
 - One low reading never sits the robot down by itself, however low. It is averaged with the ones before it, also after a gap in the readings. How far the voltage really dips under load has not been measured yet (bench step 11).
 - The Pi's pair is shown and warned about, but never stops the walk: the Pi can't switch itself off.
 - If the cells can't be read at all, nothing would notice them running flat. So the robot warns, then sits down, and stands again only once a reading is back. One missed reading is no alarm: the last one counts for about 2 s.
+- **The readings are only as good as the board's 5 V, and they err the wrong way.** The reader measures the cells against that supply. On 23 December 2026 it sagged to 4.43 V with the Pi on S1, and both pairs read 9.1 V, more than two full cells can have. At that supply the 6.4 V stop would come only at about 5.7 V (2.8 V a cell). Nothing corrects for this yet.
+- **The reader sits ahead of switch S2,** so the program can't see whether S2 is on (measured the same day).
 - All thresholds and times are in `[battery]` in the robot file. `enforce = false` shows the readings, and warns when there are none, but never refuses to move.
 - Charge the cells in a proper 18650 charger: the robot's USB port doesn't charge them. Don't leave cells in a robot you aren't using: the Pi's pair drains with S1 on.
 
