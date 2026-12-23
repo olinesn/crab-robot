@@ -230,7 +230,8 @@ def _network_addresses():
             flags, address = _interface(name)
         except OSError:                         # no address, or gone since it was listed
             continue
-        if flags & UP and not flags & (LOOPBACK | POINT_TO_POINT):      # a VPN is point to point
+        # a VPN is point to point; 169.254.… is what a computer gives itself where no network gave it an address
+        if flags & UP and not flags & (LOOPBACK | POINT_TO_POINT) and not address.startswith("169.254."):
             found.append(address)
     return found
 

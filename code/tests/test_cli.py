@@ -233,6 +233,7 @@ def test_urls_name_the_address_to_type_into_the_phone(monkeypatch):
 UP, LOOPBACK, POINT_TO_POINT, BROADCAST = 0x1, 0x8, 0x10, 0x2
 LOOP, WIFI = (UP | LOOPBACK, "127.0.0.1"), (UP | BROADCAST, "192.168.1.20")
 VPN, UNPLUGGED = (UP | POINT_TO_POINT, "10.9.8.7"), (BROADCAST, "192.168.7.7")
+SELF_ASSIGNED = (UP | BROADCAST, "169.254.3.4")        # a cable to a device that gives out no addresses
 
 
 def has_interfaces(monkeypatch, *interfaces):
@@ -252,7 +253,7 @@ def has_interfaces(monkeypatch, *interfaces):
 
 @pytest.mark.parametrize("system, named", [("linux", ["http://crab.local:8080"]), ("darwin", [])])
 def test_with_a_vpn_on_the_address_is_still_one_the_phone_can_use(monkeypatch, system, named):
-    has_interfaces(monkeypatch, LOOP, (UP | BROADCAST, None), VPN, WIFI, UNPLUGGED)
+    has_interfaces(monkeypatch, LOOP, (UP | BROADCAST, None), SELF_ASSIGNED, VPN, WIFI, UNPLUGGED)
     monkeypatch.setattr(sys, "platform", system)
     monkeypatch.setattr(socket, "gethostname", lambda: "crab.lan")
     assert cli._urls(None, 8080, None) == named + ["http://192.168.1.20:8080"], \
