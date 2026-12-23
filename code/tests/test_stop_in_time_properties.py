@@ -7,7 +7,7 @@ import pytest
 
 pytest.importorskip("hypothesis")
 
-from hypothesis import given
+from hypothesis import example, given
 from hypothesis import strategies as st
 
 from test_stop_in_time import FREEING, HUNG, LOST, PROMISE_S, RARE_S, REFUSED, Drive, all_of, only, the_pi
@@ -23,6 +23,8 @@ stretches = st.lists(st.tuples(
     st.booleans()), min_size=1, max_size=6)     # ...or only slow
 
 
+# It got to the end of sitting down while a board was silent: found by Debian Trixie's Hypothesis, in CI.
+@example(phase="sitting down", into=1.0625, pattern=[("0x40", 0.0, 0.5, False), ("0x40", 1.0, 0.0, False)])
 @given(phase=st.sampled_from(sorted(Drive.PHASES)), into=st.floats(0.02, 1.1), pattern=stretches)
 def test_power_goes_off_when_trouble_lasts_and_only_then(phase, into, pattern):
     with the_pi() as (hw, kernel, power, clock):
@@ -42,11 +44,15 @@ def test_power_goes_off_when_trouble_lasts_and_only_then(phase, into, pattern):
             return None
 
         updates, write = [], hw.write_servos        # (began, whether every message of it went through)
+        gave_up = []                                # the rule cut the power, not the end of sitting down
 
         def noted(angles):
             began, before = clock.now, len(kernel.log)
             try:
                 write(angles)
+            except Exception:
+                gave_up.append(clock.now)
+                raise
             finally:
                 updates.append((began, all(through for *_, through in kernel.log[before:])))
 
@@ -54,18 +60,19 @@ def test_power_goes_off_when_trouble_lasts_and_only_then(phase, into, pattern):
         kernel.trouble = trouble
         drive.run(now - clock.now + 0.1)
         cut = power.cut_at[0] if power.cut_at else None
-        sat = "sat" in [name for _, name in drive.c._events]        # it was sitting down, and got there
 
         for start, bad_until, _, kind, _ in plan:
             limit = RARE_S if kind == "being freed" else PROMISE_S
             if bad_until - start > limit:
                 assert cut is not None and cut <= start + limit, f"{kind} from {start:.2f}: off at {cut}"
                 break
-        if cut is not None and not sat:
+        if cut is not None and not gave_up:
+            assert phase == "sitting down", "nothing else switches it off here"
+        if gave_up:
             in_a_row = []
             for began, went_through in reversed(updates):
                 if went_through:
                     break
                 in_a_row.append(began)
             assert len(in_a_row) >= 2, "one lost message never drops it"
-            assert cut - in_a_row[-1] >= 0.25, "trouble shorter than that has to be ridden out"
+            assert gave_up[0] - in_a_row[-1] >= 0.25, "trouble shorter than that has to be ridden out"
