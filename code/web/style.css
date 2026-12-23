@@ -107,6 +107,72 @@ button.chip { min-width: 34px; min-height: 30px; }
 #banner.warn { background: rgba(110, 76, 8, 0.88); border-color: var(--warn); }
 #toast { top: calc(var(--bar-h) + 58px); background: var(--panel); border: 1px solid var(--line); }
 
+/* ---------------------------------------------------------------- tilt and distance */
+
+/* In the lower left corner of the video. Each line has a place and a size of its own, whatever it says and
+   whether or not the other one is there, and neither is part of a bar that is measured: a reading that
+   changes must never move STOP or a button while somebody drives. */
+#sense {
+  position: absolute;
+  bottom: calc(var(--tools-h) + 8px);
+  left: var(--pad-l);
+  width: 146px;
+  height: 50px;
+  font-size: 15px;
+  pointer-events: none;
+}
+#sense p {
+  position: absolute;
+  left: 0;
+  width: 146px;
+  height: 24px;
+  margin: 0;
+  padding: 0 8px;
+  overflow: hidden;
+  border-radius: 7px;
+  background: var(--panel);
+  line-height: 24px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+#tiltline { top: 0; }
+#rangeline { top: 26px; }
+
+/* The same two readings as pictures. The dial is an artificial horizon, beside the lines and not across the
+   video: the camera is on a head that moves, so a horizon drawn over its picture would lie in the wrong place.
+   The sight is in the middle of the video, because the ultrasonic sensor points where the camera looks. */
+#level {
+  position: absolute;
+  left: 0;
+  bottom: 56px;
+  width: 84px;
+  height: 84px;
+}
+#sight {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 176px;
+  height: 44px;
+  margin: -22px 0 0 -88px;
+  pointer-events: none;
+}
+#level svg, #sight svg { display: block; width: 100%; height: 100%; overflow: visible; }
+#level path, #level .rim, #sight path { fill: none; stroke: var(--ink); stroke-width: 2; }
+#level .glass { fill: var(--panel); }
+#level .ground { fill: rgba(255, 255, 255, 0.2); }
+#level .rung { stroke-width: 1.5; opacity: 0.6; }
+#level .rim { stroke: rgba(255, 255, 255, 0.45); }
+#level .body { stroke: var(--accent); stroke-width: 4; }
+#level .nose { fill: var(--accent); }
+#level.empty g, #level.empty .body, #level.empty .nose { visibility: hidden; }
+#sight { filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.9)); }
+#sight path { stroke: #7fd4ff; }              /* as "where the camera looks" in the leg picture */
+#sight .bracket { stroke-width: 3; }
+#sight .marks { stroke-width: 1.5; opacity: 0.7; }
+#sight .dot { fill: #7fd4ff; }
+#horizon, #nearL, #nearR { transition: transform 0.12s linear; }      /* a new reading comes ten times a second */
+
 /* ---------------------------------------------------------------- leg picture and STOP */
 
 #legs {
@@ -280,6 +346,9 @@ dialog button { padding: 0 18px; margin-top: 12px; }
   #turn { bottom: auto; }
   #banner { top: calc(var(--bar-h) + 8px); }
   #toast { top: calc(var(--bar-h) + 60px); }
+  #sense { top: calc(var(--bar-h) + 75vw - 56px); bottom: auto; }
+  #level { left: 152px; bottom: 0; width: 92px; height: 92px; }
+  #sight { top: calc(var(--bar-h) + 37.5vw); }
   .zone { top: calc(var(--bar-h) + 75vw + 130px); height: auto; width: 50%; }
   .base { top: 50%; }
   .hint { top: calc(50% + 70px); }
@@ -288,6 +357,17 @@ dialog button { padding: 0 18px; margin-top: 12px; }
 /* a phone on its side is short: make the corner pieces smaller */
 @media (orientation: landscape) and (max-height: 430px) {
   #legs { width: 92px; height: 92px; }
+  /* no room for the dial under the leg picture: it goes between the walk stick (its middle is at 20 % of the
+     width, its ring 62px to each side) and the turn buttons (64px left of the middle of the screen) */
+  #level {
+    left: calc(20vw + 66px - var(--pad-l));
+    bottom: 0;
+    width: clamp(36px, calc(30vw - 134px), 84px);
+    height: clamp(36px, calc(30vw - 134px), 84px);
+  }
+  /* never behind the turn buttons. On the smallest phones that is a few degrees above where the camera looks,
+     and the sensor hears 15 degrees wide */
+  #sight { top: min(50%, calc(100% - var(--tools-h) - 96px)); }
   #stop { width: 88px; height: 52px; font-size: 18px; }
   .zone { height: 58%; width: 40%; }
   #tools { gap: 6px; padding-top: 6px; }

@@ -12,7 +12,7 @@ import { fakePad, openApp } from "./fake_page.js";
 
 const script = JSON.parse(readFileSync(process.argv[2], "utf8"));
 const SHOWN = ["link", "mode", "driver", "servoV", "piV", "padchip", "banner", "power", "speed", "height", "gait",
-  "toast"];
+  "toast", "tiltline", "rangeline"];
 
 const page = await openApp();
 page.socket.accept();
@@ -26,6 +26,9 @@ for (const state of script.states) {
     const el = page.el(id);
     return [id, el.hidden ? null : String(el.textContent)];
   })));
+  const [level, sight, bracket] = ["level", "sight", "nearR"].map((id) => page.el(id));
+  screens.at(-1).horizon = level.hidden || level.classList.contains("empty") ? null : page.el("horizon").style.transform;
+  screens.at(-1).bracket = sight.hidden || bracket.style.visibility === "hidden" ? null : bracket.style.transform;
 }
 
 // 2. app -> robot: sticks

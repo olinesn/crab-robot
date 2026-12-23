@@ -16,6 +16,7 @@
 | `server.py` | web server: the app's files, the WebSocket, the video, the PIN |
 | `camera.py` | Pi camera → JPEG stream. The camera runs only while someone is watching |
 | `hardware/pi.py` | the kit's board: servo drivers, battery reader, servo power switch, buzzer |
+| `hardware/sensors.py` | a slot for each of the robot's own sensors, and the rule that leaves one in trouble alone. **Both slots are empty so far:** the sensors' own code comes next ([sensors.md](sensors.md)) |
 | `hardware/sim.py` | a pretend body, for running everything with no robot |
 | `watchdog.py` | tells systemd the loop is alive |
 | `../bench/hang_bus.py` | not part of the program: hangs the real bus for a few seconds, for bench step 1k |
@@ -35,7 +36,17 @@ JSON text over one WebSocket at `/ws`. **Any program that speaks these can drive
 | to the robot | `{"t":"cmd","name":"speed","value":"up"}` | a button. Names: `stand`, `sit`, `toggle`, `stop`, `speed` (up, down or 1–3), `height` (up, down or mm), `gait` (next or a name), `camera_mode` (toggle, true or false), `center`, `beep` |
 | to the robot | `{"t":"ping","id":7}` | once a second; answered with `pong`, which gives the delay shown on screen |
 | from the robot | `{"t":"hello","you":"app-1","robot":{…}}` | once: this screen's name, the robot's name, where its legs are, its gaits |
-| from the robot | `{"t":"state", …}` | 10 times a second: mode, who is driving, speed, gait, how fast it is really walking, head angles, every foot, cells (and whether they can't be read), fault, recent events, pad, camera |
+| from the robot | `{"t":"state", …}` | 10 times a second: mode, who is driving, speed, gait, how fast it is really walking, head angles, every foot, cells (and whether they can't be read), fault, recent events, pad, camera, and `sense`: what the sensors say |
+
+**`sense`** looks like `{"tilt":[2.1,-0.8],"range":["ok",43.2]}`. It is for the screen only: nothing in the program acts on it.
+
+| Part | Means |
+|---|---|
+| `"tilt":[2.1,-0.8]` | nose 2.1° down, left side 0.8° down (+ is nose down, + is right side down), averaged over half a second |
+| `"range":["ok",43.2]` | the nearest thing heard in the last second is 43.2 cm from the head |
+| `"range":["no_echo",300]` | nothing within 300 cm was heard in the last second. That is not the same as "clear" |
+| `null` for a part | that sensor is switched on but gives no usable reading |
+| a part left out | that sensor is switched off. With both off, `sense` itself is `null` |
 
 The video is `/video.mjpg`. `/api/info` and `/api/login` handle the PIN.
 
@@ -50,6 +61,8 @@ uv run --no-project --with aiohttp --with pillow python -m crab --sim
 - Open <http://localhost:8080>. The keyboard works: Space stands, W A S D walks.
 - From a phone on the same Wi-Fi: `http://<this computer's name>.local:8080`.
 - `--sim-volts 6.7` shows the low-cells warning, `6.3` the flat-cells stop. `--pin 2468` makes it ask for a PIN.
+- `--sim-tilt 3,-2` and `--sim-range 43` show the tilt and distance lines: nose 3° down and left side 2° down, something 43 cm ahead. Write `--sim-tilt=-3,2` when it starts with a minus. `--sim-range 400` gives "no echo".
+- **On the Pi,** `--sim --real-sensors --real-camera` is a pretend body with the board's own sensors and the real camera. It touches no servo board and no servo power pin. The sensors have to be switched on in `local.toml` (below). Without `--sim` these four flags are refused, so that forgetting it can't start the robot.
 
 **On the Pi** (Raspberry Pi OS 64-bit). Steps 1–3 need only the Pi, so do them before the kit is built:
 1. Copy the code to the Pi, from your computer. It lands in `~/crab-robot` there:
@@ -78,7 +91,8 @@ sudo systemctl stop crab-robot
 
 | Command | What it does |
 |---|---|
-| `python3 -m crab check` | looks for the chips, cells, camera and pad, and asks a Bluetooth pad whether it answers. Moves nothing |
+| `python3 -m crab check` | looks for the chips, cells, camera and pad, tries each sensor that is switched on, and asks a Bluetooth pad whether it answers. Moves nothing |
+| `python3 -m crab sense` | prints what the switched-on sensors say, twice a second. `--seconds 60` ends it by itself. `--record` keeps every reading in a file, with the notes you type while it runs. Moves nothing |
 | `python3 -m crab release` | servos limp and unpowered, now |
 | `python3 -m crab pose assembly` | holds the pose the servo horns were fitted in |
 | `python3 -m crab pose calibration` | puts every foot on its mark of the kit's calibration sheet |
@@ -103,6 +117,12 @@ sign = -1              # if the head turns the wrong way (bench step 7)
 
 [stance]
 rest_height_mm = 0     # 0 with a calibration made on the sheet; bench step 6 says when
+
+[sensors.imu]
+enabled = true         # the tilt on the screen. [sensors.range] is the distance ahead. Neither can be read yet
+
+[control]
+time_loop = true       # the log then says once a minute how long the 50 Hz loop's updates take
 ```
 A phone asks for the PIN once and then remembers it, also after the robot restarts. Changing the PIN makes every phone ask again.
 
@@ -164,6 +184,7 @@ CI runs that script on Debian Bookworm and Trixie too.
 | `test_hardware_pi.py` | the board driver against stand-ins that behave like the real chips, register by register |
 | `test_stop_in_time.py`, `test_stop_in_time_properties.py` | that servo power goes off in time when the I2C bus hangs or a board falls silent, in every mode and in `pose` and `joint`, whenever it starts; and that trouble that passes doesn't drop the robot |
 | `test_power_stays_off.py` | that no servo pulls after the program has ended with a board it could not reach, and that a normal end leaves servo power as it was |
+| `test_sensors.py`, `test_sensors_properties.py`, `test_sensors_on_a_sick_bus.py`, `test_sense.py` | with stand-in sensors: whatever a sensor does, the servos are sent the same angles; when one is left alone and for how long; that servo power still goes off in time; the `sense` entry; the loop's timing of itself; the `sense` and `check` commands |
 | `test_bench_hang_bus.py` | the script that hangs the robot's real bus (bench step 1k): that it lets go of the line however it ends |
 | `test_gamepad.py`, `test_padlink.py`, `test_camera.py`, `test_server.py` | the pad reader (with 37 s recorded from a real pad), asking a pad whether it is still there, the camera, and the server over real HTTP and WebSocket on this computer |
 | `test_model.py`, `test_cli.py`, `test_pi_files.py` | the robot file, the command line (including one run of the whole program), the Pi setup files, and the update script: copying to a folder on this computer, and to a pretend Pi whose program it must not restart unasked |

@@ -1,6 +1,6 @@
 # Tilt and distance on the screen: the kit's two sensors
 
-A design, asked for by the owner on 23 December 2026 as the first step of feature 4 in [roadmap.md](roadmap.md) ("Feeling what the robot feels"). **Nothing here is built yet.** The owner made its four choices the same day; each is marked where it applies. The build's parts are at the end, each written as the brief for a fresh session.
+A design, asked for by the owner on 23 December 2026 as the first step of feature 4 in [roadmap.md](roadmap.md) ("Feeling what the robot feels"). **Part 1 is built: pretend readings travel the whole way to the screen. No real sensor is read yet.** The owner made its four choices the same day; each is marked where it applies. The build's parts are at the end, each written as the brief for a fresh session.
 
 Other files: [design.md](design.md) (how the robot is driven) · [software.md](software.md) (the code and the messages) · [bench-test.md](bench-test.md) (the bench steps)
 
@@ -20,7 +20,7 @@ Other files: [design.md](design.md) (how the robot is driven) · [software.md](s
 
 ## What the owner sees
 
-**The owner chose this on 23 December 2026:** two short lines in the lower left corner of the video, always the same size.
+**The owner chose this on 23 December 2026:** two short lines in the lower left corner of the video, always the same size. After seeing them the same day, the owner asked for "some HUD graphics to help display this information": the two pictures below the table. Bigger text was tried on a phone together with them, and the owner put it back to its first size.
 
 | Line | Reads | Means |
 |---|---|---|
@@ -32,14 +32,16 @@ Other files: [design.md](design.md) (how the robot is driven) · [software.md](s
 | | `ahead no echo` | the sensor works, and no ping in the last second came back |
 | | `ahead –` | the ultrasonic sensor is switched on but gives no reading |
 
+- **The tilt is also an artificial horizon:** a round dial beside the lines (to the right of the walk stick on a phone held sideways). It shows the body's lean, as the line does. It is not drawn across the video, because the camera is on a head that moves: over its picture the line would lie in the wrong place. With no usable reading it is an empty ring.
+- **The distance is also a sight in the middle of the video,** where the ultrasonic sensor points: two brackets that close in as the thing gets nearer, with fixed marks at 1 m and 3 m. No echo shows no brackets, because wide-open ones would look like a clear way.
 - **"No echo" is not "clear".** The first try on the bench, on 23 December 2026, showed why: with something about 118 cm in front, most pings gave no echo and only a few gave 118 cm. An ultrasonic sensor misses things that are soft, thin or slanted. So the screen says what the sensor did, not what is there.
 - **The nearest of the last second,** so that a thing the sensor hears only now and then stays on the screen instead of flickering.
 - **Arrows show which way the robot leans:** ↑ nose up, ↓ nose down, ← left side down, → right side down. Whole degrees: the sensor's noise is a few tenths of a degree, and a number that flickers is hard to read in one hand.
-- **Nothing else on the screen moves when a reading changes.** STOP, the turn buttons and the sticks sit below the top bar, and the bar grows by a row when its chips no longer fit. Chips whose text changes width could therefore move STOP while driving. The two lines have a fixed box instead, and a test checks that STOP stays where it is for every reading.
+- **Nothing else on the screen moves when a reading changes.** STOP, the turn buttons and the sticks sit below the top bar, and the bar grows by a row when its chips no longer fit. Chips whose text changes width could therefore move STOP while driving. The lines and the pictures have fixed boxes instead, and a test checks that STOP stays where it is for every reading.
 - **A line is hidden** when its sensor is switched off or the program is older than this feature.
 - **The sensor sits on the head, beside the camera.** So "ahead" is ahead of the head. While the head is turned or tilted more than 15° from straight, the line reads `head sees 43 cm` instead.
-- **Colours:** none. A warning colour would say "do something", and nothing acts on these readings yet.
-- Also offered, and not chosen: two chips of fixed width in the top bar; or the tilt as a bubble on the robot drawing, like a round spirit level. Either can follow later from the same message.
+- **No warning colours.** The robot's mark in the dial and the brackets each have one colour that never changes. A colour that warns would say "do something", and nothing acts on these readings yet.
+- Also offered, and not chosen: two chips of fixed width in the top bar; or the tilt as a bubble on the robot drawing, like a round spirit level.
 
 ## Display only
 
@@ -67,13 +69,17 @@ What each sensor can do, and what follows. It is the same in every mode (resting
 | has lost its settings (its supply dipped: an MPU-6500 comes back awake, at other ranges, and keeps sending numbers that look right) | once a second the loop reads one setting back. If it is not what was set: no reading, and the chip is set up afresh | `tilt –` for about a second |
 | reads the same bytes 25 times running (stuck) | counts as no reading, rests the sensor, and sets it up afresh on the next try | `tilt –` |
 | gives one wild value | stores it. Nothing acts on it. The screen's angle is an average over half a second | a short wobble |
-| reports a pull far from 1 g on average (shaken, dropped, or at the wrong range) | stores it | `tilt –`: an angle worked out from it would be wrong |
+| reports a pull more than 25 % away from 1 g on average (shaken, dropped, or at the wrong range) | stores it | `tilt –`: an angle worked out from it would be wrong |
 | comes back after a gap | the next good reading counts at once | the numbers |
 | ultrasonic: the echo line never rises (not plugged in, a wire off) | notes "none" 50 ms after the ping and pings again at the next turn | `ahead –` |
 | ultrasonic: no echo (the echo line rises and runs to its full length) | notes "no echo". It doesn't ping again until the echo line is low | `ahead no echo`, once no ping of the last second was heard |
 | ultrasonic: the echo line stays high for over a second (some copies of this sensor hang) | notes "none", and tries a ping once a second | `ahead –` |
-| ultrasonic: its pins are held by another program, or the Pi's GPIO library is too old | the sensor is not started; the loop tries again every 30 s | `ahead –` |
-| any error inside the sensor code itself (a bug) | caught where the loop calls it, logged once, counted as no reading, and the sensor rests. It never reaches the rule "any error inside the control loop: servo power off" | `tilt –` / `ahead –` |
+| ultrasonic: its pins are held by another program, or the Pi's GPIO library is too old | the sensor is not started (its driver raises `CannotStart`); the loop tries again every 30 s, for as long as it takes | `ahead –` |
+| any error inside the sensor code itself (a bug), or a reading that isn't one (a value missing, or not a number) | caught where the loop calls it, logged once, counted as no reading, and the sensor rests. It never reaches the rule "any error inside the control loop: servo power off" | `tilt –` / `ahead –` |
+
+**After any failure the driver is closed, and a new one is made at the next try.** So the chip is set up afresh each time. Closing sends nothing on the bus, which may be what is in trouble.
+
+**The 25 % is a starting value,** `PULL_OFF_BY` in `controller.py`. The bench may change it once the robot walks.
 
 **A sensor is never rested for being slow by the clock alone.** Python lets one thread run at a time and passes the turn every 5 ms. A call that hands the turn over, as every I2C and GPIO call does, can wait several milliseconds to get it back while the web server or the video is busy. That is true of today's servo messages too. So a healthy sensor can look slow by a few milliseconds, and only an error or a time-out rests it.
 
@@ -111,7 +117,7 @@ While a read is blocked, the loop does nothing else: no button is carried out an
 
 - **Today a blocked read breaks STOP's promise by itself.** Switch S2 always works.
 - **What bounds it:** a shorter time-out for the whole bus. That changes how the servo boards' messages fail, so it is a change to a stop rule with its own table, and it has its own session since 23 December 2026 (see ["Found on the way"](#found-on-the-way)). The owner agreed to its rule the same day: a time-out of 20 ms for the whole bus, whichever program opened it. One I2C call can then hold the loop for about 50 ms (the time-out plus the bus controller's reset), or about 0.3 s in the worst case its code allows, when the controller tries to free a stuck data line.
-- **The fix's own times are in its own table, not here.** By its plan of 23 December 2026, in a hung bus STOP, a lost pad and the cell rules act within 0.1 s (0.6 s in that worst case), and servo power is off within 0.5 s (1.3 s in that worst case). Those times come from the program's code against a stand-in bus on a simulated clock: the fix had no pull request yet, and nothing of it was measured on the Pi. What a sensor read adds comes on top of them, once per hang.
+- **The fix's own times are in its own table, not here** ([design.md](design.md), "When the I2C bus is in trouble"). It merged on 23 December 2026. By its plan of that day, in a hung bus STOP, a lost pad and the cell rules act within 0.1 s (0.6 s in that worst case), and servo power is off within 0.5 s (1.3 s in that worst case). Those times come from the program's code against a stand-in bus on a simulated clock; nothing of it was measured on the Pi. What a sensor read adds comes on top of them, once per hang. With a stand-in for the motion sensor on that bus, servo power still goes off within 0.5 s, and in the worst case after 1.5 s instead of 1.3 s.
 - **Until that fix is in, the motion sensor is not switched on in a robot that stands.** This week's checks run on a pretend body with servo switch S2 off, where a blocked read delays nothing that matters.
 - **How often it can happen:** once per hang, then 30 s of rest; three times at most in one run of the program. In a hang that also stops the servo messages of a robot that is up, the sensor is not read at all.
 - **The ultrasonic sensor is not on the I2C bus** and has no call that can block this way.
@@ -141,7 +147,7 @@ While a read is blocked, the loop does nothing else: no button is carried out an
 - **No smoothing.** The screen shows the nearest distance of the last second. A middle-of-three would throw away the single true echoes of a thing that is heard only now and then. This week's bench check counts readings that are too short, which the nearest-of-a-second would show.
 - **The speed of sound is taken as 343 m/s** (20 °C). At 0 °C a true metre reads 3.5 cm long, at 35 °C 2.5 cm short.
 - **Sound at 40 kHz** is above what people hear and inside what dogs and cats hear. It pings ten times a second whenever the sensor is switched on. If that bothers a pet, the fix is to ping only while a screen is connected, as the camera already does.
-- **`check` becomes the way to try the sensor,** in place of Freenove's `ultrasonic.py`: it pings for a second and shows the distance, "no echo", or that the echo line never rose.
+- **`check` becomes the way to try the sensor,** in place of Freenove's `ultrasonic.py`. It tries only a sensor that is switched on, because the reason for "off" may be that its wiring isn't known to be safe. Switched on, it pings for a second and shows the distance, "no echo", or that the echo line never rose.
 
 ## Axes, signs and units
 
@@ -178,6 +184,7 @@ Chosen once, for the screen and for a later policy. They go into the robot file,
 ```
 
 - A key is left out when its sensor is switched off, and is `None` when it is on but has no reading.
+- **A sensor slower than the loop gives its newest reading again until it has another.** The same `t` is the same reading, and counts once.
 - The controller keeps the latest in `controller.feedback`. That is where a policy will read it, 50 times a second. Servos that report back will add their own key later.
 
 The state message gains one entry:
@@ -233,7 +240,7 @@ The Pi sits on the robot's board; the legs are not on. A loose board can prove t
 
 - The build's branch is copied to a second folder: `bash code/deploy.sh <user>@<the Pi's name>.local crab-sensors`. `~/crab-robot` is left as it is.
 - There it runs by hand with a pretend body, the real sensors and the real camera: `python3 -m crab --sim --real-sensors --real-camera --port 8081`. A pretend body sends no servo any signal and claims no pin, neither servo power (GPIO4) nor the buzzer (GPIO17). The real camera is there for the loop's timing: `--sim` alone shows a drawn test card, which loads the Pi far less than the camera's video does.
-- **Servo switch S2 stays off for every check in this section.** Whether a servo has power when no program holds the power pin is still an open question (bench step 1h measures it), and a servo is plugged in this week. With S2 off the question doesn't arise.
+- **Servo switch S2 stays off for every check in this section.** With S2 on, a servo has power whenever no program holds the power pin: at once after a restart of the Pi, and again 5 to 23 s after a program has ended (measured on 23 December 2026). A servo is plugged in this week.
 - The second folder gets a `local.toml` of its own: the PIN line copied from `~/crab-robot`, the two sensors switched on, and `time_loop = true`.
 - **The robot program is stopped for these runs,** or its camera is free: only one program can have the camera, and a timing run whose video isn't playing is the flattering case again. So before a timing run counts, the video is seen playing on the phone. From bench step 9 on, the program starts at every boot, and stopping it then waits for the owner's "go".
 - **Before the ultrasonic sensor is pinged again, two readings with a multimeter,** everything unpowered: the ohms from the board's ECHO pin to pin 15 of the Pi's header (GPIO22), call it R1, and from pin 15 to ground, R2. The board lowers the sensor's 5 V echo to a safe level only if both resistors are there and R2 is no more than about 1.9 times R1: the pin then gets 3.3 V or less. One resistor in the line and none to ground lowers nothing, because the pin draws next to no current. If the Pi on the header makes R2 hard to read, measure with the board lifted off. Any other result (R1 near 0, no R2, a chip in between, a reading that won't settle) counts as not shown: the sensor then stays unplugged until it has a divider, unless the owner decides to go on as the kit is wired. The sensor has answered about a hundred pings so wired, which doesn't show the pin is within its rating.
@@ -328,7 +335,7 @@ For every part: read `CLAUDE.md` first. The fix for a hung I2C bus (branch `clau
   - `code/crab/hardware/sim.py`: pretend readings, with `--sim-tilt` and `--sim-range` beside `--sim-volts`.
   - `code/crab/controller.py`: the read at the end of the update inside a catch-all, skipped after a failed servo message; `controller.feedback`; the half-second average and the nearest of a second; the `sense` entry; the loop's timing line behind `time_loop`.
   - `code/crab/model.py` and the robot file: the `[sensors]` and `time_loop` settings, and the conventions.
-  - `code/crab/__main__.py`: `--real-sensors` and `--real-camera` with `--sim` (a pretend body with the board's real sensors, and with the Pi's real camera instead of the test card); the bench command `sense`, which prints what the container's sensors give, twice a second, and can record it (`--record`); `check` calls each slot's hook.
+  - `code/crab/__main__.py`: `--real-sensors` and `--real-camera` with `--sim` (a pretend body with the board's real sensors, and with the Pi's real camera instead of the test card); the bench command `sense`, which prints what the container's sensors give, twice a second, and can record it (`--record`); `check` calls the hook of each sensor that is switched on.
   - `code/web/`, `code/tests/js/`, `test_app_js.py`: the two lines in the lower left corner of the video.
   - `software.md` and `design.md`: the message table, the new command, the screen.
 - **Tests:** both "the walk comes first" rows and "display only", with a stand-in sensor; no sensor after a failed servo message; the rests; the state message; the loop's timing; the page.

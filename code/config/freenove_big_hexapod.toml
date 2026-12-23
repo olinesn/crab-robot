@@ -186,6 +186,38 @@ pad_quiet_s = 1.5          # a game pad that is gone (out of radio range, no pow
 
 [control]
 rate_hz = 50
+time_loop = false          # true: the loop times itself, and logs one line a minute and one as it ends
+
+# The robot's own senses. They are for the screen only: nothing stops, slows or refuses because of them
+# (../../sensors.md). Both are off here; a robot switches its own on in local.toml.
+#
+# Axes, signs and units, chosen once, for the screen and for a later walking policy. Body frame as above.
+#   accel   m/s2, what the sensor feels along the body's x, y and z. Standing still and level: 0, 0, +9.81
+#   gyro    rad/s, turn rate about the body's x, y and z, by the right-hand rule: + about x rolls the
+#           right side down, + about y dips the nose, + about z turns left
+#   down    -accel scaled to length 1 while standing still: 0, 0, -1 when level ("projected gravity")
+#   tilt    degrees, for the screen: pitch, + = nose down, then roll, + = right side down.
+#           pitch = atan2(-ax, sqrt(ay^2 + az^2)), roll = atan2(ay, az), on the average of accel
+#   range   cm from the face of the ultrasonic sensor, along the way the head points
+#   raw     the motion sensor's seven numbers as the chip gave them, in the chip's own axes
+[sensors.imu]              # the motion sensor on the board
+enabled = false
+address = 0x68
+axes = ["+x", "+y", "+z"]  # which chip axis is the body's x, y and z. A GUESS until the bench check
+gyro_range_dps = 500       # not the chip's power-on value (250), so that a chip that reset itself shows
+accel_range_g = 4          # likewise (2)
+filter_hz = 20             # the chip's own low-pass filters
+show_smooth_s = 0.5        # the screen's angles are an average over this long
+level_deg = [0.0, 0.0]     # this robot's reading (pitch, roll) when it stands level: taken off the screen's
+                           # angles, and off nothing else
+
+[sensors.range]            # the ultrasonic sensor on the head
+enabled = false
+trigger_pin = 27           # GPIO (stock)
+echo_pin = 22              # GPIO (stock)
+max_cm = 300               # a ping not heard from within this far counts as "no echo" (stock: 3 m too)
+every_updates = 5          # one ping per this many updates: 10 a second
+show_nearest_s = 1.0       # the screen shows the nearest distance heard in this long
 
 [camera]
 width = 640

@@ -34,6 +34,36 @@
   <p id="banner" hidden></p>
   <p id="toast" hidden></p>
 
+  <div id="sense">
+    <p id="tiltline" hidden></p>
+    <p id="rangeline" hidden></p>
+    <div id="level" hidden>
+      <svg viewBox="-50 -50 100 100" aria-hidden="true">
+        <defs><clipPath id="dial"><circle r="46"></circle></clipPath></defs>
+        <circle class="glass" r="46"></circle>
+        <g clip-path="url(#dial)">
+          <g id="horizon">
+            <rect class="ground" x="-150" y="0" width="300" height="200"></rect>
+            <path class="rung" d="M-9 -20H9M-15 -40H15M-9 20H9M-15 40H15"></path>
+            <path class="line" d="M-150 0H150"></path>
+          </g>
+        </g>
+        <path class="body" d="M-32 0H-13L-8 6M32 0H13L8 6"></path>
+        <circle class="nose" r="3"></circle>
+        <circle class="rim" r="46"></circle>
+      </svg>
+    </div>
+  </div>
+
+  <div id="sight" hidden>
+    <svg viewBox="-80 -20 160 40" aria-hidden="true">
+      <circle class="dot" r="2"></circle>
+      <path class="marks" d="M-46 -4V4M46 -4V4M-72 -7V7M72 -7V7"></path>
+      <path id="nearL" class="bracket" d="M7 -15H0V15H7"></path>
+      <path id="nearR" class="bracket" d="M-7 -15H0V15H-7"></path>
+    </svg>
+  </div>
+
   <canvas id="legs" aria-label="the robot seen from above"></canvas>
   <button id="stop">STOP</button>
 
@@ -77,6 +107,10 @@
      aims the head. Hold &#x27F2; or &#x27F3; to turn the body.</p>
   <p><b>Follow camera</b>: forward becomes where the camera is looking, and the body turns to
      keep up with the head. Then two thumbs are enough to go anywhere.</p>
+  <p>With the sensors switched on: the <b>round dial</b> is a level. Its line is the horizon, so it tips and
+     climbs as the camera's picture does. The <b>brackets</b> in the middle of the picture close in as the thing
+     there gets nearer; the small marks are 1 m and 3 m. No brackets means that nothing was heard, not that the
+     way is clear. Nothing stops the robot by itself.</p>
   <h3>Game pad (paired to this phone, or to the robot)</h3>
   <table>
     <tr><td>left stick</td><td>walk</td></tr>

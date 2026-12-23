@@ -2,7 +2,8 @@
 
   python3 -m crab                       run the robot: control loop, game pad, web app
   python3 -m crab --sim                 the same without a robot, to try the app on any computer
-  python3 -m crab check                 look for the chips, batteries, camera and pads. Moves nothing.
+  python3 -m crab check                 look for the chips, batteries, sensors, camera and pads. Moves nothing.
+  python3 -m crab sense                 show what the switched-on sensors say, twice a second. Moves nothing.
   python3 -m crab release               servos limp and unpowered, now
   python3 -m crab pose assembly         hold the pose the servo horns are fitted in
   python3 -m crab pose calibration      hold every foot on its mark of the kit's calibration sheet
@@ -21,9 +22,11 @@ import contextlib
 import glob
 import importlib.util
 import logging
+import json
 import math
 import re
 import secrets
+import select
 import signal
 import socket
 import ssl
@@ -36,13 +39,17 @@ from pathlib import Path
 from . import watchdog
 from .controller import Controller
 from .hardware import SimHardware
+from .hardware.sensors import TITLES, Sensors, as_text
+from .intent import is_number
 from .model import (CALIBRATION, LOCAL_CONFIG, STOCK_CALIBRATION_POINT, RobotModel,
                     offsets_from_stock_points, save_calibration)
 
 log = logging.getLogger("crab")
 
-COMMANDS = ("run", "check", "release", "pose", "joint", "import-calibration", "pin")
+COMMANDS = ("run", "check", "sense", "release", "pose", "joint", "import-calibration", "pin")
 POSES = ("assembly", "calibration", "stand")
+SENSORS_OFF = ("both sensors are switched off. Put enabled = true under [sensors.imu] or [sensors.range] in "
+               "local.toml to switch one on")
 BUSY_HINT = ("Is the robot program already running? Stop it first:  sudo systemctl stop crab-robot")
 
 
@@ -63,8 +70,49 @@ def parser():
     p.add_argument("--no-pad", action="store_true", help="don't look for a game pad on this computer")
     p.add_argument("--sim-volts", type=float, default=7.9, metavar="V",
                    help="with --sim: what the servo cells read (try 6.7 and 6.3)")
+    p.add_argument("--sim-tilt", type=_two_angles, metavar="PITCH,ROLL",
+                   help="with --sim: a pretend lean in degrees, nose down and right side down (try 3,-2; "
+                        "with a minus in front: --sim-tilt=-3,2)")
+    p.add_argument("--sim-range", type=_distance, metavar="CM",
+                   help="with --sim: a pretend distance ahead (try 43; 400 gives \"no echo\")")
+    p.add_argument("--real-sensors", action="store_true",
+                   help="with --sim: a pretend body, but the board's own sensors, as switched on in local.toml")
+    p.add_argument("--real-camera", action="store_true", help="with --sim: the Pi's camera instead of the test card")
+    p.add_argument("--seconds", type=_distance, metavar="S", help="with sense: end after this long (default: Ctrl+C)")
+    p.add_argument("--record", nargs="?", const="", metavar="FILE",
+                   help="with sense: keep every reading in a file, with the notes you type as it goes")
     p.add_argument("-v", "--verbose", action="store_true")
     return p
+
+
+def _two_angles(text):
+    try:
+        pitch, roll = (float(v) for v in text.split(","))
+    except ValueError:
+        pitch = roll = math.nan
+    if not (is_number(pitch) and is_number(roll)):
+        raise argparse.ArgumentTypeError(f"'{text}' is not two angles: write them as 3,-2")
+    return pitch, roll
+
+
+def _distance(text):
+    try:
+        value = float(text)
+    except ValueError:
+        value = math.nan
+    if not is_number(value) or value <= 0:
+        raise argparse.ArgumentTypeError(f"'{text}' is not a number above 0")
+    return value
+
+
+def _check_flags(a):
+    """These belong to a pretend body. Without --sim they would start the real one, which powers its pins."""
+    pretend = [flag for flag, given in (("--sim-tilt", a.sim_tilt), ("--sim-range", a.sim_range)) if given is not None]
+    real = [flag for flag, given in (("--real-sensors", a.real_sensors), ("--real-camera", a.real_camera)) if given]
+    if (pretend or real) and not a.sim:
+        raise ValueError(f"{(pretend + real)[0]} only goes with --sim. Nothing was started.")
+    if pretend and a.real_sensors:
+        raise ValueError(f"{pretend[0]} is a pretend reading, so it can't go with --real-sensors. Nothing was started.")
 
 
 def main(argv=None):
@@ -72,10 +120,11 @@ def main(argv=None):
     logging.basicConfig(level=logging.DEBUG if a.verbose else logging.INFO,
                         format="%(levelname)s %(name)s: %(message)s")
     try:
+        _check_flags(a)
         # a calibration being imported replaces the old one, so the old one isn't loaded for it
         model = RobotModel.load(a.config, local=LOCAL_CONFIG,
                                 calibration=None if a.command == "import-calibration" else CALIBRATION)
-        return {"run": run, "check": check, "release": release, "pose": pose, "joint": joint,
+        return {"run": run, "check": check, "sense": sense, "release": release, "pose": pose, "joint": joint,
                 "import-calibration": import_calibration, "pin": make_pin}[a.command](a, model)
     except (ValueError, KeyError, FileNotFoundError) as e:
         print(f"crab: {e}", file=sys.stderr)
@@ -88,7 +137,7 @@ def run(a, model):
     from .server import Server, serve       # first: without the web library it ends here, with nothing started
     cfg = model.cfg
     if a.sim:
-        hw = SimHardware(servo_volts=a.sim_volts)
+        hw = _pretend_body(a, model)
     else:
         hw = _real_body(model)
         if hw is None:
@@ -232,10 +281,20 @@ def _real_body(model):
         return None
 
 
+def _pretend_body(a, model):
+    if a.real_sensors:
+        from .hardware.pi import LinuxI2C
+        sensors = Sensors(model.sensors, LinuxI2C(model.hardware["i2c_bus"]))
+        if not sensors.on:
+            log.info(SENSORS_OFF)
+        return SimHardware(servo_volts=a.sim_volts, sensors=sensors)
+    return SimHardware(servo_volts=a.sim_volts, tilt=a.sim_tilt, range_cm=a.sim_range)
+
+
 def _camera(a, cfg, controller):
     if a.no_camera:
         return None
-    if not a.sim:
+    if not a.sim or a.real_camera:
         from .camera import PiCamera
         return PiCamera(cfg["camera"])
     try:
@@ -287,6 +346,10 @@ def check(a, model):
             print(f"  {label} {volts:4.1f} V  ({model.battery_state(volts, pi=is_pi)})")
         bus.close()
 
+    with contextlib.closing(pi.LinuxI2C(hw["i2c_bus"])) as bus:
+        for line in Sensors(model.sensors, bus).check():
+            print(f"  {line}")
+
     try:
         from picamera2 import Picamera2
         cameras = Picamera2.global_camera_info()
@@ -314,6 +377,98 @@ def _check_pads(evdev):
         if answer:
             print(f"            {answer}")
         dev.close()
+
+
+def sense(a, model):
+    """Show what the sensors say, twice a second, and with --record keep every reading. It reads them as the
+    control loop does, 50 times a second, and touches nothing else: no servo board, no other pin."""
+    if a.sim and not a.real_sensors:
+        body = _pretend_body(a, model)
+        read, on = body.read_feedback, sorted(body.read_feedback() or ())
+        say, trouble, close = as_text, lambda name: None, body.close
+        nothing = "--sim has no sensors unless you give it a reading: --sim-tilt 3,-2 or --sim-range 43"
+    else:
+        from .hardware.pi import LinuxI2C
+        bus = LinuxI2C(model.hardware["i2c_bus"])
+        sensors = Sensors(model.sensors, bus)
+        read, on, say, trouble, nothing = sensors.read, sensors.on, sensors.sense, sensors.trouble, SENSORS_OFF
+
+        def close():
+            sensors.close()
+            bus.close()
+    if not on:
+        close()
+        print(f"Nothing to show: {nothing}.")
+        return 1
+    record = None
+    if a.record is not None:
+        record = Recording(a.record or time.strftime("sense-%Y%m%d-%H%M%S.json"), {n: model.sensors.get(n) for n in on})
+        print("Recording. Type a note (an angle, a distance) and press Enter to put it beside the readings.")
+    print("Ctrl+C ends it.")
+    with _ended_by(signal.default_int_handler):
+        try:
+            _sense_until_told(read, on, say, trouble, model.cfg["control"]["rate_hz"], a.seconds, record)
+        except KeyboardInterrupt:
+            print()
+        finally:
+            _catch(signal.SIG_IGN)          # a second Ctrl+C must not cost the recording
+            close()
+            if record:
+                print(record.save())
+    return 0
+
+
+def _sense_until_told(read, on, say, trouble, rate, seconds, record, clock=time.monotonic, sleep=time.sleep):
+    started = due = clock()
+    updates = 0
+    while seconds is None or updates < seconds * rate:
+        felt = read()
+        if record:
+            record.take(felt, _typed(), clock())
+        if updates % max(1, rate // 2) == 0:
+            for name in on:
+                reading, why = felt[name], trouble(name)
+                told = say(name, reading) if reading is not None else "no reading" + (f" ({why})" if why else "")
+                print(f"{clock() - started:6.1f} s   {TITLES[name]:<18} {told}")
+        updates += 1
+        due = max(due + 1.0 / rate, clock())        # one that was held up is not made up for
+        sleep(max(0.0, due - clock()))
+
+
+def _typed():
+    """The line typed since the last look, or None. Never waits."""
+    try:
+        if select.select([sys.stdin], [], [], 0)[0]:
+            return sys.stdin.readline().strip() or None
+    except (OSError, ValueError):       # no keyboard here
+        pass
+    return None
+
+
+class Recording:
+    """Every reading of a `sense` run, whole, and the notes typed beside them. Times are in seconds on the
+    clock of the readings' own "t"."""
+
+    def __init__(self, path, settings):
+        self.path = Path(path)
+        try:
+            self.path.touch(exist_ok=False)     # found out now, not at the end. And never over an older one
+        except OSError as e:
+            raise ValueError(f"can't record to {self.path}: {e.strerror}") from e
+        self.data = {"settings": settings, "notes": [], "readings": {name: [] for name in settings}}
+
+    def take(self, felt, note, now):
+        if note:
+            self.data["notes"].append([now, note])
+        for name, rows in self.data["readings"].items():
+            reading = felt[name]
+            if reading is not None and not (rows and rows[-1]["t"] == reading["t"]):    # the same one again
+                rows.append(reading)
+
+    def save(self):
+        self.path.write_text(json.dumps(self.data, default=str) + "\n")      # str: rather that than lose it all
+        counts = ", ".join(f"{len(rows)} of the {TITLES[name]}" for name, rows in self.data["readings"].items())
+        return f"Wrote {self.path}: readings {counts}; {len(self.data['notes'])} notes."
 
 
 def release(a, model):

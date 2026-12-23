@@ -16,6 +16,8 @@ What it does without being asked, to keep the robot and its cells safe:
   - the servo cells run low: it warns; lower still, it sits down and refuses to stand
   - the cells can't be read: it warns and refuses to stand; if that lasts, it sits down
   - anything in the control loop goes wrong: servos off, and the fault is shown in the app
+
+What the robot's own sensors say (tilt, distance ahead) goes to the screen and does none of this.
 """
 from __future__ import annotations
 
@@ -43,6 +45,13 @@ BATTERY_EVERY_S = 0.5
 FOLLOW_DEADBAND = math.radians(15)   # in camera mode the body turns once the head is this far round
 FOLLOW_FULL = math.radians(45)       # ...and turns at full rate this far beyond that
 ENGAGE_ORDER = (0, 3, 1, 4, 2, 5)    # opposite corners first
+TILT_STALE_S = 0.5         # a tilt is shown for this long after the last good reading
+ONE_G = 9.81               # m/s2
+PULL_OFF_BY = 0.25         # an average pull this share away from 1 g is no tilt: shaken, dropped or misread. A
+                           # starting value: the bench may change it once the robot walks
+MOST_KEPT = 1000           # readings kept for the screen, whatever the settings say
+LOOP_LINE_S = 60.0         # with time_loop: one line in the log this often
+LATE_S = 0.005             # ...in which an update that started later than this counts as late
 
 
 class Controller:
@@ -79,6 +88,13 @@ class Controller:
         self._reading_before = None  # the latest reading as it came, before averaging
         self._beep_until = 0.0
         self._buzzing = False
+        self.feedback = None         # what the body last felt, as read_feedback() gave it (hardware/__init__.py).
+                                     # Only the screen uses it
+        self._leans = deque(maxlen=MOST_KEPT)       # (when, accel): the last half second, for the screen's tilt
+        self._echoes = deque(maxlen=MOST_KEPT)      # (when, cm or None for no echo): the last second
+        self._newest = {}            # sensor -> "t" of its newest reading, to tell a new one from the same again
+        self._sense_mistakes = set() # the kinds of mistake already logged
+        self._times = None           # a LoopTimes while run() is timing itself
         self._telemetry = self._snapshot(0.0, None)      # whole from the start: a phone may ask at once
         self.hw.release()
 
@@ -122,11 +138,15 @@ class Controller:
         """
         rate = self.model.cfg["control"]["rate_hz"]
         period = 1.0 / rate
-        due = clock()
+        due = planned = clock()
+        times = self._times = LoopTimes(self.hw, clock) if self.model.cfg["control"].get("time_loop") else None
         loops = 0
         while not stop.is_set():
+            began = clock()
             try:
-                self.tick(clock())
+                self.tick(began)
+                if times:
+                    times.update(began, began - planned)
             except Exception as e:      # never leave servos driven by a loop that has broken
                 if self._fail(repr(e)):
                     log.exception("control loop fault")
@@ -134,16 +154,21 @@ class Controller:
             if beat and loops % max(1, rate // 2) == 0:
                 beat()
             due += period
+            planned = due
             late = clock() - due
             if late > 5 * period:
                 due = clock()           # fell far behind: don't sprint to catch up
             elif late < 0:
                 sleep(-late)
+        if times:
+            times.line()
+            self._times = None
 
     def tick(self, now):
         """One control step. `now` is a clock in seconds; tests pass their own."""
         dt = 0.0 if self._last is None else min(max(now - self._last, 0.0), 0.1)
         self._last = now
+        bad_writes = getattr(self.hw, "bad_writes", 0)
         while self._commands:
             self._do(*self._commands.popleft(), now)
         with self._lock:
@@ -158,6 +183,14 @@ class Controller:
             self._active(now, dt, intent)
         elif self.mode == SITTING_DOWN:
             self._sitting_down(now, dt)
+
+        # Last, when every servo has its angle. And not after a servo message that failed: a bus in trouble
+        # gets no more traffic, and nothing may hold up the rule that cuts servo power.
+        if getattr(self.hw, "bad_writes", 0) == bad_writes:
+            if self._times:
+                self._times.sensors(self._feel, now)
+            else:
+                self._feel(now)
 
         self._ticks += 1
         if self._ticks % TELEMETRY_EVERY == 1:
@@ -438,6 +471,81 @@ class Controller:
             self._event("battery_lost")
             self._begin_sit(now)
 
+    # ---------------------------------------------------------------- what the robot feels (screen only)
+
+    def _feel(self, now):
+        """Take in what the body feels. Never raises: a mistake in here or in a sensor's code must not
+        reach the rule "any error inside the control loop: servo power off"."""
+        try:
+            felt = self.hw.read_feedback()
+            self.feedback = None if felt is None else dict(felt)
+        except Exception as e:
+            self.feedback = self.feedback and dict.fromkeys(self.feedback)      # the same sensors, no readings
+            self._sense_mistake(e)
+        if self.feedback is None:
+            return
+        for name, keep in (("imu", self._keep_lean), ("range", self._keep_echo)):
+            reading = self.feedback.get(name)
+            try:
+                if reading is not None and reading["t"] != self._newest.get(name):
+                    keep(now, reading)
+                    self._newest[name] = reading["t"]
+            except Exception as e:
+                self.feedback[name] = None
+                self._sense_mistake(e)
+
+    def _keep_lean(self, now, reading):
+        x, y, z = reading["accel"]
+        self._leans.append((now, _numbers((x, y, z))))
+
+    def _keep_echo(self, now, reading):
+        self._echoes.append((now, _numbers([reading["cm"]])[0] if reading["state"] == "ok" else None))
+
+    def _sense(self, now):
+        """The state message's `sense`: None with every sensor off, else the tilt and the distance."""
+        out = {}
+        for name, key, shown in (("imu", "tilt", self._tilt_shown), ("range", "range", self._range_shown)):
+            if self.feedback and name in self.feedback:
+                try:
+                    out[key] = shown(now, self.model.sensors.get(name, {}))
+                except Exception as e:          # a setting that makes no sense, say
+                    out[key] = None
+                    self._sense_mistake(e)
+        return out or None
+
+    def _tilt_shown(self, now, settings):
+        """[pitch, roll] in degrees, + = nose down, + = right side down, on the average of the newest
+        readings. None without a fresh one, or when the pull is not the earth's alone."""
+        leans = self._leans
+        if not leans or now - leans[-1][0] >= TILT_STALE_S:
+            return None
+        while leans[-1][0] - leans[0][0] > settings.get("show_smooth_s", 0.5):
+            leans.popleft()
+        x, y, z = (sum(pull[i] for _, pull in leans) / len(leans) for i in range(3))
+        if abs(math.hypot(x, y, z) / ONE_G - 1.0) > PULL_OFF_BY:
+            return None
+        level_pitch, level_roll = settings.get("level_deg", (0.0, 0.0))
+        pitch = math.degrees(math.atan2(-x, math.hypot(y, z))) - level_pitch
+        roll = (math.degrees(math.atan2(y, z)) - level_roll + 180.0) % 360.0 - 180.0
+        return [round(v, 1) + 0.0 for v in _numbers((pitch, roll))]         # + 0.0: never "-0.0"
+
+    def _range_shown(self, now, settings):
+        """["ok", cm]: the nearest thing heard in the last second. ["no_echo", how far it hears] if
+        nothing was. None if there was no answer at all."""
+        echoes = self._echoes
+        while echoes and now - echoes[0][0] >= settings.get("show_nearest_s", 1.0):
+            echoes.popleft()
+        if not echoes:
+            return None
+        heard = [cm for _, cm in echoes if cm is not None]
+        return ["ok", round(min(heard), 1)] if heard else ["no_echo", *_numbers([settings.get("max_cm", 300)])]
+
+    def _sense_mistake(self, e):
+        """Log it, each kind once: the same mistake can come back fifty times a second."""
+        if type(e) not in self._sense_mistakes:
+            self._sense_mistakes.add(type(e))
+            log.warning("a mistake in the sensor code: no reading, and the walk goes on", exc_info=e)
+
     # ---------------------------------------------------------------- reporting
 
     def _event(self, name):
@@ -467,8 +575,64 @@ class Controller:
             # None while the cells can be read; else what the robot does about it: "warn", or also "sit"
             "unread": None if not self.unread else "sit" if self.model.battery["enforce"] else "warn",
             "fits": self.fits, "fault": self.fault,
+            "sense": self._sense(now),
             "events": list(self._events),
         }
+
+
+class LoopTimes:
+    """How long the control loop's updates take and how late they start, as one line in the log a minute.
+    For the bench: [control] time_loop in the robot file switches it on."""
+
+    def __init__(self, hw, clock):
+        self.hw, self.clock = hw, clock
+        self._afresh(clock())
+
+    def _afresh(self, now):
+        self._since = now
+        self._work, self._sensors, self._late = [], [], 0
+        self._bad_writes, self._rests = self._counts()
+
+    def _counts(self):
+        return getattr(self.hw, "bad_writes", 0), getattr(self.hw, "sensor_rests", 0)
+
+    def sensors(self, feel, now):
+        """Do the update's sensor part, and note how long it took."""
+        began = self.clock()
+        feel(now)
+        self._sensors.append(self.clock() - began)
+
+    def update(self, began, late_by):
+        """One update has just ended: it began then, this much later than planned."""
+        now = self.clock()
+        self._work.append(now - began)
+        self._late += late_by > LATE_S
+        if now - self._since >= LOOP_LINE_S:
+            self.line()
+
+    def line(self):
+        """Log what was timed since the last line, and start again."""
+        now = self.clock()
+        if self._work:
+            bad_writes, rests = (n - before for n, before in zip(self._counts(), (self._bad_writes, self._rests)))
+            log.info("loop: %d updates in %.0f s, work %s, %d started over %.0f ms late, sensors %s, "
+                     "%d sensor rests, %d failed servo messages", len(self._work), now - self._since,
+                     _mean_and_most(self._work), self._late, 1000 * LATE_S, _mean_and_most(self._sensors), rests, bad_writes)
+        self._afresh(now)
+
+
+def _numbers(values):
+    """These values, if each is a number to calculate with. A NaN in the state message would make the whole
+    message unreadable to the app, STOP button and all."""
+    if not all(map(is_number, values)):
+        raise ValueError(f"not numbers: {values}")
+    return values
+
+
+def _mean_and_most(times):
+    if not times:
+        return "none"
+    return f"{1000 * sum(times) / len(times):.2f} ms on average and {1000 * max(times):.2f} ms at most"
 
 
 def _clamp(v, lo, hi):

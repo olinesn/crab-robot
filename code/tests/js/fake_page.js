@@ -324,7 +324,7 @@ export function stateMessage(changes = {}) {
     height: 20, stand_height: 45, walk: [0, 0, 0], top: [159, 60], head: [0, 0],
     feet: ROBOT.legs.map((leg) => [leg.rest[0], leg.rest[1], 0, true]), odom: [0, 0, 0],
     battery: { servo: 7.9, pi: 8.0, servo_state: "ok", pi_state: "ok" }, unread: null,
-    fits: true, fault: null, events: [], pad: null, camera: "ok",
+    fits: true, fault: null, sense: null, events: [], pad: null, camera: "ok",
     ...changes,
   };
 }

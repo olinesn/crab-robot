@@ -10,6 +10,7 @@ import json
 import re
 import shutil
 import subprocess
+import types
 
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
@@ -132,6 +133,40 @@ def real_messages(model, monkeypatch):
     return asyncio.run(scenario())
 
 
+def real_sense_messages(model, monkeypatch):
+    """-> the hello and a labelled run of state messages from the real server, as above, while the pretend
+    body leans and something moves in front of it."""
+    monkeypatch.setattr(server_module, "STATE_EVERY_S", 0.001)
+
+    async def scenario():
+        bench = Bench(model)
+        server = Server(bench.c, camera=types.SimpleNamespace(error=None), clock=lambda: bench.t)     # a picture to mark
+        async with TestClient(TestServer(server.app())) as client:
+            ws = await client.ws_connect("/ws")
+            hello = await ws.receive_json(timeout=5)
+            states = {}
+            for label, tilt, range_cm, pan in (
+                    ("both off", None, None, 0), ("level", (0.3, -0.4), 43.2, 0), ("nose down, left down", (2.1, -0.8), 118.0, 0),
+                    ("nose up, right down", (-2.1, 0.8), 400.0, 0), ("only the tilt", (0.0, 20.0), None, 0),
+                    ("head turned", (0.0, 0.0), 43.2, 0.5)):
+                bench.hw.tilt, bench.hw.range_cm = tilt, range_cm
+                if pan:
+                    bench.stand()
+                bench.run(1.5, Intent(pan_to=pan) if pan else None)
+                newest = bench.c.telemetry()
+                while label not in states:
+                    state = await ws.receive_json(timeout=5)
+                    if state["time"] == newest["time"]:
+                        states[label] = state
+            bench.hw.read_feedback = lambda: {"imu": None, "range": None}       # both sensors stop answering
+            bench.run(1.5)
+            while states.get("no reading", {}).get("time") != bench.c.telemetry()["time"]:
+                states["no reading"] = await ws.receive_json(timeout=5)
+            await ws.close()
+            return hello, states
+    return asyncio.run(scenario())
+
+
 def run_app(tmp_path, hello, states, pads):
     script = tmp_path / "script.json"
     script.write_text(json.dumps({"hello": hello, "states": list(states.values()), "pads": pads}))
@@ -212,6 +247,29 @@ def test_the_screen_makes_sense_of_what_the_robot_really_sends(both_sides):
     assert states["fault"]["mode"] == "off"
     assert screens["fault"]["banner"].startswith("Fault: OSError(121, 'Remote I/O error'). Servos are off.")
     assert screens["fault"]["power"] == "Stand up"
+
+
+def test_the_screen_shows_what_the_robots_sensors_really_say(model, monkeypatch, tmp_path):
+    hello, states = real_sense_messages(model, monkeypatch)
+    out, screens = run_app(tmp_path, hello, states, [])
+    assert {label: (screen["tiltline"], screen["rangeline"]) for label, screen in screens.items()} == {
+        "both off": (None, None),
+        "level": ("tilt level", "ahead 43 cm"),
+        "nose down, left down": ("tilt ↓2° ←1°", "ahead 1.2 m"),
+        "nose up, right down": ("tilt ↑2° →1°", "ahead no echo"),
+        "only the tilt": ("tilt →20°", None),
+        "head turned": ("tilt level", "head sees 43 cm"),
+        "no reading": ("tilt –", "head sees –")}
+    pictures = {label: (screen["horizon"], screen["bracket"]) for label, screen in screens.items()}
+    assert pictures["both off"] == pictures["no reading"] == (None, None)
+    assert pictures["nose down, left down"] == ("rotate(0.8deg) translate(0px, -4.2px)", "translate(48.9px, 0px)")
+    assert pictures["nose up, right down"] == ("rotate(-0.8deg) translate(0px, 4.2px)", None), "no echo, no bracket"
+
+
+def test_a_robot_with_its_sensors_off_shows_no_line_for_them(both_sides):
+    model, hello, states, out, screens = both_sides
+    assert all(state["sense"] is None for state in states.values())
+    assert all(screen["tiltline"] is None and screen["rangeline"] is None for screen in screens.values())
 
 
 def test_the_app_draws_the_robot_it_is_told_about(both_sides):
