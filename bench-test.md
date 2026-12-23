@@ -43,7 +43,7 @@ Added on 23 December 2026, for the days before the legs go on. 1c to 1g need no 
 
 **After Freenove's `servo.py` has run, run `python3 -m crab release`.** Their Ctrl+C lets go of the leg servos only: the head's two (channels 0 and 1) keep their signal, and pull to the middle whenever they next get power. (Read in their code, not tried.)
 
-- [ ] **1c. Freenove's code on the Pi, without its installer:**
+- [x] **1c. Freenove's code on the Pi, without its installer:** (done on 23 December 2026, their commit b7d228c)
   - In the Pi's home folder. This fetches about 13 MB instead of 193 MB: it leaves out their ready-made Windows and Mac programs.
     ```bash
     git clone --depth 1 --filter=blob:none --sparse https://github.com/Freenove/Freenove_Big_Hexapod_Robot_Kit_for_Raspberry_Pi.git
@@ -53,11 +53,11 @@ Added on 23 December 2026, for the days before the legs go on. 1c to 1g need no 
     ```
   - **Don't run `Code/setup.py`.** 1d needs nothing from it, and neither does their `servo.py`. It installs system packages and two libraries of theirs, switches SPI on, switches off the camera's automatic detection and writes a fixed camera line instead, all in `/boot/firmware/config.txt`. It keeps one backup, which a second run overwrites. Only their server needs what it installs.
   - If it has to run one day: first `cp /boot/firmware/config.txt ~/config.txt.before-freenove`, and note which camera port is in use (it asks). Then restart, run `python3 -m crab check`, take a test picture, run `python3 -m pytest -q`, and compare the two files.
-- [ ] **1d. The ultrasonic sensor,** with Freenove's own program:
+- [ ] **1d. The ultrasonic sensor,** with Freenove's own program: (wired and working on 23 December 2026; left is the check at distances measured by tape)
   - **Shut the Pi down and unplug it before wiring.** Freenove warns that a mix-up of VCC, Trig, Echo and GND may burn the sensor out ([their wiring picture](https://docs.freenove.com/projects/fnk0052/en/latest/_images/Chapter2_41.png), section 2.5.5 of their tutorial).
   - Go by the names, not by the position: the sensor's pins run Gnd, Echo, Trig, Vcc, and the board's run VCC, TRIG, ECHO, GND. The board's port has two rows. The sensor goes on the outer one, with those four names; the inner row is for I2C and stays empty.
   - Check all four wires once more, then power the Pi. In `Freenove_Big_Hexapod_Robot_Kit_for_Raspberry_Pi/Code/Server`: `python3 ultrasonic.py`. It prints the distance twice a second; Ctrl+C ends it. (`python3 test.py Ultrasonic` does the same a hundred times a second.)
-  - Hold a book flat in front of it at 20, 50 and 100 cm, by tape measure. Pass: each within about 3 cm. That limit is ours: Freenove gives none. With nothing in front it reads up to 300, the most their program can show.
+  - Hold a book flat in front of it at 20, 50 and 100 cm, by tape measure. Pass: each within about 3 cm. That limit is ours: Freenove gives none. 300 is the most their program can show, and also what it shows when no echo comes back. On 23 December 2026 that was most of the time while nothing was held in front of it, although something stood about 118 cm away: only now and then did it catch that.
 - [ ] **1e. The iPhone on the pretend robot,** left over from step 1b: `python3 -m crab --sim` on the Pi, then `http://<the Pi's name>.local:8080` in Safari.
   - Note the delay shown. Switch to another app for a minute and come back. Add the page to the Home Screen and open it from there.
   - Drive by pad for 3 minutes without touching the phone. Does it lock? Note its Auto-Lock setting.
@@ -195,7 +195,7 @@ Clear two metres of floor. Start at speed 1.
 | 1b | Delay shown on each phone (ms); reconnect after switching apps? | Galaxy Z Fold 7 with Brave: 5 to 14 ms; reconnects by itself, also after the screen went dark. iPhone: not tried yet. |
 | 1b | Does the phone lock while you drive by pad? | Yes: the Galaxy dimmed, then went dark after about 3 minutes. Set its screen timeout to 10 minutes. |
 | 1b | The Pi's supply: `vcgencmd get_throttled`, and the volts | Official 5 A USB supply, 23 December 2026: `0x0` 3 and 37 minutes after a start, 5.16 and 5.15 V. From S1: not tried yet. |
-| 1d | Ultrasonic sensor: shown at 20, 50 and 100 cm | |
+| 1d | Ultrasonic sensor: shown at 20, 50 and 100 cm | 16.8, 47.9 and 90.1 cm on average, with the book held at those distances by eye, so this says nothing about its accuracy yet. An echo at every reading for 37 s, two a second. By tape: not tried yet. |
 | 1e | iPhone: delay (ms), back after another app, Home Screen, does it lock? | |
 | 1f | As a service: does the pad answer? What does the screen say about the cells? Video on a phone? | |
 | 1g | Freenove's client: which way, and does its window open? | |
