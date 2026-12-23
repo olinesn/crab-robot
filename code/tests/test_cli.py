@@ -478,11 +478,11 @@ def test_a_held_pose_is_let_go_of_however_the_command_is_ended(monkeypatch, comm
     monkeypatch.setattr(cli, "_real_body", lambda model: body)
     before = {s: signal.getsignal(s) for s in cli.ENDINGS}
     if sig == signal.SIGHUP:                        # where nothing catches it, it would end the tests themselves
-        monkeypatch.setattr(cli.time, "sleep", lambda s: s == 0.5 and (
+        monkeypatch.setattr(cli.time, "sleep", lambda s: s == cli.LOOK_S and (
             signal.getsignal(sig) != signal.SIG_DFL or pytest.fail("a lost ssh connection would end it here")) and
             os.kill(os.getpid(), sig))
     else:
-        monkeypatch.setattr(cli.time, "sleep", lambda s: s == 0.5 and os.kill(os.getpid(), sig))
+        monkeypatch.setattr(cli.time, "sleep", lambda s: s == cli.LOOK_S and os.kill(os.getpid(), sig))
     assert cli.main(command) == 0
     assert body.done == ["power on", "let go"]
     assert {s: signal.getsignal(s) for s in cli.ENDINGS} == before

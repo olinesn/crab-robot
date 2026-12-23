@@ -2,7 +2,7 @@
 and time is a number the test moves forward itself, so no test waits on a real clock."""
 import copy
 import math
-import threading
+import types
 
 from crab.controller import Controller
 from crab.gait import Gait
@@ -29,14 +29,36 @@ def new_gait(model, pattern="tripod", speed=2):
     return gait
 
 
+class Clock:
+    """Time as a number. Whatever takes time moves it forward; nothing waits. Hand the same one to
+    everything that asks for the time: the control loop, the board driver and the stand-in for the bus."""
+
+    def __init__(self, now=1000.0):
+        self.now = now
+
+    def __call__(self):
+        return self.now
+
+    def sleep(self, s):
+        self.now += max(0.0, s)
+
+
 class Bench:
     """A controller on a simulated body, with a clock the test moves by hand."""
 
-    def __init__(self, model, hw=None):
+    def __init__(self, model, hw=None, clock=None):
         self.model = model
         self.hw = hw or SimHardware()
         self.c = Controller(model, self.hw)
-        self.t = 1000.0
+        self.clock = clock or Clock()
+
+    @property
+    def t(self):
+        return self.clock.now
+
+    @t.setter
+    def t(self, now):
+        self.clock.now = now
 
     def run(self, seconds, intent=None, source="test"):
         """Tick for this long. If an intent is given it is sent before every tick, as a live driver would."""
@@ -65,24 +87,40 @@ class Bench:
 class Loop:
     """Controller.run() itself on a pretend clock: a "sleep" moves the clock, nothing waits."""
 
-    def __init__(self, controller, start=5000.0):
-        self.c, self.now = controller, start
+    def __init__(self, controller, start=5000.0, clock=None):
+        self.c, self.clock = controller, clock or Clock(start)
         self.sleeps, self.beats = [], []
+
+    @property
+    def now(self):
+        return self.clock.now
+
+    @now.setter
+    def now(self, now):
+        self.clock.now = now
 
     def run(self, seconds, each_tick=None):
         """Let the loop run for this long. each_tick(seconds since this call) runs between ticks."""
-        stop = threading.Event()
-        began = self.now
+        began, looked = self.now, [True]
+
+        def look():
+            looked[0] = True
+            if each_tick:
+                each_tick(self.now - began)
 
         def sleep(s):
             self.sleeps.append(s)
             self.now += s
-            if each_tick:
-                each_tick(self.now - began)
-            if self.now - began >= seconds - 1e-9:
-                stop.set()
+            look()
 
-        self.c.run(stop, clock=lambda: self.now, sleep=sleep, beat=lambda: self.beats.append(self.now))
+        def over():
+            if not looked[0]:           # that tick took longer than its turn, so the loop didn't sleep
+                look()
+            looked[0] = False
+            return self.now - began >= seconds - 1e-9
+
+        self.c.run(types.SimpleNamespace(is_set=over), clock=lambda: self.now, sleep=sleep,
+                   beat=lambda: self.beats.append(self.now))
 
 
 def support_margin(points):
