@@ -159,8 +159,9 @@ servo_adc_channel = 0      # stock reads channel 0 as the "load" (servo) set...
 pi_adc_channel = 4         # ...and channel 4 as the Pi set. Check on the bench (step 3).
 warn_v = 6.8               # 3.4 V a cell: beep, show a warning
 stop_v = 6.4               # 3.2 V a cell: sit down, switch the servos off, refuse to stand
-absent_v = 4.0             # below this the servo set is switched off or missing, not flat. While the
-                           # robot is up it can be neither, so then it counts as no reading (below)
+absent_v = 4.0             # below this the servo set is missing, not flat. While the robot is up it can't
+                           # be, so then it counts as no reading (below). Switch S2 (LOAD) makes no
+                           # difference to the reading: it sits after the reader (measured, 23 December 2026)
 pi_absent_v = 4.6          # ...and the Pi's set. With no cells and the Pi on USB power it reads 4.0 V
                            # (measured on this robot, 22 December 2026)
 smooth_s = 3.0             # readings are averaged over about this long (servo load makes them dip)

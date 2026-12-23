@@ -232,7 +232,7 @@ def test_the_screen_makes_sense_of_what_the_robot_really_sends(both_sides):
 
     unread, lost, back = screens["cells unread"], screens["cells lost"], screens["cells read again"]
     assert (unread["mode"], unread["servoV"], unread["piV"]) == ("standing", "battery unread", None)
-    assert unread["banner"] == "Can't read the cells' voltage, or LOAD is off. The robot sits down if this goes on."
+    assert unread["banner"] == "Can't read the cells' voltage, or the servos' cells came unplugged. The robot sits down if this goes on."
     assert unread["toast"] == "Can't read the cells' voltage."
     assert (lost["mode"], lost["servoV"]) == ("resting", "battery unread")
     assert lost["banner"] == "Can't read the cells' voltage. The robot won't stand up until it can."

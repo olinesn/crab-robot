@@ -191,12 +191,18 @@ def _let_go(hw):
     try:
         hw.close()
     except OSError as e:
-        print(f"crab: a servo board can't be reached ({type(e).__name__}: {e}), so it still sends its last "
-              "position.\n      Switch S2 (LOAD) off now: servo power is off, but comes back by itself some "
-              "seconds after this\n      program has ended. Leave S2 off until `python3 -m crab release` says "
-              "\"Servos released.\"", file=sys.stderr)
+        _say_locked(e)
         return False
     return True
+
+
+def _say_locked(e):
+    print(f"crab: a servo board can't be reached ({type(e).__name__}: {e}), so it may still send its last position.\n"
+          "      Servo power is off, and stays off after this program has ended. To use the servos again:\n"
+          "        1. Switch S2 (LOAD) off.\n"
+          "        2. Run  python3 -m crab release  until it says \"Servos released.\"\n"
+          "        3. Switch S2 on.\n"
+          "      Don't restart the Pi with S2 on: that switches servo power back on.", file=sys.stderr)
 
 
 def _close_camera(camera):
@@ -270,6 +276,8 @@ def _real_body(model):
     except Exception as e:      # no I2C, wrong board, pins in use: say what, don't dump a traceback
         print(f"crab: could not reach the robot's board: {type(e).__name__}: {e}", file=sys.stderr)
         print(f"      Run `python3 -m crab check` to see what is missing. {BUSY_HINT}", file=sys.stderr)
+        if isinstance(e, OSError):      # the power pin was ours, and a servo board was not reached
+            _say_locked(e)
         return None
 
 
@@ -469,7 +477,10 @@ def release(a, model):
         return 0
     from .hardware.pi import PiHardware
     try:
-        PiHardware(model).close()       # starting it sends "no signal" to every servo; closing cuts power
+        PiHardware(model).close()       # starting it cuts power and sends "no signal" to every servo
+    except OSError as e:                # power is off, but a board was not reached
+        _say_locked(e)
+        return 1
     except Exception as e:
         print(f"crab: could not release the servos: {type(e).__name__}: {e}\n      {BUSY_HINT}\n"
               "      (while it runs, STOP in the app or B on the pad does this)", file=sys.stderr)
@@ -577,8 +588,10 @@ def _hold_until_told(hw, model, angles):
         print(f"Servo cells {volts[0]:.1f} V ({state}), Pi cells {volts[1]:.1f} V.")
         if enforce and state in ("flat", "absent"):
             print("Not moving: the servo cells are flat." if state == "flat" else
-                  "Not moving: the servo supply reads as off. Is the LOAD switch on?")
+                  "Not moving: the servo cells read as missing. Is their holder plugged in?")
             return 1
+    print("This can't see switch S2 (LOAD): it has to be on already. If it is off, now or later, press Ctrl+C\n"
+          "before you switch it on. Otherwise every servo jumps to its place at once.")
     hw.set_servo_power(True)
     sent = {}
     for channel, angle in angles.items():       # one more servo at a time: spreads the current surge

@@ -405,8 +405,9 @@ class Controller:
             self._battery_next = now + BATTERY_EVERY_S
             reading = self.hw.read_battery()
             if reading is not None and self.mode != OFF and self._grades(reading)[0] == "absent":
-                # The servos of a robot that is up have power. So this reading is wrong, or LOAD was
-                # switched off under it: either way it says nothing about the cells.
+                # The servos of a robot that is up have cells. So this reading is wrong, or they came
+                # unplugged: either way it says nothing about how full they are. (It can't be switch S2:
+                # the reader sits ahead of it.)
                 reading = None
             if reading is None:
                 self._no_reading(now)

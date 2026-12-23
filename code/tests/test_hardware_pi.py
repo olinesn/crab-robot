@@ -121,13 +121,16 @@ class FakeBus:
 class FakePin:
     def __init__(self, high):
         self.high = high
-        self.closed = False
+        self.closed = self.stays = False
 
     def on(self):
         self.high = True
 
     def off(self):
         self.high = False
+
+    def stay(self):
+        self.stays = True
 
     def close(self):
         self.closed = True
@@ -594,7 +597,7 @@ def test_check_grades_each_pair_of_cells(model, monkeypatch, capsys, counts, ser
 
 
 def test_a_servo_pair_that_reads_nothing_on_a_live_reader_sits_the_robot_down(model):
-    """The reader still answers, with next to nothing for the servo pair: a wire off, or LOAD switched off."""
+    """The reader still answers, with next to nothing for the servo pair: a wire off, or the holder unplugged."""
     hw, bus, pins = pi_rig(model)
     bench = Bench(model, hw, bus.clock)
     bench.stand()
