@@ -21,6 +21,7 @@
 | `hardware/ranger.py` | the ultrasonic sensor on the head: a ping every fifth update, and the echo's length from the times the kernel noted. It never waits for an echo. Not yet tried on the real sensor |
 | `hardware/sim.py` | a pretend body, for running everything with no robot |
 | `watchdog.py` | tells systemd the loop is alive |
+| `../bench/mpu_bench.py` | not part of the program: the motion sensor's bench checks, which also find how the chip sits and make its recording |
 | `../bench/hang_bus.py` | not part of the program: hangs the real bus for a few seconds, for bench step 1k |
 | `../bench/ranger_bench.py` | not part of the program: the ultrasonic sensor's bench checks, which also make its recording. It does nothing until two multimeter readings are safe |
 | `__main__.py` | the command line: run, and the bench commands |
@@ -191,6 +192,7 @@ CI runs that script on Debian Bookworm and Trixie too.
 | `test_ranger.py`, `test_ranger_properties.py` | the ultrasonic sensor's driver against a stand-in for the sensor and for the GPIO library: distances, "no echo", a wire off, an echo line that hangs, when it pings, and which pins it never touches |
 | `test_sensors.py`, `test_sensors_properties.py`, `test_sensors_on_a_sick_bus.py`, `test_sense.py` | with stand-in sensors: whatever a sensor does, the servos are sent the same angles; when one is left alone and for how long; that servo power still goes off in time; the `sense` entry; the loop's timing of itself; the `sense` and `check` commands |
 | `test_mpu.py` | the motion sensor's driver against stand-ins for both chips, register by register: ranges, filters, temperature, every way the chip can sit, a chip that resets itself or is stuck; `check` and `sense --board-traffic`; one real reading |
+| `test_bench_mpu.py` | the motion sensor's bench script: that each of its checks fails when it should, on what the program itself prints and logs. The whole script in real time, by hand before a bench visit: `try_mpu_bench.py` |
 | `test_bench_hang_bus.py` | the script that hangs the robot's real bus (bench step 1k): that it lets go of the line however it ends |
 | `test_bench_ranger.py` | the ultrasonic sensor's bench script: which multimeter readings it calls safe, that it pings nothing before them, and that its recording can be put through the driver again |
 | `test_gamepad.py`, `test_padlink.py`, `test_camera.py`, `test_server.py` | the pad reader (with 37 s recorded from a real pad), asking a pad whether it is still there, the camera, and the server over real HTTP and WebSocket on this computer |
