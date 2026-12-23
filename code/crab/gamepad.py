@@ -56,6 +56,7 @@ BUTTONS = {
 DEADZONE = 0.12      # share of full stick travel ignored around the middle
 TRIGGER_SLACK = 0.05 # a trigger that doesn't rest at exactly zero must not count as held
 SEND_EVERY_S = 0.05
+LET_GO_S = 0.25      # at rest for this long is let go; a stick rolled through its middle is not
 ASK_AFTER_S = 0.3    # a held stick that says nothing for this long: ask the pad if it is still there
 
 
@@ -207,6 +208,7 @@ class PadReader(threading.Thread):
         reported = any(info.value for _, info in axes)
         waiting = pad.intent().active or not reported     # for the sticks to be let go once
         told = False                                      # ...and the log says so
+        rest = None                                       # since when they have been at rest while waited for
         sent = 0.0
         heard = self.clock()                              # when the pad last said anything at all
         quiet = False
@@ -247,11 +249,15 @@ class PadReader(threading.Thread):
                     if not was_quiet:
                         log.warning("no news and no answer from the pad for %.1f s with a stick held: "
                                     "treating it as let go", self.quiet_s)
-                elif reported and not intent.active:
-                    waiting = False
-                    if told:
-                        told = False
-                        log.info("the pad's sticks were let go: they drive again")
+                if quiet or intent.active or not reported:
+                    rest = None
+                elif waiting:
+                    rest = now if rest is None else rest
+                    if now - rest >= LET_GO_S:
+                        waiting = False
+                        if told:
+                            told = False
+                            log.info("the pad's sticks were let go: they drive again")
                 if waiting and intent.active:
                     intent = NEUTRAL
                     if reported and not quiet and not told:

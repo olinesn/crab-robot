@@ -314,6 +314,7 @@ class ReaderRig:
 FORWARD_PUSH = [Event(EV_ABS, ABS_Y, 0)]
 WOBBLE = [Event(EV_ABS, ABS_X, 32900)]           # the thumb shifts a hair: still inside the dead zone
 LET_GO = [Event(EV_ABS, ABS_X, 32767), Event(EV_ABS, ABS_Y, 32767)]
+A_MOMENT = [None] * 4                            # 0.25 s: with the wake-up before it, long enough to count as let go
 
 
 def test_reader_passes_on_buttons_and_sticks(model, monkeypatch):
@@ -370,24 +371,24 @@ def test_a_silent_pad_that_answers_drives_on_and_is_asked_only_while_a_stick_is_
 def test_a_held_stick_with_no_news_and_no_answer_is_taken_as_let_go(model, monkeypatch):
     """Out of radio range, a pad says nothing and Linux keeps its last stick position for 3 seconds."""
     silence = [None] * 40                                           # 2.5 s
-    rig = ReaderRig(model, monkeypatch, [FORWARD_PUSH] + silence + [WOBBLE, None, None, LET_GO, FORWARD_PUSH, None],
+    rig = ReaderRig(model, monkeypatch, [FORWARD_PUSH] + silence + [WOBBLE, None, None, LET_GO] + A_MOMENT + [FORWARD_PUSH, None],
                     answers=lambda at: at < 0.05).run(monkeypatch)  # it answered once, then it was gone
     pushed_at = rig.sent[0][0]
     walking = [t - pushed_at for t, i in rig.sent[:41] if i.active]
     stopped = [t - pushed_at for t, i in rig.sent[:41] if not i.active]
     assert max(walking) == pytest.approx(1.5, abs=STEP_S), "keeps going for pad_quiet_s"
     assert min(stopped) > max(walking) and len(stopped) > 10, "then stops, and stays stopped"
-    assert [i.active for _, i in rig.sent[41:]] == [False, False, False, False, True, True, True], \
+    assert [i.active for _, i in rig.sent[41:]] == [False] * 8 + [True, True, True], \
         "back in range with the stick still held: it stands still until the stick is let go once"
 
 
 def test_a_pad_that_only_answers_again_waits_for_its_stick_to_be_let_go_too(model, monkeypatch):
     """Lost for a moment at the edge of its range, and Linux never noticed. The stick was held all along."""
     held = [None] * 80                                              # 5 s
-    rig = ReaderRig(model, monkeypatch, [FORWARD_PUSH] + held + [LET_GO, FORWARD_PUSH, None],
+    rig = ReaderRig(model, monkeypatch, [FORWARD_PUSH] + held + [LET_GO] + A_MOMENT + [FORWARD_PUSH, None],
                     answers=lambda at: at < 0.05 or at > 2.5).run(monkeypatch)
-    assert rig.sent[0][1].active and not any(i.active for _, i in rig.sent[30:82]), "answering is not letting go"
-    assert [i.active for _, i in rig.sent[82:]] == [True, True, True]
+    assert rig.sent[0][1].active and not any(i.active for _, i in rig.sent[30:86]), "answering is not letting go"
+    assert [i.active for _, i in rig.sent[86:]] == [True, True, True]
 
 
 def test_a_pad_lost_after_answering_for_a_while_stops_the_walk_just_as_soon(model, monkeypatch):
@@ -418,11 +419,11 @@ def test_a_thumb_that_keeps_moving_never_trips_it(model, monkeypatch):
 @pytest.mark.parametrize("settings", [{}, {"pad_quiet_s": 0}], ids=["", "quiet rule off"])
 def test_what_is_held_as_the_pad_connects_drives_only_after_it_was_let_go(model, monkeypatch, axis, held, at_rest, settings):
     """A robot that stopped because its pad was lost must not set off by itself when the pad is back."""
-    script = [None, None, [Event(EV_ABS, axis, at_rest)], None, [Event(EV_ABS, axis, held)], None]
+    script = [None, None, [Event(EV_ABS, axis, at_rest)]] + A_MOMENT + [[Event(EV_ABS, axis, held)], None]
     rig = ReaderRig(model, monkeypatch, script, **settings)
     rig.pads[0].held = {axis: held}
     rig.run(monkeypatch)
-    assert [i.active for _, i in rig.sent] == [False, False, False, False, True, True, True]
+    assert [i.active for _, i in rig.sent] == [False] * 7 + [True, True, True]
 
 
 @pytest.mark.parametrize("known", [True, False], ids=["its position is known at once", "it has yet to report"])
@@ -455,11 +456,21 @@ def test_a_position_the_pad_has_not_reported_is_not_taken_for_let_go(model, monk
     held, middle = [Event(EV_ABS, ABS_Y, lo)], [Event(EV_ABS, code, (lo + hi) // 2) for code in (ABS_X, ABS_Y)]
     others = [Event(EV_ABS, code, 0 if code in (ABS_GAS, ABS_BRAKE) or (axes is XPADNEO and code in (ABS_Z, ABS_RZ))
                     else sum(axes[code]) // 2) for code in axes if code not in (ABS_X, ABS_Y)]
-    script = [None] * 20 + [held + middle[:1] + others, None, middle, held, None]
+    script = [None] * 20 + [held + middle[:1] + others, None, middle] + A_MOMENT + [held, None]
     rig = ReaderRig(model, monkeypatch, script)
     rig.pads[0].axes, rig.pads[0].held = axes, dict.fromkeys(axes, 0)
     rig.run(monkeypatch)
-    assert [i.active for _, i in rig.sent] == [False] * 23 + [True, True, True]
+    assert [i.active for _, i in rig.sent] == [False] * 27 + [True, True, True]
+
+
+def test_a_held_stick_rolled_through_its_middle_is_not_let_go(model, monkeypatch):
+    """Rolled in circles by hand, a real stick was in its middle for up to 0.03 s at a time. Really let go,
+    it stayed there for 1.6 s or more (22 December 2026)."""
+    through = [LET_GO, None, FORWARD_PUSH, None]                    # in its middle for 0.125 s each time
+    rig = ReaderRig(model, monkeypatch, [None] + through * 5 + [LET_GO] + A_MOMENT + [FORWARD_PUSH, None])
+    rig.pads[0].held = {ABS_Y: 0}
+    rig.run(monkeypatch)
+    assert [i.active for _, i in rig.sent] == [False] * 26 + [True, True, True]
 
 
 def test_buttons_already_down_as_the_pad_connects_are_no_presses_except_stop(model, monkeypatch):
@@ -481,7 +492,7 @@ def test_buttons_work_while_a_held_stick_is_waited_for(model, monkeypatch):
 
 def test_the_log_says_why_a_held_stick_does_nothing_and_when_it_works_again(model, monkeypatch, caplog):
     caplog.set_level("INFO", "crab.gamepad")
-    rig = ReaderRig(model, monkeypatch, [None, None, LET_GO, FORWARD_PUSH, None, LET_GO, None])
+    rig = ReaderRig(model, monkeypatch, [None, None, LET_GO] + A_MOMENT + [FORWARD_PUSH, None, LET_GO, None])
     rig.pads[0].held = {ABS_Y: 0}
     rig.run(monkeypatch)
     assert caplog.text.count("ignored until it is let go") == 1 and caplog.text.count("let go: they drive again") == 1
