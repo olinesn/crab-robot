@@ -1,6 +1,6 @@
 # A calibration step of the robot's own
 
-A design, written on 23 December 2026 and changed the same day after a deep review. **Nothing here is built, and nothing here has run on the robot:** it has no legs yet. Calibration is the one step that still needs Freenove's code ([roadmap.md](roadmap.md), "All necessary code open source and shareable"). This file says how the program does it by itself, how that is proved on the built robot, and how the build is split.
+A design, written on 23 December 2026, changed the same day after a deep review, and approved in its three choices by the owner that day ("The owner's choices"). **Nothing here is built, and nothing here has run on the robot:** it has no legs yet. Calibration is the one step that still needs Freenove's code ([roadmap.md](roadmap.md), "All necessary code open source and shareable"). This file says how the program does it by itself, how that is proved on the built robot, and how the build is split.
 
 ## The design in a few lines
 
@@ -10,7 +10,7 @@ A design, written on 23 December 2026 and changed the same day after a deep revi
 - **It stands in for Freenove's tool exactly.** The numbers on screen mean what the numbers in their window mean, and the result is the file the program already reads, `calibration.json`. The file it replaces is kept, and one command puts it back.
 - **The first build changes nothing about how the robot stands or walks.** Freenove's calibration counts heights from the sheet, not from the hips (finding 1 below), and so does this one, for now. Counting from the hips is a later change that needs no new calibration.
 - **No new library.** Nothing changes in the app, the state message, `code/crab/hardware/`, the 50 times a second loop or the robot program's stop rules.
-- **Proved on the robot in the week of 28 December with a ruler:** the feet come back to their marks from the saved file, and far from the marks they are where the leg maths says ("The check on the built robot").
+- **Proved on the robot in the week of 28 December:** with a ruler, and against Freenove's own calibration made first in the same sitting, foot by foot ("The check on the built robot").
 
 ## What Freenove's calibration does
 
@@ -45,7 +45,7 @@ Read on 23 December 2026 from Freenove's code (`Code/Server/control.py`, `Code/C
 
 - **What the tilt does** (worked out with this program's own leg maths, for h = 25 mm): the false angle is about 14.5° at the lift joint and 2° at the knee. Standing, the feet are really 129 mm out, not 140. A foot told to travel 70 mm level along the floor really travels about 65 mm when it moves sideways to its leg. When it moves along its leg it travels about 68 mm and sinks or rises by about 15 mm on the way. Freenove's own walk has the same tilt, and their robot walks: how much it costs this walk is not known.
 - **How sure:** the maths is certain. That h is well above 0 is a reading of their pictures: the window in the tutorial shows z from −22 to −37 mm on all six legs. Bench step 6 measures h (the robot file guesses 20 mm).
-- **This design's answer:** the first build stays on Freenove's reading, so that the first stand and the first walk are the ones their program is known to do. With a calibration made on the sheet, by either tool, `rest_height_mm` is 0. Counting from the hips comes after the first walk, as its own small change ("Left for later").
+- **This design's answer, chosen by the owner on 23 December 2026:** the first build stays on Freenove's reading, so that the first stand and the first walk are the ones their program is known to do. With a calibration made on the sheet, by either tool, `rest_height_mm` is 0. Counting from the hips comes after the first walk, as its own small change ("Left for later").
 
 **2. Their rounding can leave an imported calibration a few millimetres off.**
 - Their server rounds every joint angle to a whole degree, and two in-between values to two decimals. This program doesn't round.
@@ -144,7 +144,7 @@ Calibration: Freenove Big Hexapod (FNK0052). Hips 27 mm above the sheet. Servo c
   - With no file at all the robot runs uncalibrated, as it does today.
 - **A leg that was never marked right is never saved.** On a fresh start it stays uncalibrated, and `show` and the screen say which legs those are.
 - **`import-calibration point.txt` stays as it is,** for someone who used Freenove's tool, and gets the same undo. `pose calibration` stays as it is too.
-- **`rest_height_mm` is 0 with a calibration made on the sheet,** by either tool (finding 1). [bench-test.md](bench-test.md) step 6 says so once the owner has chosen ("The owner's choices", 1).
+- **`rest_height_mm` is 0 with a calibration made on the sheet,** by either tool (finding 1). [bench-test.md](bench-test.md) step 6 still says to put the measured height there: part A's build changes that line, together with the check that tells the two readings apart.
 
 ## Safety
 
@@ -202,25 +202,28 @@ Calibration: Freenove Big Hexapod (FNK0052). Hips 27 mm above the sheet. Servo c
 - Check 2 below is there to show either. If it fails while check 1 passes, the cure is a second point per leg, or the joint-by-joint way against a set square that legs with more joints will need anyway.
 
 ## The check on the built robot (week of 28 December)
-
-One sitting, with the legs on. Every step that powers a servo waits for the owner's "go". The owner writes the numbers into the bench table.
+One sitting, with the legs on. The owner chose on 23 December 2026 to run Freenove's own calibration first and this one after it, compared foot by foot. Every step that powers a servo waits for the owner's "go". The owner writes the numbers into the bench table.
 
 **The order, so that a fault can be told apart from new code:**
 1. **Hip height** (bench step 6): three legs measured, with no power.
 2. **Bench steps 2 to 4 on the code that is on `main`.** They are the first power to the legs and the first real test of the hand-copied servo maths. Nothing from the calibration branch is on the Pi yet.
-3. With the program off and the servos released, copy the calibration branch to the Pi.
-4. Robot on the sheet, taped and pencilled as in the procedure. `python3 -m crab calibrate --fresh --hips <height>`: all six legs, each tapped and marked right, then `s`. Note the minutes it took, and any key that did nothing or did too much.
-5. **How well a foot can be placed at all:** write down the three numbers of two legs. Press `0` on each, place it again, and write the numbers down again. The largest difference is this robot's own spread, called R below.
-6. `q`. Check that the body is still inside its pencil line. Then `pose calibration`, from the file: for each foot, how far its tip is from the middle of its mark, in mm.
-7. **Far from the marks:** robot on a box, feet in the air. `pose stand`, and once more with `height_mm = 100` under `[stance]` in `local.toml`. With a ruler, each time: tip to tip for RM–LM, RF–LF and RF–RR, and how far each tip hangs below its hip's lift axis. `calibrate show` prints what they should be for this robot's hip height.
+3. **Freenove's calibration,** as bench step 5 has it today. Tape the sheet down, lay the robot on it and draw round the body with a pencil first. Their server needs their installer: before it runs, do what bench step 1c says (keep a copy of `/boot/firmware/config.txt`, note the camera port). Nudge, Save, and copy their `point.txt` away. **Don't move the robot or the sheet from here on.**
+4. Stop their server, then `python3 -m crab release`: their server leaves the legs powered. Then `python3 -m crab import-calibration point.txt` and `pose calibration`. For each foot, write down how far its tip is from the middle of its mark, in mm. This is bench step 5, still on `main`'s code.
+5. With the program off and the servos released, copy the calibration branch to the Pi. The robot stays on the sheet.
+6. `python3 -m crab calibrate --fresh --hips <height>`: all six legs, each tapped and marked right, then `s`. Note the minutes it took, and any key that did nothing or did too much.
+7. **How well a foot can be placed at all:** write down the three numbers of two legs. Press `0` on each, place it again, and write the numbers down again. The largest difference is this robot's own spread, called R below.
+8. `q`. Check that the body is still inside its pencil line. Then `pose calibration`, now from the new file: the same six distances as in step 4.
+9. `python3 -m crab calibrate show`: the six points of both calibrations and their differences.
+10. **Far from the marks:** robot on a box, feet in the air. `pose stand`, and once more with `height_mm = 100` under `[stance]` in `local.toml`. With a ruler, each time: tip to tip for RM–LM, RF–LF and RF–RR, and how far each tip hangs below its hip's lift axis. `calibrate show` prints what they should be for this robot's hip height.
 
 **What passes, and what a miss means:**
 
 | Check | Passes when | If not |
 |---|---|---|
-| **1. The feet come back** (step 6) | every tip is within R + 1 mm of the middle of its mark | **look closer, it is not yet a fault:** the legs went limp and came back from another side. Run `pose calibration` once more. A foot that misses the same way both times, by more than twice R: tell the session. That the file holds exactly what the command held is proved without a robot, by a test |
-| **2. The leg maths holds far from the marks** (step 7) | every distance is within 5 mm of what `show` prints, and every depth within 4 mm, at both heights | off by the same amount at both heights: the hip height was measured wrong (5 mm there shows as 5 mm here). Off mostly at 100: the servos don't turn 180° for the full range of pulses (5 % too far shows as 4 to 8 mm there, 10 % as 8 to 16 mm). Tell the session the numbers. A leg part 5 mm longer than the robot file says shows as 3 mm at most, so this check does not catch it |
-| **3. Finding 1** (steps 4 and 7) | the six "up" numbers lie near minus the hip height, and standing at 45 the middle feet are about 428 to 433 mm apart, not 450 | if the feet are 450 mm apart and hang 45 mm below their hips, the hips' height is not inside the offsets, and finding 1 is wrong for this robot |
+| **1. The feet come back** (step 8) | every tip is within R + 1 mm of the middle of its mark, and none is farther from its mark than it was after the import (step 4), plus 1 mm | **look closer, it is not yet a fault:** the legs went limp and came back from another side. Run `pose calibration` once more. A foot that misses the same way both times, by more than twice R: tell the session. That the file holds exactly what the command held is proved without a robot, by a test |
+| **2. The leg maths holds far from the marks** (step 10) | every distance is within 5 mm of what `show` prints, and every depth within 4 mm, at both heights | off by the same amount at both heights: the hip height was measured wrong (5 mm there shows as 5 mm here). Off mostly at 100: the servos don't turn 180° for the full range of pulses (5 % too far shows as 4 to 8 mm there, 10 % as 8 to 16 mm). Tell the session the numbers. A leg part 5 mm longer than the robot file says shows as 3 mm at most, so this check does not catch it |
+| **3. It agrees with Freenove's** (step 9) | for every leg, no number of the two points differs by more than R + 3 mm. The 3 mm is their rounding | steps 4 and 8 say which of the two put that foot nearer its mark. If Freenove's is nearer, this step has a fault. If ours is nearer on that leg and fine on the others, their nudging of that leg was off |
+| **4. Finding 1** (steps 3 and 10) | the six z values in their `point.txt` lie near minus the hip height, and standing at 45 the middle feet are about 428 to 433 mm apart, not 450 | if the z values lie near 0 and the feet are 450 mm apart, the hips' height is not inside the offsets, finding 1 is wrong for this robot, and `rest_height_mm` is the measured height after all |
 
 **What `show` should print, for three hip heights** (heights from the sheet, as in the first build):
 
@@ -230,10 +233,8 @@ One sitting, with the legs on. Every step that powers a servo waits for the owne
 | 25 mm | 70 mm; 428; 262; 361 | 124 mm; 401; 246; 339 |
 | 30 mm | 75 mm; 424; 260; 357 | 128 mm; 391; 240; 331 |
 
-- **The step is proved** when checks 1 and 2 pass. From then on calibrating this kit needs nothing from Freenove.
-- **Check 1 alone is not proof:** both ends of it are this program. Check 2 brings in a ruler, at poses the calibration never saw.
-
-**Freenove's own calibration** is run only if the owner chooses it ("The owner's choices", 2), or if checks 1 or 2 fail. It then comes before step 3, as bench step 5 has it today, with the robot left on the sheet. `calibrate show` compares the two foot by foot: they agree when no number differs by more than R + 3 mm, the 3 mm being their rounding.
+- **The step is proved** when checks 1, 2 and 3 pass. From then on calibrating this kit needs nothing from Freenove.
+- **Check 1 alone is not proof:** both ends of it are this program. Check 2 brings in a ruler at poses the calibration never saw, and check 3 a second program.
 
 **To measure this week, with the one loose servo** (the sitting's step 1i; it uses `joint`, so nothing new is needed, and takes about five minutes). The limits above lean on it:
 - Fix a straw or skewer of about 150 mm to the servo's arm, with a ruler behind its tip.
@@ -242,14 +243,13 @@ One sitting, with the legs on. Every step that powers a servo waits for the owne
 - If the swing is more than about 5 % off 180°, a second point per leg has to be designed before the build.
 
 ## When to build
-
-Nothing here can run on the robot before the legs are on. `CLAUDE.md` says to add nothing that only a simulator can check until bench steps 1b to 11 have reported back. The owner chooses:
+Nothing here can run on the robot before the legs are on. `CLAUDE.md` says to add nothing that only a simulator can check until bench steps 1b to 11 have reported back. **The owner chose A on 23 December 2026.**
 
 | Choice | What happens | For | Against |
 |---|---|---|---|
-| **A. Build now, merge after the check** (proposed) | part A is built this week in a pull request that stays open. It goes to the Pi only after bench steps 2 to 4 have passed on `main`'s code, and is merged once checks 1 and 2 pass | with this step ready, the leg week may not need Freenove's server, its installer or its client at all. Nothing lands on `main` unchecked, and the first power to the legs runs on code that is already there | a week of code that only a pretend robot has run. If bench step 4 shows the servo maths wrong, it is fixed underneath this code |
-| **B. Wait** | nothing is built until bench steps 4, 5 and 8 have passed | the rule as written | the legs are calibrated with Freenove's tool, installer and all, and this step is tried days later in a second sitting |
-| **C. Now, only what needs no servo** | the first half of part A now (the file, undo, `show`); the command itself after steps 4, 5 and 8 | everything built can be checked without power | as B |
+| **A. Build now, merge after the check** (chosen) | part A is built this week in a pull request that stays open. It goes to the Pi only after bench steps 2 to 5 have passed on `main`'s code, and is merged once checks 1 to 3 pass | this step is ready on the day the legs are calibrated, so the comparison with Freenove's is made in the same sitting without moving the robot. Nothing lands on `main` unchecked, and the first power to the legs runs on code that is already there | a week of code that only a pretend robot has run. If bench step 4 shows the servo maths wrong, it is fixed underneath this code |
+| B. Wait | nothing is built until bench steps 4, 5 and 8 have passed | the rule as written | this step is tried days later in a second sitting, with the robot put back on the sheet |
+| C. Now, only what needs no servo | the first half of part A now (the file, undo, `show`); the command itself after steps 4, 5 and 8 | everything built can be checked without power | as B |
 
 ## Licences
 
@@ -265,7 +265,7 @@ The owner's rule: every library or tool this step needs must be one anyone may u
 - Licences were read on PyPI on 23 December 2026.
 - **No new package is installed on the Pi.**
 - **Freenove's printed sheet is a part of the kit, not code.** The table of distances above replaces it for anyone without one.
-- If the owner chooses to run Freenove's calibration once more for comparison, that is a check, not a need.
+- **The comparison in the leg week runs Freenove's server and client once more.** That is a check, not a need: after it, nothing in calibrating this kit uses their code.
 
 ## Tests
 
@@ -279,8 +279,8 @@ The owner's rule: every library or tool this step needs must be one anyone may u
 | A `calibration.json` in today's form, with only `source` and `offsets_deg` | today's `save_calibration` | the new `show`, `undo` and `RobotModel.load` | now |
 | A folder copied by the real `deploy.sh --to` | `deploy.sh` | a test that the previous file is still there, unchanged | now |
 | The terminal | a real pseudo-terminal of the operating system | the real key reader: Ctrl+C, a closed terminal, a held key | now |
-| `calibration.json` as `calibrate` wrote it on the Pi | step 4 of the check | a test that the servo angles of `pose calibration` from it never change by accident. Kept in `code/tests/data/` | the week of 28 December |
-| `point.txt` as Freenove's client wrote it for this robot, if their calibration is run | their client | `import-calibration` and `calibrate show`. It is 18 numbers measured on the owner's robot, not their code | the week of 28 December |
+| `calibration.json` as `calibrate` wrote it on the Pi | step 6 of the check | a test that the servo angles of `pose calibration` from it never change by accident. Kept in `code/tests/data/` | the week of 28 December |
+| `point.txt` as Freenove's client wrote it for this robot | their client, in step 3 of the check | `import-calibration` and `calibrate show`. It is 18 numbers measured on the owner's robot, not their code | the week of 28 December |
 
 - **Every ruler check in this file was tried against the faults it names,** with the leg maths, before its limits were written down: the fault was put in, and the check had to fail. Where it doesn't, the table says so. The briefs ask the same of any check they add.
 
@@ -318,7 +318,7 @@ Each part is a brief for a fresh build session (Opus at Extra), on its own branc
 - **A hung or failing servo board:** start from the branch of the session that is settling that rule ("hung I2C bus cuts servo power late"), or from `main` once its fix is there, and use its rule. Tell that session that this command adds a second holding loop.
 - **The safety table above is the specification.** Every cell of it gets a test.
 - **Tests:** every cell of the table, on the pretend robot with keys and time handed in; a leg not marked right is never saved, and a saved leg is never changed by saving another; no run of keys can pass the limits, and no nudge moves a servo by more than a step allows (Hypothesis); `--sim` writes nothing; with a real pseudo-terminal: Ctrl+C, a closed terminal and a held key each end with every channel sent "no signal", the supply off and the terminal put back as it was; the file it saves is read by the real `RobotModel.load`.
-- **Documents:** `software.md` (the commands), `bench-test.md` (the check as steps and its rows in the table; ask first), `CLAUDE.md` (`calibrate` in the "go" rule), `roadmap.md` (the calibration row).
+- **Documents:** `software.md` (the commands); `bench-test.md` (ask first): the check as steps and its rows in the table, and in step 6 that `rest_height_mm` is 0 when the z values of step 5 lie near minus the measured height, and the measured height when they lie near 0; `CLAUDE.md` (`calibrate` in the "go" rule); `roadmap.md` (the calibration row).
 - **Its check on the robot:** "The check on the built robot", all of it.
 - **Not in this part:** the pad, the app, the head, a second point per leg, heights from the hips, any change to how the robot stands.
 
@@ -339,14 +339,17 @@ Each part is a brief for a fresh build session (Opus at Extra), on its own branc
 - **A second point per leg, or the joint-by-joint way against a set square or a cut jig:** when check 2 fails while check 1 passes, and when the legs get more joints.
 
 ## The owner's choices
+Put to the owner on 23 December 2026 with the recommendation first, and answered the same day:
 
-Proposed on 23 December 2026, each with the recommendation first. **None is chosen yet.**
-
-1. **How the robot stands the first time, in the leg week:** as the kit's own program stands it, with heights counted from the sheet and `rest_height_mm` at 0, and heights from the hips as a later change; or heights from the hips from the start, with the standing numbers raised by the hip height. See finding 1.
-2. **Freenove's own calibration in the leg week:** only if this step fails its ruler checks; or theirs first and then this one, compared foot by foot. Theirs needs their installer on the Pi and their client on a computer.
-3. **When to build:** A (now, merged after the check), B (wait) or C (now, only what needs no servo). See "When to build".
+| Choice | The owner chose | The other way |
+|---|---|---|
+| **1. How the robot stands the first time, in the leg week** | **as the kit's own program stands it:** heights counted from the sheet, `rest_height_mm` at 0, and heights from the hips as a later change (recommended) | heights from the hips from the start, with the standing numbers raised by the hip height |
+| **2. Freenove's own calibration in the leg week** | **theirs first, then this one, compared foot by foot** | only if this step fails its ruler checks (recommended, because theirs needs their installer on the Pi and their client on a computer) |
+| **3. When to build** | **A: now, merged after the check** (recommended) | B: wait for the legs. C: now, only what needs no servo |
 
 Proposed without asking, and easy to turn round: the keyboard first and the pad later; the kit's own sheet now and part B later.
+
+**Still open:** whether the owner spends five minutes this week on the loose servo ("To measure this week" above). The bench sitting's session has the steps.
 
 ## Sources
 
