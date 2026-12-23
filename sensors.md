@@ -1,13 +1,13 @@
 # Tilt and distance on the screen: the kit's two sensors
 
-A design, asked for by the owner on 23 December 2026 as the first step of feature 4 in [roadmap.md](roadmap.md) ("Feeling what the robot feels"). **Nothing here is built yet.** The build's parts are at the end, each written as the brief for a fresh session.
+A design, asked for by the owner on 23 December 2026 as the first step of feature 4 in [roadmap.md](roadmap.md) ("Feeling what the robot feels"). **Nothing here is built yet.** The owner made its four choices the same day; each is marked where it applies. The build's parts are at the end, each written as the brief for a fresh session.
 
 Other files: [design.md](design.md) (how the robot is driven) · [software.md](software.md) (the code and the messages) · [bench-test.md](bench-test.md) (the bench steps)
 
 ## The design in a few lines
 
 - **What you see:** the app shows how far the robot leans (two angles: nose up or down, left or right) and how far away the nearest thing in front of the head is.
-- **Where from:** the motion sensor on the robot's board and the kit's ultrasonic sensor on the head (an HC-SR04). The kit has both; nothing is bought. The motion sensor's socket is labelled MPU6050, but this robot's chip says it is an MPU-6500, a close relative. The program asks the chip which it is.
+- **Where from:** the motion sensor on the robot's board and the kit's ultrasonic sensor on the head (an HC-SR04). The kit has both; nothing is bought. The motion sensor's socket is labelled MPU6050, but this robot's chip says it is an MPU-6500, a close relative. The program asks the chip which it is, and handles both.
 - **Display only.** Nothing stops, slows or refuses because of these readings. ["Display only"](#display-only) says what would have to be true first.
 - **The walk comes first.** A sensor that is missing or wrong shows "no reading", and the robot walks exactly as before. A sensor read that hangs can hold one update up; ["What a blocked read delays"](#what-a-blocked-read-delays) says by how much, and what bounds it.
 - **How they are read:** both inside the 50 Hz loop, after the servos have their angles, with calls that never wait for the sensor. The motion sensor is one short I2C read per update (about half a millisecond). The ultrasonic sensor is pinged every fifth update, and its echo is collected on a later update from the times the kernel noted for it. No thread is added.
@@ -20,7 +20,7 @@ Other files: [design.md](design.md) (how the robot is driven) · [software.md](s
 
 ## What the owner sees
 
-**Owner's choice: pending** (asked on 23 December 2026). Recommended: two short lines in the lower left corner of the video, always the same size.
+**The owner chose this on 23 December 2026:** two short lines in the lower left corner of the video, always the same size.
 
 | Line | Reads | Means |
 |---|---|---|
@@ -39,7 +39,7 @@ Other files: [design.md](design.md) (how the robot is driven) · [software.md](s
 - **A line is hidden** when its sensor is switched off or the program is older than this feature.
 - **The sensor sits on the head, beside the camera.** So "ahead" is ahead of the head. While the head is turned or tilted more than 15° from straight, the line reads `head sees 43 cm` instead.
 - **Colours:** none. A warning colour would say "do something", and nothing acts on these readings yet.
-- The alternatives offered: two chips of fixed width in the top bar; or the tilt as a bubble on the robot drawing, like a round spirit level, which reads fastest at a glance and is more to build. Either can follow later from the same message.
+- Also offered, and not chosen: two chips of fixed width in the top bar; or the tilt as a bubble on the robot drawing, like a round spirit level. Either can follow later from the same message.
 
 ## Display only
 
@@ -119,8 +119,9 @@ While a read is blocked, the loop does nothing else: no button is carried out an
 
 ### The motion sensor (I2C address 0x68)
 
-- **Which chip:** the program reads the chip's identity first. This robot's answers 0x70, an MPU-6500 (read on the Pi on 23 December 2026).
-- **Owner's choice: pending.** Recommended: only the MPU-6500 is used for now. Any other answer (0x68 is the MPU-6050 that Freenove names, 0x71 an MPU-9250) is named by `check` and not used. The other chips differ in ways this robot can't try: the MPU-6050 has one filter setting for both sensors, another temperature formula, and powers up asleep. Code for them could only be checked against a pretend chip, which the repository's rules hold back until the bench steps have reported. The driver keeps what differs in one small entry per chip, so another kit's chip is a few lines and one bench check away.
+- **Which chip:** the program reads the chip's identity first. This robot's answers 0x70, an MPU-6500 (read on the Pi on 23 December 2026). 0x68 is the MPU-6050 that Freenove names and other kits may have.
+- **Both chips are handled, as the owner chose on 23 December 2026,** so that the code is of use to other owners of the kit. The two differ in three ways that matter here: the MPU-6500 has a separate filter setting for its accelerometer, a different temperature formula, and it powers up awake where the MPU-6050 powers up asleep. The driver has one small entry per chip for these. The 14-byte read, the ranges and the scales are the same.
+- **The MPU-6050's entry can only be checked against a stand-in chip here,** since this robot has no such chip. That is an exception to the repository's rule against adding what only a simulator can check, made by the owner for this one case. `check` says so when it meets one: "MPU-6050: not yet tried on a real chip". Any other answer (0x71 is an MPU-9250) is named by `check` and not used.
 - **Set up without waiting:** a handful of short writes in one update (clock, turn-rate range ±500 °/s, acceleration range ±4 g, both filters at about 20 Hz so that 50 readings a second don't alias), then the settings are read back. Readings count from 0.1 s later, which the chip needs to settle. Nothing sleeps.
 - **One read per update:** the register number and the 14 bytes travel as one I2C message pair that nothing can come between: acceleration x, y, z, temperature, turn rate x, y, z.
 - **Once a second** it reads the acceleration range back. Both ranges are set to something other than the chip's power-on value, so a chip that has reset itself is caught. That an MPU-6500 behaves so after a reset is worked out from its register map; a bench check this week tries it.
@@ -275,16 +276,16 @@ The Pi sits on the robot's board; the legs are not on. A loose board can prove t
 
 ## When it reaches `main` and the Pi
 
-**Owner's choice: pending.** The owner's rule for the Pi (22 December 2026, in [bench-test.md](bench-test.md)) is that before step 4 it gets `main` with the branches of all open pull requests merged in. So an open sensor pull request would reach `~/crab-robot` too, unless it is left out by name. Two ways:
+The owner's rule for the Pi (22 December 2026, in [bench-test.md](bench-test.md)) is that before step 4 it gets `main` with the branches of all open pull requests merged in. So an open sensor pull request would reach `~/crab-robot` too, unless it is left out by name.
 
-**Recommended: sensor code may be in `~/crab-robot`, switched off, but only after this week's first-servo and head steps (1i and 1j) have passed.**
+**The owner chose this on 23 December 2026: sensor code may be in `~/crab-robot`, switched off, but only after this week's first-servo and head steps (1i and 1j) have passed.**
 
 - Until then the sitting's copies to the Pi leave the sensor pull requests out (the merge script's `SKIP`), and nobody merges them. Steps 1i and 1j run on the code the Pi has now, plus bench fixes.
 - After that, each part merges when it is ready, and travels to the Pi with the next copy.
 - What a robot with the sensors off then runs that it doesn't run today: one `if` per update where the sensors would be read; a `sense: null` entry in the state message; the new settings read from the robot file; a new, unused method in the I2C code. The loop's own timing is off unless `time_loop` is set.
 - The sensors are switched on in `~/crab-robot`'s `local.toml` only after the robot has walked (step 11) with them off, and after the bus fix is in. Then the loop lines are compared.
 
-**The other way: keep all sensor code out of `~/crab-robot` until the robot has walked.** The first walk then runs on the code that powered the first servo, plus bench fixes only. It costs an exception to the copy-everything rule for some weeks, and open pull requests that have to be kept up to date with `main` meanwhile.
+Also offered, and not chosen: keeping all sensor code out of `~/crab-robot` until the robot has walked.
 
 ## Tests
 
@@ -296,7 +297,7 @@ New behaviour comes with tests. Time is a number the tests move forward themselv
 | The walk comes first: a read that blocks | the stand-in sensor moves the clock forward by the time-out. The update after it carries out a waiting STOP; the walk goes on with no fault and no mode change; the sensor is then rested for 30 s, and left off after the third time. (The angles differ here, because the walk works from the time that passed.) |
 | No sensor after a failed servo message | a stand-in bus fails one servo message; no sensor call is made in that update |
 | Display only | with tilt at 80° and the distance at 2 cm, the robot stands, walks at the same speed and sits as with good readings |
-| The motion sensor's driver | against a stand-in MPU-6500 that behaves as its register map says, register by register, as `test_hardware_pi.py` does for the servo boards: awake at power-on, its own accelerometer filter, high byte first, each range's scale; any other identity is named and not used; a chip that resets itself mid-run is caught within a second and set up afresh |
+| The motion sensor's driver | against two stand-in chips that behave as their register maps say, register by register, as `test_hardware_pi.py` does for the servo boards: an MPU-6500 (awake at power-on, its own accelerometer filter) and an MPU-6050 (asleep at power-on, one filter for both); high byte first; each range's scale; each chip's temperature formula; any other identity is named and not used; a chip that resets itself mid-run is caught within a second and set up afresh |
 | The rests | on a simulated clock: 5 misses rest the sensor; the rests double up to 30 s; a dead sensor is tried at most once per rest; a good read ends it; a call that merely took 8 ms rests nothing |
 | Axes and angles | known pulls give known angles in every quarter; the mounting entry turns chip axes into body axes; the level offset moves the screen's angles and nothing else |
 | **Real recordings from the Pi's own sensors** (`mpu_on_a_pi.json`, `ranger_on_a_pi.json`, as `xbox_pad_on_a_pi.json` is for the pad) | the recorded bytes, fed through the real driver, give the angles the phone's level showed, within 2°; the recorded edge times give the tape's distances; no 25 readings in a row are the same on the real chip, so the "stuck" rule can't fire on a healthy one |
@@ -308,7 +309,7 @@ New behaviour comes with tests. Time is a number the tests move forward themselv
 
 ## The build, in parts
 
-Three parts. Part 1 comes first; parts 2 and 3 start from part 1's branch and can run side by side, each in its own session and on its own branch. Each brief below is complete with this file beside it.
+Three parts. Part 1 comes first; parts 2 and 3 start from part 1's branch and can run side by side, each in its own session and on its own branch. The owner chose on 23 December 2026 to start part 1 as soon as this design is ready, and parts 2 and 3 once the two trials on the Pi have confirmed it. Each brief below is complete with this file beside it.
 
 For every part: read `CLAUDE.md` first. Tests through the rig lock on the owner's Mac. Commit and push at each passing milestone. Timing tests run on simulated time. Nothing on the Pi without asking the bench sitting's session first, and S2 off for every sensor check. Only open-source libraries, and nothing copied from Freenove's folder. Draft pull request, CI Auto-fix, `/architect:review quick` before it is marked ready; the owner merges.
 
@@ -322,7 +323,7 @@ For every part: read `CLAUDE.md` first. Tests through the rig lock on the owner'
   - `code/crab/controller.py`: the read at the end of the update inside a catch-all, skipped after a failed servo message; `controller.feedback`; the half-second average and the nearest of a second; the `sense` entry; the loop's timing line behind `time_loop`.
   - `code/crab/model.py` and the robot file: the `[sensors]` and `time_loop` settings, and the conventions.
   - `code/crab/__main__.py`: `--real-sensors` with `--sim`; the bench command `sense`, which prints what the container's sensors give, twice a second, and can record it (`--record`); `check` calls each slot's hook.
-  - `code/web/`, `code/tests/js/`, `test_app_js.py`: the two lines, as the owner chose.
+  - `code/web/`, `code/tests/js/`, `test_app_js.py`: the two lines in the lower left corner of the video.
   - `software.md` and `design.md`: the message table, the new command, the screen.
 - **Tests:** both "the walk comes first" rows and "display only", with a stand-in sensor; no sensor after a failed servo message; the rests; the state message; the loop's timing; the page.
 - **Bench check:** none on the board. The owner reads both lines on a phone held in one hand, from the Mac or the Pi's `--sim`, with `--sim-tilt 3,-2 --sim-range 43`.
@@ -332,8 +333,8 @@ For every part: read `CLAUDE.md` first. Tests through the rig lock on the owner'
 
 - **Starts from:** part 1's branch.
 - **Goal:** the real tilt on the screen, the time it costs, and a recording.
-- **Files:** `code/crab/hardware/mpu.py`, new (identity, set-up, one read, the once-a-second look, conversion; the facts are in ["Facts"](#facts-and-where-they-come-from)); a combined write-then-read for `LinuxI2C` in `hardware/pi.py`; its name in its slot; `sense --board-traffic`; tests, and the stand-in chip.
-- **Tests:** the driver against the stand-in chip; axes and angles; the recording.
+- **Files:** `code/crab/hardware/mpu.py`, new (identity, set-up, one read, the once-a-second look, conversion; the facts are in ["Facts"](#facts-and-where-they-come-from)); a combined write-then-read for `LinuxI2C` in `hardware/pi.py`; its name in its slot; `sense --board-traffic`; tests, and the two stand-in chips.
+- **Tests:** the driver against both stand-in chips; axes and angles; the recording, which is from this robot's MPU-6500.
 - **Bench check** (from `~/crab-sensors`): the hands-off batch, then its rows of the owner's visit. It fills in `axes` in the robot file.
 - **Done:** tests green, the bench rows have their numbers in the pull request, and `mpu_on_a_pi.json` is committed with the test that reads it.
 
@@ -377,9 +378,9 @@ Researched on 23 December 2026. Read in the source unless marked. Nothing was co
 | This robot's motion sensor answers 0x70 at register 0x75; the bus driver is `i2c_designware`, at 400 kHz; the Pi has gpiozero 2.0.1, lgpio 0.2.2 and python3-libgpiod 2.2.1 | read on the Pi by the bench sitting, 23 December 2026 |
 | The ultrasonic sensor, wired as Freenove shows, answers their test program. A book held at about 20, 50 and 100 cm read 16.8, 47.9 and 90.1 cm (judged by eye). With something about 118 cm in front, most pings gave no echo | the bench sitting, 23 December 2026, 7:27 to 7:33 AM |
 | 0x70 = MPU-6500, 0x68 = MPU-6050, 0x71 = MPU-9250 | MPU-6500 register map (RM-MPU-6500A-00, rev. 2.1) p. 44; MPU-6050 register map (RM-MPU-6000A, rev. 4.0) p. 46; the Linux kernel's `inv_mpu_iio.h` |
-| MPU-6500: clock = 0x01 to register 0x6B; a reset = 0x80 to the same; turn-rate range in 0x1B (0x08 = ±500 °/s, 65.5 counts per °/s); acceleration range in 0x1C (0x08 = ±4 g, 8,192 counts per g); 14 bytes from 0x3B: acceleration x, y, z, temperature, turn rate x, y, z, each 16 bits, signed, high byte first | its register map |
+| Both chips: clock = 0x01 to register 0x6B; a reset = 0x80 to the same; turn-rate range in 0x1B (0x08 = ±500 °/s, 65.5 counts per °/s); acceleration range in 0x1C (0x08 = ±4 g, 8,192 counts per g); 14 bytes from 0x3B: acceleration x, y, z, temperature, turn rate x, y, z, each 16 bits, signed, high byte first | both register maps |
 | MPU-6500: awake at power-on (0x6B = 0x01); the accelerometer's filter is register 0x1D, the gyro's 0x1A; setting 4 = 20 Hz (delay 9.9 ms gyro, 19.8 ms accelerometer), setting 3 = 41 Hz (5.9 and 11.8 ms); temperature = raw / 333.87 + 21 °C; usable 100 ms after power-up at most | its register map pp. 10, 14, 15, 33; its datasheet (PS-MPU-6500A-01, rev. 1.3) |
-| MPU-6050, for whoever adds it: asleep at power-on (0x6B = 0x40); one filter register, 0x1A, for both; temperature = raw / 340 + 36.53 °C | MPU-6050 register map pp. 9, 13; datasheet (PS-MPU-6000A, rev. 3.4) |
+| MPU-6050: asleep at power-on (0x6B = 0x40); one filter register, 0x1A, for both; setting 4 = about 20 Hz (delay 8.3 ms gyro, 8.5 ms accelerometer); temperature = raw / 340 + 36.53 °C. After a reset it is asleep, and reads back its settings as 0 | MPU-6050 register map pp. 9, 13; datasheet (PS-MPU-6000A, rev. 3.4) |
 | After a reset an MPU-6500 is awake at ±250 °/s and ±2 g with its filters off, so only reading a setting back shows it | worked out from the reset values in the register map; this week's bench check tries it |
 | The chip's axes: seen from above with the dot at the top left, +x right, +y away, +z up; lying flat it reads +1 g on z | both datasheets (MPU-6500 p. 34, MPU-6050 p. 40) |
 | A missing device fails at once with error 121; the default time-out is 1 s per message; the kernel runs one message at a time on a bus; `I2C_TIMEOUT` changes it for every device on the bus; a write and a read can go as one pair with `I2C_RDWR`, from Python's own `fcntl` and `ctypes` | the Raspberry Pi kernel's `i2c-core-base.c`, `i2c-designware-master.c`, `i2c-dev.c` (branch rpi-6.12.y) |
