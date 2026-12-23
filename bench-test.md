@@ -64,31 +64,34 @@ Added on 23 December 2026, for the days before the legs go on. 1c to 1g need no 
 - [ ] **1f. The robot program as a service,** with S2 off and no servo plugged in, so that nothing can move:
   - `sudo systemctl start crab-robot`: start, not enable, so that it doesn't start by itself at the next boot.
   - Switch the pad on and hold a stick fully forward, as still as you can, for 10 s. The robot stays "resting". Then `journalctl -u crab-robot -n 40`. Pass: "the pad answers when asked whether it is still there", and no "no news and no answer from the pad".
-  - Press A once. Pass: it refuses to stand, because the servos' supply is off. Write down what the screen says about the cells.
   - Open `http://<the Pi's name>.local` (no `:8080`) on a phone. Pass: the video shows what the camera sees. Nobody has watched the real camera on a phone before.
+  - With the page open, press A once: the page shows only what happens while it is connected. Pass: it refuses to stand, because the servos' supply is off. Write down what the screen says about the cells.
   - `sudo systemctl stop crab-robot`. Pass: `systemctl is-active crab-robot` says "inactive".
 - [ ] **1g. Freenove's client on a computer.** The calibration (step 5) needs it once the legs are on. The owner chooses and runs one of these; none has been tried yet:
-  - **With Python, on a Mac with an Apple chip:** their `setup_macos.py` can't work there: it pins PyQt5 5.15.2, which exists for Intel Macs only. PyQt5 5.15.11 exists for both. With `uv`, nothing is installed for good. In their `Code/Client` folder: `uv run --no-project --python 3.11 --with pyqt5==5.15.11 --with pillow --with numpy --with opencv-python-headless python Main.py`.
+  - **With Python, on a Mac with an Apple chip:** their `setup_macos.py` can't work there: it pins PyQt5 5.15.2, which exists for Intel Macs only. PyQt5 5.15.11 exists for both. With `uv`, nothing is installed for good. Fetch their code on the Mac with the two commands of 1c. Then in `Code/Client`: `uv run --no-project --python 3.11 --with pyqt5==5.15.11 --with pillow --with numpy --with opencv-contrib-python-headless python Main.py`. (It has to be the "contrib" package: their client uses OpenCV's face part as it starts, and the plain one lacks it.)
   - **Their ready-made `Application/mac/mac`:** 101 MB, not mentioned in their tutorial, and reported to be for Intel Macs (it then needs Apple's Rosetta).
   - Pass for now: its window opens. It can only connect once their server runs on the Pi.
 - [ ] **1h. The servos' pair of cells, and steps 2 and 3 with it:**
   - The kit has two separate holders of two cells, each with its own plug. Use one. Two freshly charged cells, each the way round that the holder's print shows. Before its plug goes into the board, measure across the holder, red probe on its plus: 7 to 8.4 V. About 0 V, or a minus sign, means a cell is the wrong way round.
   - **First, without cells: S2 on, and `python3 -m crab check`.** Pass: "servo cells" still reads about 0.1 V while the Pi is on USB. The USB supply then doesn't reach the servos' side.
-  - S2 off, the holder's plug into the board, S2 on, `check` again. Pass: "servo cells" reads 7 to 8.4 V, and "Pi cells" is unchanged at about 4 V. If neither changed, the plug is in the Pi's socket: S2 off, and move it to the other one.
+  - S2 off, the holder's plug into the board, S2 on, `check` again. Pass: "servo cells" reads 7 to 8.4 V, and "Pi cells" is unchanged at about 4 V. Try the socket nearer to S2 first: a guess from Freenove's picture of the board. **If "servo cells" did not change, whatever "Pi cells" does:** S2 off, unplug the holder, and tell the session both readings before you try the other socket.
   - Then steps 2 and 3 below, for this pair only.
   - **With nothing running and still no servo plugged in,** measure between plus and minus of a free servo port, S2 on. A few volts instead of 0 means the servos' supply is on whenever S2 is, whatever the program does (open question 7 in [software.md](software.md)). A servo is then limp only because it gets no signal.
 - [ ] **1i. The first servo: one, loose, with nothing on it.** It waits for the owner's "go", with their hand at S2.
   - The current code is on the Pi (see the notes before step 2 below). Run `python3 -m crab release` once, so that no old signal is left in the servo boards.
   - S2 off. Plug the servo that will turn the head into channel 1 of the port block marked 0 to 7, each wire on the letter the board prints for it. Put a servo arm on it, so that you can see it turn, and keep it clear of everything.
-  - Log in to the Pi first, then type the command there. S2 on, then on the "go": `python3 -m crab joint head.pan 0`. Pass: it turns to one position, holds it when you push the arm gently, and stays quiet.
+  - Log in to the Pi first, then type the command there. **The "go" comes before S2 goes on:** the servo may have power from that moment (1h measures it). Then S2 on, and `python3 -m crab joint head.pan 0`. Pass: it turns to one position, holds it when you push the arm gently, and stays quiet.
   - Ctrl+C, once. Pass: the arm turns freely.
   - Then `joint head.pan 45` and `joint head.pan -45`. Pass: the same amount to each side, so 0 is the middle of its travel.
   - If it hums, gets hot or jerks: S2 off.
   - **"Not moving: ..."** is a safety check. Don't get around it: stop, and tell the session what it says.
 - [ ] **1j. The head, without the legs, and step 7:**
   - Freenove fits the head after the legs, but it sits on a servo arm at the front of the body, where the legs aren't in the way (judged from their pictures, not tried).
-  - Each head servo has to be at its middle when its part goes on. Freenove's `servo.py` does that for all servos at once; ours does one at a time: `joint head.tilt 0` while the face goes on, `joint head.pan 0` while the head goes on the body. Each waits for a "go".
-  - Then step 7 below, and one test picture with the camera in the head.
+  - **Before you touch the camera's ribbon cable or any plug:** `sudo poweroff`, unplug the USB cable, S2 off. Check that the ribbon is well seated before the Pi starts again.
+  - Plug the second head servo, the one that will tilt the head, into channel 0, beside the first on channel 1. S2 is off for that.
+  - Each head servo has to be at its middle when its part goes on. Freenove's `servo.py` does that for all servos at once; ours does one at a time: `joint head.tilt 0` while the face goes on, `joint head.pan 0` while the head goes on the body. Each waits for a "go", given before S2 goes on.
+  - Then step 7 below. Watch the ribbon and the sensor's wires as the head goes to its ends: if one pulls tight, S2 off, and give it more slack or a smaller `limits` entry.
+  - Last, one test picture with the camera in the head.
 
 **The first time the Pi runs from S1,** at the latest with step 4: `vcgencmd get_throttled` just after it has started, and again after 10 minutes. `0x0` means its supply was never too weak. Freenove gives no limit for the board's 5 V.
 
