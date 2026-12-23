@@ -131,12 +131,12 @@ What to do early so this stays possible:
 
 The owner, 23 December 2026: "In the future, I want all necessary code to be open source and shareable."
 
-This program is (Apache-2.0), and so are the libraries it uses (licences read on PyPI on 23 December 2026: aiohttp, evdev, gpiozero, lgpio, Pillow, picamera2, dbus-python). What still needs Freenove's code, whose licence forbids commercial use:
+This program is open source (Apache-2.0). The libraries it uses are open source too, each under its own licence, as PyPI gave them on 23 December 2026: aiohttp (Apache-2.0 and MIT), evdev and gpiozero (BSD-3-Clause), picamera2 (BSD-2-Clause), lgpio (the Unlicense), Pillow (MIT-CMU), dbus-python (MIT, with parts under GPL-2.0-or-later or AFL-2.1). What still needs Freenove's code, whose licence forbids commercial use:
 
 | Needed for | Freenove's part | Open replacement |
 |---|---|---|
 | Holding the servos while the legs go on | `servo.py` | `python3 -m crab pose assembly` sends the same angles to all 20 servos (compared on 23 December 2026). Not yet tried on the robot |
-| **Calibration** | their server, their client and the `point.txt` file they write | **None yet.** This program can only take their file over. It needs a calibration step of its own, to be designed |
+| **Calibration** | their server, their client and the `point.txt` file they write | **None yet.** This program can only take their file over. A calibration step of its own is designed in [calibration.md](calibration.md); it is not built |
 | Trying the ultrasonic sensor | `ultrasonic.py` | the sensor code being designed, on gpiozero |
 | Telling a fault in the robot from a fault in this code | their server | none needed: the robot runs without it |
 

@@ -4,8 +4,8 @@ A Freenove Big Hexapod kit (FNK0052) on a Raspberry Pi 5, driven with an Xbox pa
 
 ## Where it stands
 
-- **As of 22 December 2026 this program has never moved the robot.** The tests, on a simulated robot, pass on the robot's own Pi too, and `check` has read its chips there. Update this line when that changes.
-- **Next is "Before the legs" in [bench-test.md](bench-test.md)** (steps 1c to 1j, added on 23 December 2026): the iPhone, the ultrasonic sensor, the program as a service, the servos' cells, one loose servo, the head. The legs go on in the week of 28 December at the earliest. After that, step 4: it needs the kit built and calibrated. On 22 December 2026 the Pi got `main` at 018434d, its setup script was run again, and then it got the code of olinesn/crab-robot#23 (a returning pad waits until its stick is let go). **Before step 4, copy any newer fix to the Pi** (how: "On the Pi" in that file). The owner does the steps in person and brings back the "Numbers to bring back" table.
+- **As of 23 December 2026 this program has never moved the robot.** On that day a loose servo got power for the first time, and didn't move, cause open: step 1i in [bench-test.md](bench-test.md) says what to measure before the next try. The Pi runs from USB only until its low supply on S1 is measured. The tests, on a simulated robot, pass on the robot's own Pi too, and `check` has read its chips there. Update this line when that changes.
+- **Next is step 1i in [bench-test.md](bench-test.md):** why the first servo doesn't move, by the checks listed there, in their order. No servo gets power before them. Also left before the legs: the iPhone (1e), the ultrasonic sensor against a tape measure (1d), the Pi's supply on S1, the head (1j). The legs go on in the week of 28 December at the earliest. After that, step 4: it needs the kit built and calibrated. On 22 December 2026 the Pi got `main` at 018434d, its setup script was run again, and then it got the code of olinesn/crab-robot#23 (a returning pad waits until its stick is let go). **Before step 4, copy any newer fix to the Pi** (how: "On the Pi" in that file). The owner does the steps in person and brings back the "Numbers to bring back" table.
 - This robot's own settings live on the Pi in `local.toml` and `calibration.json`. `code/deploy.sh` copies code changes there without touching them, and restarts the robot program only when given `--restart`.
 - The repository is public on GitHub (`olinesn/crab-robot`), so anyone can read what is pushed.
 
@@ -45,6 +45,7 @@ The owner adopted this on 22 December 2026. Models and efforts follow the owner'
 - **Start fresh at each phase, and at each bench sitting.** A sitting ends by committing the filled rows of the "Numbers to bring back" table, so the next session starts from the repository.
 - **A fix that needs something only another open pull request has** (its CI, for example) starts from that pull request's branch, not from `main`: from `main` it would run without it. Say the same in a brief for another session.
 - **"Done" must be checkable:** the tests pass, the bench table has its numbers, and a review ran at plan time and before done.
+- **A check at the bench is tried against its fault first:** before its pass limit is written down, put the fault it is meant to catch into the leg maths and see that the check would fail. On 23 December 2026 a ruler check in [calibration.md](calibration.md) was said to show servos that turn too far, and at its pose a 10 % fault moved a foot by under 2 mm.
 
 ## History
 

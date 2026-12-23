@@ -101,7 +101,7 @@ pin = "271828"         # made by setup; change it here. pin = "" means no PIN: a
 sign = -1              # if the head turns the wrong way (bench step 7)
 
 [stance]
-rest_height_mm = 28    # as measured (bench step 6)
+rest_height_mm = 0     # 0 with a calibration made on the sheet; bench step 6 says when
 ```
 A phone asks for the PIN once and then remembers it, also after the robot restarts. Changing the PIN makes every phone ask again.
 
@@ -111,6 +111,7 @@ The phone reaches the robot only on a network that lets devices talk to each oth
 
 - **A pad paired to the Pi needs no network.** The robot drives with no phone at all; you only go without the video and the screen.
 - **Check early:** bench step 1b opens the page from the phone, on the network the robot will use.
+- **Several access points with one name:** on 23 December 2026, on a window sill, the Pi hopped between two or three of them several times in half an hour, and was unreachable for about 30 s each time. A command run over ssh then ended by itself after 13 s and let go of its servo, as it should. Keep the robot well inside the reach of one.
 - **If the page won't open there,** the fix is for the Pi to make its own Wi-Fi hotspot that the phone joins. That is not set up or tested yet.
 
 ## Pair the Xbox pad
@@ -190,8 +191,8 @@ CI runs that script on Debian Bookworm and Trixie too.
 | **3** | **Does the Xbox pad stay paired with a Pi 5?** It pairs, and reconnects after its batteries were out. Longer use is not tried yet. | Pair it with the phone and drive through the page. Or try the xpadneo driver; the program already handles its stick layout. |
 | 4 | Do the head servos turn the way the robot file guesses? | Flip `sign` in `local.toml` (bench step 7). |
 | 5 | Which battery reading is which pair? | Swap the two channels in `local.toml` (bench step 3). |
-| 6 | Is the rest height right? | Measure it and set `rest_height_mm` (bench step 6). Too high makes the robot hop as it wakes. |
-| 7 | Does servo power stay off after the program has exited? | It only matters if the servo boards are still sending pulses, and `release` stops those. The S2 switch always works. |
+| 6 | Is the rest height right? | Bench step 6 says what to set: 0 with a calibration made on the sheet, where the hips' height is already inside the calibration ([calibration.md](calibration.md), finding 1). Too high makes the robot hop as it wakes. |
+| 7 | Does servo power stay off after the program has exited? **No** (measured on 23 December 2026): it comes back by itself 5 to 23 s later, with S2 on. | It only matters if the servo boards are still sending pulses, and `release` stops those. The S2 switch always works. |
 | 8 | Does an iPhone reconnect after the page has been in the background? | iOS 26 can hang such a reconnect. The page reloads itself when it can reach the robot but can't open the socket three times running. |
 | 9 | Do all chips answer at 400 kHz I2C? | Remove the `i2c_arm_baudrate` line that `setup_pi.sh` added to `/boot/firmware/config.txt`. Updates then take about 12 ms of each 20 ms. |
 | 10 | Can the phone reach the robot on the network it will live on? | See "No shared Wi-Fi" above. Bench step 1b finds out before the robot is built. |
