@@ -67,11 +67,12 @@ Hardware numbers come from Freenove's server code (`control.py`, `servo.py`, `ad
 | Servo boards | two PCA9685: channels 0–15 at I2C address 0x41, 16–31 at 0x40; 50 Hz; servo angle 0–180° = pulse 500–2500 µs |
 | Leg | hip turn axis → hip lift axis 33 mm, → knee 90 mm, → foot tip 110 mm |
 | Leg servo channels (turn, lift, knee) | RF 15, 14, 13 · RM 12, 11, 10 · RR 9, 8, 31 · LR 22, 23, 27 · LM 19, 20, 21 · LF 16, 17, 18 |
-| Head | channel 1 turns left/right, channel 0 tilts up/down |
+| Head | channel 1 turns left/right, channel 0 tilts up/down. Their `servo.py` leaves both powered when it ends: it lets go of channels 8–31 only |
 | Servo power | GPIO4: low = on, high = off |
 | Buzzer | GPIO17 |
 | Battery reader | ADS7830 at 0x48: channel 0 = servo cells, channel 4 = Pi cells (to be confirmed, bench step 3) |
-| Motion sensor | MPU6050 at 0x68. Not used yet |
+| Motion sensor | MPU6050 at 0x68 by Freenove's papers. On this robot the chip gives 0x70 as its identity, where an MPU6050 gives 0x68: probably an MPU6500, not checked against its datasheet (read on 23 December 2026). Not used yet |
+| Ultrasonic sensor | HC-SR04: trigger on GPIO27, echo on GPIO22 (`ultrasonic.py`). Not used yet |
 | Cells | four 18650, unprotected, flat-top: two for the Pi (switch S1, "CTRL") and two for the servos (S2, "LOAD"); 7–8.4 V per pair |
 | Not published | servo model, torque and speed; camera field of view; weight |
 

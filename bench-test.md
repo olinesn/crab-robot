@@ -29,8 +29,71 @@ This needs only the Pi 5, the Xbox pad and your phones. Do it first. It tries th
   - On each phone: note the delay shown, switch to another app for a minute and come back, and add the page to the Home Screen.
   - Drive by pad for 3 minutes without touching the phone. If the phone locks, the video stops: set its auto-lock longer.
   - Run `check` once more with the pad on: under its name it says "answers when asked", and the camera reads "ov5647". If the pad doesn't answer, tell the session. The camera: on 22 December 2026 it read "none found" because its ribbon cable wasn't seated well, not because Freenove's setup was missing: shut the Pi down, unplug it, seat the cable again, and start the Pi. It only looks for a camera when it starts.
-  - The Pi's USB supply: a 3 A one was too weak for a moment just after the Pi started, twice on 22 December 2026 (about 2 s, then 6 s), and never later. The official one gives 5 A. `vcgencmd get_throttled` shows `0x0` if it has not happened since the last start.
+  - The Pi's USB supply: a 3 A one was too weak for a moment just after the Pi started, twice on 22 December 2026 (about 2 s, then 6 s), and never later. The official 5 A one, in use since 23 December 2026, was not: `0x0` 3 and 37 minutes after a start, with 5.16 and 5.15 V at the Pi. `vcgencmd get_throttled` shows `0x0` if it has not happened since the last start.
   - If a phone can't open the page at all, see "No shared Wi-Fi" in [software.md](software.md).
+
+## Before the legs: sensors, the service, the first servo
+
+Added on 23 December 2026, for the days before the legs go on. 1c to 1g need no cells; 1h to 1j do. The program is still not switched on for good: 1f starts it once and stops it again.
+
+**The Pi runs from its USB cable or from switch S1 (CTRL), never from both.**
+- Nobody has checked that this board allows both at once, and Freenove's tutorial doesn't say. The two do meet on the board: on USB alone, with no cells in, the reader sees 4.0 to 4.1 V where the Pi's cells belong.
+- **In this whole section the Pi stays on USB, S1 stays off, and the Pi's own pair of cells stays out.** Only the servos' pair goes in, from 1h.
+- To change over later: `sudo poweroff`, wait for the Pi's light to turn red, unplug the cable, and only then S1 on.
+
+**After Freenove's `servo.py` has run, run `python3 -m crab release`.** Their Ctrl+C lets go of the leg servos only: the head's two (channels 0 and 1) keep their signal, and pull to the middle whenever they next get power. (Read in their code, not tried.)
+
+- [ ] **1c. Freenove's code on the Pi, without its installer:**
+  - In the Pi's home folder. This fetches about 13 MB instead of 193 MB: it leaves out their ready-made Windows and Mac programs.
+    ```bash
+    git clone --depth 1 --filter=blob:none --sparse https://github.com/Freenove/Freenove_Big_Hexapod_Robot_Kit_for_Raspberry_Pi.git
+    ```
+    ```bash
+    git -C Freenove_Big_Hexapod_Robot_Kit_for_Raspberry_Pi sparse-checkout set Code
+    ```
+  - **Don't run `Code/setup.py`.** 1d needs nothing from it, and neither does their `servo.py`. It installs system packages and two libraries of theirs, switches SPI on, switches off the camera's automatic detection and writes a fixed camera line instead, all in `/boot/firmware/config.txt`. It keeps one backup, which a second run overwrites. Only their server needs what it installs.
+  - If it has to run one day: first `cp /boot/firmware/config.txt ~/config.txt.before-freenove`, and note which camera port is in use (it asks). Then restart, run `python3 -m crab check`, take a test picture, run `python3 -m pytest -q`, and compare the two files.
+- [ ] **1d. The ultrasonic sensor,** with Freenove's own program:
+  - **Shut the Pi down and unplug it before wiring.** Freenove warns that a mix-up of VCC, Trig, Echo and GND may burn the sensor out ([their wiring picture](https://docs.freenove.com/projects/fnk0052/en/latest/_images/Chapter2_41.png), section 2.5.5 of their tutorial).
+  - Go by the names, not by the position: the sensor's pins run Gnd, Echo, Trig, Vcc, and the board's run VCC, TRIG, ECHO, GND. The board's port has two rows. The sensor goes on the outer one, with those four names; the inner row is for I2C and stays empty.
+  - Check all four wires once more, then power the Pi. In `Freenove_Big_Hexapod_Robot_Kit_for_Raspberry_Pi/Code/Server`: `python3 ultrasonic.py`. It prints the distance twice a second; Ctrl+C ends it. (`python3 test.py Ultrasonic` does the same a hundred times a second.)
+  - Hold a book flat in front of it at 20, 50 and 100 cm, by tape measure. Pass: each within about 3 cm. That limit is ours: Freenove gives none. With nothing in front it reads up to 300, the most their program can show.
+- [ ] **1e. The iPhone on the pretend robot,** left over from step 1b: `python3 -m crab --sim` on the Pi, then `http://<the Pi's name>.local:8080` in Safari.
+  - Note the delay shown. Switch to another app for a minute and come back. Add the page to the Home Screen and open it from there.
+  - Drive by pad for 3 minutes without touching the phone. Does it lock? Note its Auto-Lock setting.
+- [ ] **1f. The robot program as a service,** with S2 off and no servo plugged in, so that nothing can move:
+  - `sudo systemctl start crab-robot`: start, not enable, so that it doesn't start by itself at the next boot.
+  - Switch the pad on and hold a stick fully forward, as still as you can, for 10 s. The robot stays "resting". Then `journalctl -u crab-robot -n 40`. Pass: "the pad answers when asked whether it is still there", and no "no news and no answer from the pad".
+  - Open `http://<the Pi's name>.local` (no `:8080`) on a phone. Pass: the video shows what the camera sees. Nobody has watched the real camera on a phone before.
+  - With the page open, press A once: the page shows only what happens while it is connected. Pass: it refuses to stand, because the servos' supply is off. Write down what the screen says about the cells.
+  - `sudo systemctl stop crab-robot`. Pass: `systemctl is-active crab-robot` says "inactive".
+- [ ] **1g. Freenove's client on a computer.** The calibration (step 5) needs it once the legs are on. The owner chooses and runs one of these; none has been tried yet:
+  - **With Python, on a Mac with an Apple chip:** their `setup_macos.py` can't work there: it pins PyQt5 5.15.2, which exists for Intel Macs only. PyQt5 5.15.11 exists for both. With `uv`, nothing is installed for good. Fetch their code on the Mac with the two commands of 1c. Then in `Code/Client`: `uv run --no-project --python 3.11 --with pyqt5==5.15.11 --with pillow --with numpy --with opencv-contrib-python-headless python Main.py`. (It has to be the "contrib" package: their client uses OpenCV's face part as it starts, and the plain one lacks it.)
+  - **Their ready-made `Application/mac/mac`:** 101 MB, not mentioned in their tutorial, and reported to be for Intel Macs (it then needs Apple's Rosetta).
+  - Pass for now: its window opens. It can only connect once their server runs on the Pi.
+- [ ] **1h. The servos' pair of cells, and steps 2 and 3 with it:**
+  - The kit has two separate holders of two cells, each with its own plug. Use one. Two freshly charged cells, each the way round that the holder's print shows. Before its plug goes into the board, measure across the holder, red probe on its plus: 7 to 8.4 V. About 0 V, or a minus sign, means a cell is the wrong way round.
+  - **First, without cells: S2 on, and `python3 -m crab check`.** Pass: "servo cells" still reads about 0.1 V while the Pi is on USB. The USB supply then doesn't reach the servos' side.
+  - S2 off, the holder's plug into the board, S2 on, `check` again. Pass: "servo cells" reads 7 to 8.4 V, and "Pi cells" is unchanged at about 4 V. Try the socket nearer to S2 first: a guess from Freenove's picture of the board. **If "servo cells" did not change, whatever "Pi cells" does:** S2 off, unplug the holder, and tell the session both readings before you try the other socket.
+  - Then steps 2 and 3 below, for this pair only.
+  - **With nothing running and still no servo plugged in,** measure between plus and minus of a free servo port, S2 on. A few volts instead of 0 means the servos' supply is on whenever S2 is, whatever the program does (open question 7 in [software.md](software.md)). A servo is then limp only because it gets no signal.
+- [ ] **1i. The first servo: one, loose, with nothing on it.** It waits for the owner's "go", with their hand at S2.
+  - The current code is on the Pi (see the notes before step 2 below). Run `python3 -m crab release` once, so that no old signal is left in the servo boards.
+  - S2 off. Plug the servo that will turn the head into channel 1 of the port block marked 0 to 7, each wire on the letter the board prints for it. Put a servo arm on it, so that you can see it turn, and keep it clear of everything.
+  - Log in to the Pi first, then type the command there. **The "go" comes before S2 goes on:** the servo may have power from that moment (1h measures it). Then S2 on, and `python3 -m crab joint head.pan 0`. Pass: it turns to one position, holds it when you push the arm gently, and stays quiet.
+  - Ctrl+C, once. Pass: the arm turns freely.
+  - Then `joint head.pan 45` and `joint head.pan -45`. Pass: the same amount to each side, so 0 is the middle of its travel.
+  - If it hums, gets hot or jerks: S2 off.
+  - **"Not moving: ..."** is a safety check. Don't get around it: stop, and tell the session what it says.
+- [ ] **1j. The head, without the legs, and step 7:**
+  - Freenove fits the head after the legs, but it sits on a servo arm at the front of the body, where the legs aren't in the way (judged from their pictures, not tried).
+  - **Before you touch the camera's ribbon cable or any plug:** `sudo poweroff`, unplug the USB cable, S2 off. Check that the ribbon is well seated before the Pi starts again.
+  - Plug the second head servo, the one that will tilt the head, into channel 0, beside the first on channel 1. S2 is off for that.
+  - Each head servo has to be at its middle when its part goes on. Freenove's `servo.py` does that for all servos at once; ours does one at a time: `joint head.tilt 0` while the face goes on, `joint head.pan 0` while the head goes on the body. Each waits for a "go", given before S2 goes on.
+  - Then step 7 below. Watch the ribbon and the sensor's wires as the head goes to its ends: if one pulls tight, S2 off, and give it more slack or a smaller `limits` entry.
+  - Last, one test picture with the camera in the head.
+
+**The first time the Pi runs from S1,** at the latest with step 4: `vcgencmd get_throttled` just after it has started, and again after 10 minutes. `0x0` means its supply was never too weak. Freenove gives no limit for the board's 5 V.
 
 ## On the Pi: robot on a box, feet in the air
 
@@ -46,7 +109,7 @@ The kit is built, tested and calibrated with Freenove's tutorial. `setup_pi.sh` 
 - [ ] **2. What is connected:**
   - `python3 -m crab check`. It moves nothing.
   - Pass: both servo boards and the battery reader "found"; I2C speed 400 kHz; the camera named; the pad listed if it is paired and on, with "answers when asked" under it.
-  - Note which connection board the kit has, V1.0 or V2.0 (Freenove's README shows a picture of each). Their code treats both the same for the servos, the cells, servo power and the buzzer. Only the LED strip differs, and this program doesn't use it.
+  - Note which connection board the kit has, V1.0 or V2.0 (Freenove's README shows a picture of each). It is the small black board that joins the Pi to the big one: V1.0 has 8 pairs of holes for the Pi's pins, V2.0 has 10, counted on their pictures. Their code treats both the same for the servos, the cells, servo power and the buzzer. Only the LED strip differs, and this program doesn't use it.
 - [ ] **3. Which battery reading is which:**
   - `check` shows both pairs, each 7 to 8.4 V on charged cells.
   - Switch S2 (LOAD) off and run it again. Pass: "servo cells" now reads "absent", "Pi cells" is unchanged.
@@ -131,6 +194,13 @@ Clear two metres of floor. Start at speed 1.
 | 1b | Seconds to stop after the pad is switched off; any hesitation in 30 s of steady stick? | Switched off: Linux noticed at once. Batteries pulled out: standing still after 1.95 s. Hesitation: yes at first (it walked for only 28% of a 37 s push). None since the program asks the pad: 175 s of driving without a break, and later a 40.6 s push. The pad said nothing for 38.3 s of that push, and the walk never slowed (159.1 mm/s in all 390 state messages, counted from 1.5 s after the push began). Walked out of range with the stick rolling: standing still 1.9 s after the pad's last word, while Linux took 7.6 s to notice. Back in range with the stick held, the walk went on within about 0.1 s. Since olinesn/crab-robot#23 it waits, tried the same evening: the pad was lost and back for 0.2 s, then lost for good and back after 18 s with the stick rolling. It stood still for all 59 s, and walked on the first push after the stick was let go for half a second. |
 | 1b | Delay shown on each phone (ms); reconnect after switching apps? | Galaxy Z Fold 7 with Brave: 5 to 14 ms; reconnects by itself, also after the screen went dark. iPhone: not tried yet. |
 | 1b | Does the phone lock while you drive by pad? | Yes: the Galaxy dimmed, then went dark after about 3 minutes. Set its screen timeout to 10 minutes. |
+| 1b | The Pi's supply: `vcgencmd get_throttled`, and the volts | Official 5 A USB supply, 23 December 2026: `0x0` 3 and 37 minutes after a start, 5.16 and 5.15 V. From S1: not tried yet. |
+| 1d | Ultrasonic sensor: shown at 20, 50 and 100 cm | |
+| 1e | iPhone: delay (ms), back after another app, Home Screen, does it lock? | |
+| 1f | As a service: does the pad answer? What does the screen say about the cells? Video on a phone? | |
+| 1g | Freenove's client: which way, and does its window open? | |
+| 1h | Servo cells with S2 on and no cells in; volts at a free servo port with nothing running | |
+| 1i | First servo: holds, limp after Ctrl+C, same amount to each side? | |
 | 2 | Connection board V1.0 or V2.0 | |
 | 3 | Battery channels as in the robot file, or swapped? | |
 | 6 | Rest height (mm) | |
