@@ -1,6 +1,6 @@
 # Tilt and distance on the screen: the kit's two sensors
 
-A design, asked for by the owner on 23 December 2026 as the first step of feature 4 in [roadmap.md](roadmap.md) ("Feeling what the robot feels"). **Part 1 is built: pretend readings travel the whole way to the screen. No real sensor is read yet.** The owner made its four choices the same day; each is marked where it applies. The build's parts are at the end, each written as the brief for a fresh session.
+A design, asked for by the owner on 23 December 2026 as the first step of feature 4 in [roadmap.md](roadmap.md) ("Feeling what the robot feels"). **Part 1 is built: pretend readings travel the whole way to the screen. No real sensor is read yet.** The ultrasonic sensor's driver (part 3) is written and tested against a stand-in. The owner made its four choices the same day; each is marked where it applies. The build's parts are at the end, each written as the brief for a fresh session.
 
 Other files: [design.md](design.md) (how the robot is driven) · [software.md](software.md) (the code and the messages) · [bench-test.md](bench-test.md) (the bench steps)
 
@@ -139,6 +139,7 @@ While a read is blocked, the loop does nothing else: no button is carried out an
 ### The ultrasonic sensor (HC-SR04: trigger on GPIO27, echo on GPIO22)
 
 - **Through the kernel's GPIO interface** (libgpiod, the package `python3-libgpiod`, version 2; the Pi has 2.2.1). It gives the time of each edge on the echo pin as the kernel saw it, so the distance doesn't depend on when Python gets to run.
+- **It refuses the pins of servo power, the buzzer and the I2C bus,** whatever `local.toml` says. A trigger pin rests low, and low on GPIO4 switches the servos on.
 - **It needs version 2 of that library,** which Debian Trixie has. Bookworm has 1.6, with another interface: there `check` says so and the line reads `–`. `setup_pi.sh` installs the package. The tests use a stand-in for it and never import it, so they run everywhere.
 - **Every fifth update, a ping:** the trigger pin is raised, held for at least 10 µs by the clock, and lowered. Python's two calls alone left it high for as little as 6.7 µs when tried. Ten pings a second leaves the 60 ms between pings that the sensor asks for.
 - **From the second update after a ping, a look:** have new edges arrived? A rising and a falling edge give the echo's length: 58 µs per centimetre. An echo from 3 m is over 17 ms after the ping, so nothing is missed by not looking sooner, and the loop makes fewer calls.
@@ -180,11 +181,12 @@ Chosen once, for the screen and for a later policy. They go into the robot file,
 
 ```
 {"imu":   None, or {"t": seconds, "accel": (x, y, z), "gyro": (x, y, z), "temp_c": 31.2, "raw": (ax, ay, az, t, gx, gy, gz)},
- "range": None, or {"t": seconds, "state": "ok" or "no_echo", "cm": 43.2 or None}}
+ "range": None, or {"t": seconds, "state": "ok" or "no_echo", "cm": 43.2 or None, "raw": (ping, echo up, echo down)}}
 ```
 
 - A key is left out when its sensor is switched off, and is `None` when it is on but has no reading.
 - **A sensor slower than the loop gives its newest reading again until it has another.** The same `t` is the same reading, and counts once.
+- **`raw` of a distance** is three times in nanoseconds: the ping, and the two edges of the echo line. A recording keeps them, so it can be put through the driver again, and shows how long the echo lasts when nothing answers.
 - The controller keeps the latest in `controller.feedback`. That is where a policy will read it, 50 times a second. Servos that report back will add their own key later.
 
 The state message gains one entry:
@@ -232,6 +234,8 @@ show_nearest_s = 1.0       # the screen shows the nearest distance heard in this
 time_loop = false          # true: the loop times itself and logs one line a minute
 ```
 
+**Pins the ultrasonic driver refuses,** whatever `local.toml` says: GPIO2 and GPIO3 (the I2C bus), GPIO4 (servo power) and GPIO17 (the buzzer). It then claims no pin and says which one and why (`CannotStart`). Any other pin is allowed, an unused one too, which the "no reading" bench check needs.
+
 ## Checked on the real board this week, with no legs
 
 The Pi sits on the robot's board; the legs are not on. A loose board can prove that a reading is right and how long it takes. It can't give the level offset of the finished body, nor show how the readings behave while servos shake the board.
@@ -278,7 +282,9 @@ The Pi sits on the robot's board; the legs are not on. A loose board can prove t
 | Tilt against a known angle | tape the board and a phone to the same stiff sheet (a clipboard, a book). Read the phone's own level and the app, at level and at about 10°, 20° and 30° each way, nose and side | within 2° of the phone after taking off the level reading |
 | Distance against a tape measure | a flat book or box, square to the sensor, at 10, 20, 50, 100 and 200 cm | within 1 cm or 3 %, whichever is more. Out of 100 pings at each distance: how many gave no echo, and how many were off by more than 2 cm |
 | A thing it hears poorly | the sensor as it stood on 23 December 2026, facing the thing about 118 cm away; then open space | the share of pings that hear it; the screen holds about 118 cm instead of flickering; open space reads `ahead no echo` |
-| The recordings | `python3 -m crab sense --record` during the tilt and distance checks, with the angles and distances typed in as it goes | `mpu_on_a_pi.json` and `ranger_on_a_pi.json` are committed under `code/tests/data/`, each with a test that reads it |
+| The recordings | the tilt: `python3 -m crab sense --record` during its checks, with the angles typed in as it goes. The distance: `python3 bench/ranger_bench.py`, see below | `mpu_on_a_pi.json` and `ranger_on_a_pi.json` are committed under `code/tests/data/`, each with a test that reads it |
+
+**The distance recording is written by part 3's bench script,** [code/bench/ranger_bench.py](code/bench/ranger_bench.py), not by `sense --record`. The script's first lines say how to use it and what the file looks like. It takes its readings from the real driver, keeps each one whole with its `raw` times, and sorts them by tape distance. So pings with no answer at all are counted too. The test that reads the file puts the recorded edge times back through the same driver.
 
 **After the legs are on** (the bench sitting adds these to its checklist; they are not this design's to run):
 

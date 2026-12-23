@@ -16,10 +16,12 @@
 | `server.py` | web server: the app's files, the WebSocket, the video, the PIN |
 | `camera.py` | Pi camera → JPEG stream. The camera runs only while someone is watching |
 | `hardware/pi.py` | the kit's board: servo drivers, battery reader, servo power switch, buzzer |
-| `hardware/sensors.py` | a slot for each of the robot's own sensors, and the rule that leaves one in trouble alone. **Both slots are empty so far:** the sensors' own code comes next ([sensors.md](sensors.md)) |
+| `hardware/sensors.py` | a slot for each of the robot's own sensors, and the rule that leaves one in trouble alone. **The motion sensor's slot is empty so far:** its own code comes next ([sensors.md](sensors.md)) |
+| `hardware/ranger.py` | the ultrasonic sensor on the head: a ping every fifth update, and the echo's length from the times the kernel noted. It never waits for an echo. Not yet tried on the real sensor |
 | `hardware/sim.py` | a pretend body, for running everything with no robot |
 | `watchdog.py` | tells systemd the loop is alive |
 | `../bench/hang_bus.py` | not part of the program: hangs the real bus for a few seconds, for bench step 1k |
+| `../bench/ranger_bench.py` | not part of the program: the ultrasonic sensor's bench checks, which also make its recording. It does nothing until two multimeter readings are safe |
 | `__main__.py` | the command line: run, and the bench commands |
 
 **Phone: [code/web/](code/web/)**, served by the Pi. `app.js` keeps the connection and draws the screen; `intent.js` turns thumbs, keys and a pad into the intent; plus `index.html` and `style.css`. No build step, no outside packages.
@@ -119,7 +121,7 @@ sign = -1              # if the head turns the wrong way (bench step 7)
 rest_height_mm = 0     # 0 with a calibration made on the sheet; bench step 6 says when
 
 [sensors.imu]
-enabled = true         # the tilt on the screen. [sensors.range] is the distance ahead. Neither can be read yet
+enabled = true         # the tilt on the screen. [sensors.range] is the distance ahead. The tilt can't be read yet
 
 [control]
 time_loop = true       # the log then says once a minute how long the 50 Hz loop's updates take
@@ -184,8 +186,10 @@ CI runs that script on Debian Bookworm and Trixie too.
 | `test_hardware_pi.py` | the board driver against stand-ins that behave like the real chips, register by register |
 | `test_stop_in_time.py`, `test_stop_in_time_properties.py` | that servo power goes off in time when the I2C bus hangs or a board falls silent, in every mode and in `pose` and `joint`, whenever it starts; and that trouble that passes doesn't drop the robot |
 | `test_power_stays_off.py` | that no servo pulls after the program has ended with a board it could not reach, and that a normal end leaves servo power as it was |
+| `test_ranger.py`, `test_ranger_properties.py` | the ultrasonic sensor's driver against a stand-in for the sensor and for the GPIO library: distances, "no echo", a wire off, an echo line that hangs, when it pings, and which pins it never touches |
 | `test_sensors.py`, `test_sensors_properties.py`, `test_sensors_on_a_sick_bus.py`, `test_sense.py` | with stand-in sensors: whatever a sensor does, the servos are sent the same angles; when one is left alone and for how long; that servo power still goes off in time; the `sense` entry; the loop's timing of itself; the `sense` and `check` commands |
 | `test_bench_hang_bus.py` | the script that hangs the robot's real bus (bench step 1k): that it lets go of the line however it ends |
+| `test_bench_ranger.py` | the ultrasonic sensor's bench script: which multimeter readings it calls safe, that it pings nothing before them, and that its recording can be put through the driver again |
 | `test_gamepad.py`, `test_padlink.py`, `test_camera.py`, `test_server.py` | the pad reader (with 37 s recorded from a real pad), asking a pad whether it is still there, the camera, and the server over real HTTP and WebSocket on this computer |
 | `test_model.py`, `test_cli.py`, `test_pi_files.py` | the robot file, the command line (including one run of the whole program), the Pi setup files, and the update script: copying to a folder on this computer, and to a pretend Pi whose program it must not restart unasked |
 | `tests/js/`, `test_app_js.py` | the phone app in a stand-in browser, and the app against the robot's real messages in both directions |
