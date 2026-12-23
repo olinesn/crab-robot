@@ -308,7 +308,7 @@ test("battery trouble, faults and a leg at its limit each get a banner", async (
   assert.match(banner.textContent, /Pi's cells are flat/);
 
   page.socket.say(stateMessage({ battery: battery("absent") }));
-  assert.equal(page.el("servoV").textContent, "servos off");
+  assert.equal(page.el("servoV").textContent, "servos: no cells");
 
   page.socket.say(stateMessage({ battery: battery("absent", "absent") }));       // a Pi on USB power
   assert.equal(page.el("piV").textContent, "Pi: no cells", "not \"Pi off\": it is what sent this message");
@@ -337,7 +337,7 @@ test("cells that can't be read get a banner that says what the robot will do abo
   assert.deepEqual(chipNow(), ["battery unread", "chip off"]);
 
   page.socket.say(stateMessage({ mode: "active", battery: null, unread: "sit" }));
-  assert.equal(banner.textContent, "Can't read the cells' voltage, or LOAD is off. The robot sits down if this goes on.");
+  assert.equal(banner.textContent, "Can't read the cells' voltage, or the servos' cells came unplugged. The robot sits down if this goes on.");
   assert.equal(banner.classList.contains("warn"), false, "red, not amber");
   assert.deepEqual(chipNow(), ["battery unread", "chip bad"]);
 

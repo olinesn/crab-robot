@@ -607,3 +607,23 @@ def test_without_its_web_library_the_program_ends_and_says_so(tmp_path):
                                "'--no-camera']; from crab.__main__ import main; sys.exit(main())"],
         cwd=installed(tmp_path / "crab-robot"), capture_output=True, text=True, timeout=10)
     assert ended.returncode != 0 and "aiohttp" in ended.stderr
+
+
+@pytest.mark.parametrize("command", [["pose", "stand"], ["joint", "RF.femur", "20"]], ids=["pose", "joint"])
+def test_pose_and_joint_say_that_they_cannot_see_switch_s2_before_the_servos_get_power(monkeypatch, capsys, command):
+    """The battery reader sits ahead of the switch. With S2 off they hold nothing, and as it comes on every
+    servo jumps."""
+    body, said_before = Holding(monkeypatch, GOOD_CELLS), []
+    monkeypatch.setattr(body, "set_servo_power", lambda on: said_before.append(capsys.readouterr().out))
+    assert body.run(command) == 0
+    assert "can't see switch S2" in said_before[0] and "Ctrl+C" in said_before[0]
+
+
+def test_nothing_claims_to_see_switch_s2(monkeypatch, capsys):
+    body = Holding(monkeypatch, (0.1, 8.0))
+    assert body.run(["pose", "stand"]) == 1
+    said = capsys.readouterr().out
+    assert "holder plugged in" in said and "LOAD switch on" not in said
+    for page in ("app.js", "index.html"):
+        text = (Path(cli.__file__).parents[1] / "web" / page).read_text()
+        assert "LOAD switch on" not in text and "LOAD is off" not in text

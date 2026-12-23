@@ -152,7 +152,7 @@ class RobotModel:
         return r * math.cos(leg.angle), r * math.sin(leg.angle)
 
     def battery_state(self, volts, pi=False):
-        """A two-cell set's voltage -> "ok", "low", "flat", or "absent" (switched off or missing).
+        """A two-cell set's voltage -> "ok", "low", "flat", or "absent" (missing).
         The Pi's set (pi=True) has its own limit for "absent": without cells it reads its USB supply."""
         b = self.battery
         if volts < b["pi_absent_v" if pi else "absent_v"]:

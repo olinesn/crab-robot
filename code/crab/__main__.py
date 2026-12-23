@@ -431,8 +431,10 @@ def _hold_until_told(hw, model, angles):
         print(f"Servo cells {volts[0]:.1f} V ({state}), Pi cells {volts[1]:.1f} V.")
         if enforce and state in ("flat", "absent"):
             print("Not moving: the servo cells are flat." if state == "flat" else
-                  "Not moving: the servo supply reads as off. Is the LOAD switch on?")
+                  "Not moving: the servo cells read as missing. Is their holder plugged in?")
             return 1
+    print("This can't see switch S2 (LOAD): it has to be on already. If it is off, now or later, press Ctrl+C\n"
+          "before you switch it on. Otherwise every servo jumps to its place at once.")
     hw.set_servo_power(True)
     sent = {}
     for channel, angle in angles.items():       # one more servo at a time: spreads the current surge
