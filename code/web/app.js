@@ -265,7 +265,7 @@ function render() {
   if (!s) {
     banner = attempts > 1 ? "No link to the robot. It stops walking by itself. Trying again." : "";
   } else if (s.fault) {
-    banner = `Fault: ${s.fault}. Servos are off. Stand up to clear it.`;
+    banner = `Fault: ${s.fault}. Servos are off. Stand up to clear it. Switch S2 off before you restart the Pi.`;
   } else if (s.unread) {
     warn = s.unread === "warn";
     banner = "Can't read the cells' voltage" + (warn ? ", so nothing warns you when they run low."

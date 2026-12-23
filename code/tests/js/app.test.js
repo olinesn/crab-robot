@@ -319,6 +319,7 @@ test("battery trouble, faults and a leg at its limit each get a banner", async (
 
   page.socket.say(stateMessage({ fault: "OSError(121, 'Remote I/O error')" }));
   assert.match(banner.textContent, /^Fault: OSError\(121.*Servos are off/);
+  assert.match(banner.textContent, /S2 off before you restart the Pi/, "a restart switches servo power back on");
 
   page.socket.say(stateMessage({ mode: "active", fits: false }));
   assert.equal(banner.textContent, "A leg is at the end of its reach.");

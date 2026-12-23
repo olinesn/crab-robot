@@ -627,3 +627,4 @@ def test_nothing_claims_to_see_switch_s2(monkeypatch, capsys):
     for page in ("app.js", "index.html"):
         text = (Path(cli.__file__).parents[1] / "web" / page).read_text()
         assert "LOAD switch on" not in text and "LOAD is off" not in text
+    assert "press STOP before you switch it on" in " ".join(text.split()), "the page's help has the rule"
