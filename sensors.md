@@ -98,21 +98,22 @@ This is a change to the loop's timing, so it went to the steward for the coordin
 
 Reading the motion sensor does add one way to lose the bus that the robot doesn't have today: a chip that is cut off in the middle of a read can keep the data line held low, and then nothing on the bus gets through, the servo boards included. Nothing reads this chip today. Servo noise on the bus makes that more likely, and only the built robot can show how likely.
 
-While a read is blocked, the loop does nothing else: no button is carried out and no rule is applied. On this Pi a blocked I2C message waits **1 s**, the kernel's default (read in its source; not measured). The program sets no time-out of its own today. So, with one blocked sensor read:
+While a read is blocked, the loop does nothing else: no button is carried out and no rule is applied. On this Pi a blocked I2C message waits **1 s**, the kernel's default (read in its source; not measured). The program sets no time-out of its own today. So one blocked sensor read adds this to every rule in [design.md](design.md):
 
-| Rule ([design.md](design.md)) | Promised | With one blocked read today (1 s) | With the bus fix: planned, not merged or measured (about 50 ms; 0.3 s at worst) |
+| Rule | Promised | Today, one blocked read adds | With the bus fix, one blocked read adds |
 |---|---|---|---|
-| STOP (B, the screen, Esc) | the next update, 20 ms | up to about 1 s | up to about 70 ms; about 0.3 s at worst |
-| The driver's messages stop | 0.5 s | up to about 1.5 s | about 0.55 s; 0.8 s at worst |
-| A pad paired to the Pi is gone | 1.5 s | up to about 2.5 s | about 1.55 s; 1.8 s at worst |
-| A servo board stops answering | 0.5 s | up to about 1.5 s | within 0.5 s at about 50 ms per call: the fix cuts servo power 0.25 s after the first failed servo update, once two have failed, and no sensor is read while servo messages fail. At 0.3 s per call two failed updates alone take longer than 0.5 s: that case is the fix's own to settle, and has been put to its session |
-| Cells low, flat or unread | a few seconds | 1 s more | 50 ms more; 0.3 s at worst |
-| Nobody touches anything | 2 min | 1 s more | 50 ms more; 0.3 s at worst |
+| STOP (B, the screen, Esc) | the next update, 20 ms | up to 1 s | about 50 ms; up to 0.3 s at worst |
+| The driver's messages stop | 0.5 s | up to 1 s | the same |
+| A pad paired to the Pi is gone | 1.5 s | up to 1 s | the same |
+| A servo board stops answering | 0.5 s | nothing: no sensor is read in an update whose servo message failed | nothing |
+| Cells low, flat or unread | a few seconds | up to 1 s | the same |
+| Nobody touches anything | 2 min | up to 1 s | the same |
 
-- **Today none of these fit their promise,** STOP least of all. Switch S2 always works.
-- **What bounds it:** a shorter time-out for the whole bus. That changes how the servo boards' messages fail, so it is a change to a stop rule with its own table, and it has its own session since 23 December 2026 (see ["Found on the way"](#found-on-the-way)). The owner agreed to its rule the same day: a time-out of 20 ms for the whole bus, whichever program opened it. One I2C call can then hold the loop for about 50 ms (the time-out plus the bus controller's reset), or about 0.3 s in the worst case its code allows, when the controller tries to free a stuck data line. These figures are that session's plan, read from the kernel's source: on 23 December 2026 the fix had no pull request yet, and nothing of it was measured. So even with the fix, a STOP can wait about 0.3 s in the worst case, against a promise of 20 ms; whether that is acceptable belongs to that fix's own table.
+- **Today a blocked read breaks STOP's promise by itself.** Switch S2 always works.
+- **What bounds it:** a shorter time-out for the whole bus. That changes how the servo boards' messages fail, so it is a change to a stop rule with its own table, and it has its own session since 23 December 2026 (see ["Found on the way"](#found-on-the-way)). The owner agreed to its rule the same day: a time-out of 20 ms for the whole bus, whichever program opened it. One I2C call can then hold the loop for about 50 ms (the time-out plus the bus controller's reset), or about 0.3 s in the worst case its code allows, when the controller tries to free a stuck data line.
+- **The fix's own times are in its own table, not here.** By its plan of 23 December 2026, in a hung bus STOP, a lost pad and the cell rules act within 0.1 s (0.6 s in that worst case), and servo power is off within 0.5 s (1.3 s in that worst case). Those times come from the program's code against a stand-in bus on a simulated clock: the fix had no pull request yet, and nothing of it was measured on the Pi. What a sensor read adds comes on top of them, once per hang.
 - **Until that fix is in, the motion sensor is not switched on in a robot that stands.** This week's checks run on a pretend body with servo switch S2 off, where a blocked read delays nothing that matters.
-- **How often it can happen:** once per hang, then 30 s of rest; three times at most in one run of the program.
+- **How often it can happen:** once per hang, then 30 s of rest; three times at most in one run of the program. In a hang that also stops the servo messages of a robot that is up, the sensor is not read at all.
 - **The ultrasonic sensor is not on the I2C bus** and has no call that can block this way.
 
 ## How each sensor is read
@@ -346,7 +347,7 @@ For every part: read `CLAUDE.md` first. Tests through the rig lock on the owner'
 
 - **Starts from:** part 1's branch.
 - **Goal:** the real distance on the screen, from calls that never wait.
-- **Files:** `code/crab/hardware/ranger.py`, new; its name in its slot; `python3-libgpiod` in `setup_pi.sh`; tests with a stand-in for the pins.
+- **Files:** `code/crab/hardware/ranger.py`, new; its name in its slot; `python3-libgpiod` in `setup_pi.sh`; tests with a stand-in for the pins; and in `roadmap.md`, the open-code table's line for trying the ultrasonic sensor, which names gpiozero today and should name `python3 -m crab check` on libgpiod.
 - **Tests:** the ultrasonic sensor's row above; `close()` frees the pins.
 - **Bench check:** its rows of the hands-off batch (the chips answer, no reading, the loop lines with this sensor on), then its rows of the owner's visit.
 - **Done:** tests green, the bench rows have their numbers, and `ranger_on_a_pi.json` is committed with the test that reads it.

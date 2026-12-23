@@ -137,7 +137,7 @@ This program is (Apache-2.0), and so are the libraries it uses (licences read on
 |---|---|---|
 | Holding the servos while the legs go on | `servo.py` | `python3 -m crab pose assembly` sends the same angles to all 20 servos (compared on 23 December 2026). Not yet tried on the robot |
 | **Calibration** | their server, their client and the `point.txt` file they write | **None yet.** This program can only take their file over. It needs a calibration step of its own, to be designed |
-| Trying the ultrasonic sensor | `ultrasonic.py` | the sensor code designed in [sensors.md](sensors.md): `python3 -m crab check`, on the kernel's own GPIO library (libgpiod, LGPL-2.1-or-later, used as the system's package). Not built yet |
+| Trying the ultrasonic sensor | `ultrasonic.py` | the sensor code being designed, on gpiozero |
 | Telling a fault in the robot from a fault in this code | their server | none needed: the robot runs without it |
 
 - The Pi's own start-up firmware is closed. It comes with the board and can't be replaced.
