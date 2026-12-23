@@ -16,6 +16,8 @@ import errno
 import glob
 import time
 
+from . import CannotStart
+
 US_PER_CM = 58.0            # echo per centimetre of distance, by the datasheet: sound at about 343 m/s, 20 C
 TRIGGER_S = 10e-6           # the sensor asks for a pulse at least this long
 FIRST_LOOK = 2              # look for the echo from this many calls after a ping
@@ -33,11 +35,6 @@ TOO_OLD = ("the Pi's GPIO library is version 1, and this needs version 2: python
            "from Debian Trixie on")
 
 
-def _cannot_start(why):
-    from .sensors import CannotStart        # here, because sensors.py imports this file
-    return CannotStart(why)
-
-
 class Ranger:
     """See sensors.py for what the container expects of it."""
 
@@ -46,10 +43,10 @@ class Ranger:
         are on, which on Linux time.monotonic is."""
         trigger, echo = (_pin(settings, name) for name in ("trigger_pin", "echo_pin"))
         if trigger == echo:
-            raise _cannot_start(f"trigger_pin and echo_pin are both {echo}")
+            raise CannotStart(f"trigger_pin and echo_pin are both {echo}")
         self._every, self._max_cm = settings.get("every_updates", 5), settings.get("max_cm", 300)
         if type(self._every) is not int or self._every < 1:
-            raise _cannot_start(f"every_updates = {self._every!r} is not a number of updates")
+            raise CannotStart(f"every_updates = {self._every!r} is not a number of updates")
         self._clock = clock
         self._calls = 0
         self._reading = None
@@ -131,7 +128,6 @@ class Ranger:
     @staticmethod
     def check(settings, bus=None, clock=time.monotonic, sleep=time.sleep):
         """Ping for a second, at the control loop's pace. -> what came back, as lines."""
-        from .sensors import CannotStart
         try:
             ranger = Ranger(settings, bus, clock)
         except CannotStart as e:
@@ -170,9 +166,9 @@ class Ranger:
 def _pin(settings, name):
     pin = settings.get(name)
     if type(pin) is not int or pin < 0:
-        raise _cannot_start(f"{name} = {pin!r} is not a GPIO number")
+        raise CannotStart(f"{name} = {pin!r} is not a GPIO number")
     if pin in NOT_OURS:
-        raise _cannot_start(f"{name} = {pin} is the pin of {NOT_OURS[pin]}, so it is not touched")
+        raise CannotStart(f"{name} = {pin} is the pin of {NOT_OURS[pin]}, so it is not touched")
     return pin
 
 
@@ -183,21 +179,21 @@ def _gpiod_pins(trigger, echo):
     try:
         import gpiod
     except ImportError as e:
-        raise _cannot_start("the Pi's GPIO library is missing: sudo apt install python3-libgpiod") from e
+        raise CannotStart("the Pi's GPIO library is missing: sudo apt install python3-libgpiod") from e
     if not hasattr(gpiod, "request_lines"):
-        raise _cannot_start(TOO_OLD)
+        raise CannotStart(TOO_OLD)
     from gpiod.line import Clock, Direction, Edge, Value
     try:
         request = gpiod.request_lines(_header_chip(gpiod), consumer="crab", config={
             trigger: gpiod.LineSettings(direction=Direction.OUTPUT, output_value=Value.INACTIVE),
             echo: gpiod.LineSettings(direction=Direction.INPUT, edge_detection=Edge.BOTH, event_clock=Clock.MONOTONIC)})
     except PermissionError as e:
-        raise _cannot_start("no permission to reach the pins: add yourself to the gpio group (setup_pi.sh does) "
+        raise CannotStart("no permission to reach the pins: add yourself to the gpio group (setup_pi.sh does) "
                             "and log in again") from e
     except OSError as e:
         if e.errno != errno.EBUSY:
             raise
-        raise _cannot_start(f"GPIO{trigger} or GPIO{echo} is held by another program") from e
+        raise CannotStart(f"GPIO{trigger} or GPIO{echo} is held by another program") from e
     return _Pins(request, trigger, echo, Value)
 
 

@@ -7,9 +7,9 @@ import types
 
 import pytest
 
-from crab.hardware import ranger, sensors
+from crab.hardware import CannotStart, ranger, sensors
 from crab.hardware.ranger import Ranger
-from crab.hardware.sensors import CannotStart, Sensors
+from crab.hardware.sensors import Sensors
 from helpers import DT, Bench, Clock
 
 SETTINGS = {"enabled": True, "trigger_pin": 27, "echo_pin": 22, "max_cm": 300, "every_updates": 5}
