@@ -210,11 +210,16 @@ def hands_off():
         print(f"{name}: {row['line']}\n    phone: {row['seen']}")
 
 
+def is_safe(r1, r2):
+    return R1_OHM[0] <= r1 <= R1_OHM[1] and 0 < r2 <= MOST_R2_OVER_R1 * r1
+
+
 def meter(r1, r2):
-    """Keep the readings, and say whether the echo pin is safe by them."""
+    """Keep the readings, and say whether the echo pin is safe by them. The verdict isn't kept: ready() works
+    it out again, by the limits of that day."""
     volts = 5.0 * r2 / (r1 + r2) if r1 > 0 and r2 > 0 else 5.0
-    safe = R1_OHM[0] <= r1 <= R1_OHM[1] and 0 < r2 <= MOST_R2_OVER_R1 * r1
-    METER.write_text(json.dumps({"r1_ohm": r1, "r2_ohm": r2, "safe": safe}) + "\n")
+    safe = is_safe(r1, r2)
+    METER.write_text(json.dumps({"r1_ohm": r1, "r2_ohm": r2}) + "\n")
     print(f"R1 {r1:g} ohm, R2 {r2:g} ohm: by these the Pi's pin gets {volts:.2f} V. "
           + ("Safe: plug the sensor in, with the Pi off and unplugged." if safe else
              "NOT shown to be safe. Leave the sensor unplugged; it needs a divider, or the owner's decision."))
@@ -224,7 +229,8 @@ def meter(r1, r2):
 def ready():
     if HERE.name == "crab-robot":
         return "this is the robot's own folder. Run it from the second one, ~/crab-sensors"
-    if not METER.exists() or not json.loads(METER.read_text())["safe"]:
+    readings = json.loads(METER.read_text()) if METER.exists() else None
+    if readings is None or not is_safe(readings["r1_ohm"], readings["r2_ohm"]):
         return "first the two multimeter readings: python3 bench/ranger_bench.py meter <R1> <R2>"
     if subprocess.run(["systemctl", "is-active", "--quiet", "crab-robot"]).returncode == 0:
         return "the robot program is running. Stopping it may need the owner's go (CLAUDE.md)"

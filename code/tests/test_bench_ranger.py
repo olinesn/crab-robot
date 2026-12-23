@@ -49,6 +49,14 @@ def test_only_a_divider_that_keeps_the_pin_under_3v3_is_safe(r1, r2, safe):
     assert (ranger_bench.ready() is None) is safe, "and the other commands go by it"
 
 
+def test_the_stored_readings_are_judged_again_and_no_stored_verdict_is_believed():
+    """The limits have changed once, so a file from an older script may call safe what isn't."""
+    ranger_bench.METER.write_text('{"r1_ohm": 5e6, "r2_ohm": 1e6, "safe": true}')
+    assert "multimeter" in ranger_bench.ready()
+    ranger_bench.METER.write_text('{"r1_ohm": 1000, "r2_ohm": 1800, "safe": false}')
+    assert ranger_bench.ready() is None
+
+
 @pytest.mark.parametrize("words", [["hands-off"], ["distance", "50"], ["poorly", "118"], ["open"]])
 @pytest.mark.parametrize("trouble", ["no meter", "robot's folder", "running", "S2 on"])
 def test_no_ping_until_everything_is_as_it_should_be(words, trouble, monkeypatch, folder, capsys):
