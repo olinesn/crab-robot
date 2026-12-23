@@ -315,7 +315,7 @@ The loop runs 50 times a second and never waits for a sensor. One busy Python th
 lidar ──USB──┐                    ┌─ a recording, on request (every reading, with its time)
              ├─ crab.eyes ────────┤
 grid ──USB───┘  (second program)  └─ one small picture, 10 times a second ──> the web server ──> the page
-                                       (a local socket; about 1 kB)            (adds it to the state message)
+                                       (one small file, replaced whole)        (reads it as it builds each state message)
 
 camera ──ribbon── the robot program's camera thread, as today ──> /video.mjpg
 ```
@@ -324,13 +324,17 @@ camera ──ribbon── the robot program's camera thread, as today ──> /v
 - **The picture for the phone is made from that:** the grid's 64 squares, and a ring of 120 steps of 3° with the nearest point in each over the last three turns. About 1 kB, ten times a second.
 - **It reaches the page through the web server, not through the loop.** The server already adds the pad's and the camera's state to each state message from its own thread. It adds a `see` entry the same way. The controller never touches it.
 - **This differs from [sensors.md](sensors.md) on purpose.** Tilt and distance go through `read_feedback()` and the controller, because a walking policy will read them 50 times a second. Nothing reads these pictures in the loop yet. When something does, the loop reads the newest one from memory the two programs share, with no call that can wait: a design of its own.
-- **STOP comes through the same web server.** Every phone's STOP arrives on the server's one loop, which also reads the new socket. So that loop takes from the socket at most one message every 50 ms, keeps only the newest, and drops unread anything over 4 kB. A flood or nonsense on the socket then costs the server next to nothing. Part 1 tests that STOP is carried out in its usual time during a flood. The steward was told on 23 December 2026, since this is a stop's path.
+- **STOP comes through the same web server,** so what the second program can do to that server is bounded by how the picture is handed over. A phone's STOP is a call from the server's loop to the controller and acts on the next update; B on a pad paired to the Pi never passes the server. The coordinator checked this paragraph on 23 December 2026, and its three points are answered here.
+  - **No socket and no queue.** The second program writes the picture to one small file on the Pi's memory file system (under `/run`) and replaces it whole (write beside it, then rename). The server reads that file once as it builds each state message, on its own timer. Nothing the second program does can wake the server's loop, and however fast the file is replaced, the server does the same work: one look at the file per state message, and a read and a parse only when it has changed. It never reads more than 4 kB.
+  - **Every number is checked before it reaches a phone.** Python reads `NaN`, `Infinity` and `1e999` from JSON and writes them back in a form a phone's own parser refuses; the page then drops every state message while still looking connected, with no fault, no low-cell warning and no new mode on the screen. It needs no attacker: one bad sum in the second program is enough. So the server takes a picture only if every number in it is a real one (`is_number` in `intent.py`, as tilt and distance already do) and both lists have their right lengths. A picture that fails is dropped and counted, and the tiles go empty.
+  - **The same file serves the later reader inside the loop,** which can map it into memory.
+  - Tried by nobody yet: part 1 builds and measures it.
 - **Failing apart.** The second program is a service of its own. If it crashes, hangs or loses a USB plug, no picture arrives, and after half a second the page shows empty tiles. The robot program doesn't start it, wait for it or restart it.
 
 | | Added in the robot program | Elsewhere |
 |---|---|---|
 | Second program not running (the default) | nothing; `see` is `null` | nothing |
-| Grid and lidar running | ten small messages a second unpacked by the web server's thread: tens of microseconds each (an estimate) | the second program's own work, on another core: 417 packets and 15 frames a second |
+| Grid and lidar running | one look at a small file as each state message is built, ten times a second for each phone, and a parse of about 1 kB when it has changed: tens of microseconds (an estimate) | the second program's own work, on another core: 417 packets and 15 frames a second |
 | Wide camera in place of the kit's | a 16:9 picture of about the same number of pixels, encoded by the camera's own threads as today | the Pi's image chip scales the larger sensor mode |
 
 **How it is measured on the Pi,** with the loop's own timing line (`time_loop = true`, [sensors.md](sensors.md)) and always **with a phone connected and the real camera's video playing:**
@@ -390,10 +394,10 @@ Before anything acts on one of these readings, all of this would have to be true
 1. **A table of every input state against every robot mode** is shown first and reviewed, as for any stop or battery rule, and the owner says yes.
 2. **What the reading can't see is written into the rule.** The grid does not see the spots where the feet land, and the lidar sees nothing lower than 22 cm. A guard for drops needs sensors that cover the feet's spots.
 3. **"No reading" has a meaning the owner chose.** Treating it as a drop stops the robot on every black mat; treating it as floor walks it off a table.
-4. **The body's lean at the instant of each reading is known,** from the motion sensor's raw values and not the screen's average, and the first walk's recording shows how far it swings.
+4. **The body's lean at the instant of each reading is known,** from the motion sensor's raw values and not the screen's average, and a later walk's recording, made with the motion sensor on, shows how far it swings.
 5. **The miss rate is measured on the owner's own floors:** how often a real edge gives a reading that looks like floor, and how often plain floor looks like an edge, per hour of walking.
 6. **The time from a thing appearing to the robot standing still is measured.** At 0.2 m/s every 0.1 s is 2 cm. The grid's frame is 67 ms old when it arrives.
-7. **The reading reaches the loop without a call that can wait,** and the loop's timing is measured again with it.
+7. **The reading reaches the loop without a call that can wait** (the picture file, mapped into memory), every number in it is checked there too, and the loop's timing is measured again with it.
 8. **The owner asks for it.**
 
 ## Bench trials before any build
@@ -428,9 +432,9 @@ Each part is one session, on its own branch, started on the owner's word. For ev
 
 - **Starts from:** the branch of [sensors.md](sensors.md)'s part 1 (olinesn/crab-robot#32) if it has not merged, since the page's fixed boxes come from there; otherwise `main`.
 - **Goal:** a reading travels from a source in the second program to a tile on the phone, and a recording can be written. No real sensor.
-- **Files:** `code/crab/eyes/`, new (the program, the sources' common shape, the raw frames and the recording, the picture maker, pretend sources at the real rates, the local socket's sending end); `code/crab/server.py` (the receiving end, the `see` entry, the half-second rule); `code/web/` and `code/tests/js/` (the two tiles); the robot file (`[sensors.grid]` and `[sensors.lidar]`, off by default, with each sensor's place and angle in the body's frame); a service file for the second program in `setup_pi.sh`; `software.md`.
-- **Tests:** the walk is the same whatever arrives on the socket, including nonsense, a flood, and nothing; STOP from a phone is carried out in its usual time during a flood; `see` has the shapes above; stale after half a second, on a simulated clock; STOP's place is the same for every picture; the recording reads back.
-- **Bench check:** the owner reads both tiles on a phone, from the Mac. On the Pi: the loop's timing pair, second program off and then on with pretend readings at the real rates, a phone connected and the video playing.
+- **Files:** `code/crab/eyes/`, new (the program, the sources' common shape, the raw frames and the recording, the picture maker, pretend sources at the real rates, the picture file's writer); `code/crab/server.py` (reading and checking the picture file, the `see` entry, the half-second rule); `code/web/` and `code/tests/js/` (the two tiles); the robot file (`[sensors.grid]` and `[sensors.lidar]`, off by default, with each sensor's place and angle in the body's frame); a service file for the second program in `setup_pi.sh`; `software.md`.
+- **Tests:** the walk is the same whatever the picture file holds: nonsense, numbers that are not numbers (`NaN`, `Infinity`, `1e999`), lists of the wrong length, deeply nested brackets, a file replaced as fast as it can be, no file. For each of those, the text a phone receives still parses with a strict parser (the JS tests' own `JSON.parse`), and a bad picture is dropped and counted. On simulated time: with the file being replaced without pause, the server looks at it once per state message and no more, and nothing but that one look can come between a STOP's arrival and the call to the controller. `see` has the shapes above; stale after half a second, on a simulated clock; STOP's place is the same for every picture; the recording reads back.
+- **Bench check:** the owner reads both tiles on a phone, from the Mac. On the Pi: the loop's timing pair, second program off and then on with pretend readings at the real rates, a phone connected and the video playing. And STOP timed for real, once with the file being replaced without pause and once without, against "the next update, 20 ms" in [design.md](design.md).
 
 ### Part 2: the wide camera
 
