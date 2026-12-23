@@ -41,6 +41,11 @@ Added on 23 December 2026, for the days before the legs go on. 1c to 1g need no 
 - **In this whole section the Pi stays on USB, S1 stays off, and the Pi's own pair of cells stays out.** Only the servos' pair goes in, from 1h.
 - To change over later: `sudo poweroff`, wait for the Pi's light to turn red, unplug the cable, and only then S1 on.
 
+**Before switch S2 (LOAD) goes on, every time.** The program can't see S2: on this board the battery reader measures the cells ahead of it (measured on 23 December 2026). With S2 off, `pose`, `joint` and Stand up go ahead as if the servos had power, and when S2 comes on they all jump at once. So:
+- Run `python3 -m crab release` first, with no program running. It ends with "Servos released."
+- Never switch S2 on while a command or the program is holding a pose.
+- After an emergency S2-off, end the program before S2 goes on again, then run `release`.
+
 **After Freenove's `servo.py` has run, run `python3 -m crab release`.** Their Ctrl+C lets go of the leg servos only: the head's two (channels 0 and 1) keep their signal, and pull to the middle whenever they next get power. (Read in their code, not tried.)
 
 - [x] **1c. Freenove's code on the Pi, without its installer:** (done on 23 December 2026, their commit b7d228c)
@@ -109,6 +114,7 @@ The kit is built, tested and calibrated with Freenove's tutorial. `setup_pi.sh` 
 - **If the Wi-Fi or ssh goes while a servo has power, use switch S2 at once.** With the setup script run and the Pi restarted, the servos let go by themselves after about 16 s. Without that they can stay powered for 2 hours or more. Measured on the Pi on 22 December 2026, with a stand-in for the robot's board and a frozen connection (the Wi-Fi stayed on): `pose stand` let go after about 13 s, both times. Once you can log in again, run `python3 -m crab release`.
 - **Run `pose` and `joint` from a terminal on the Pi:** log in with ssh first, then type the command there. A command sent as `ssh <the Pi> '<command>'` has no terminal, so losing the connection doesn't end it.
 - **Press Ctrl+C once only.**
+- **Run `python3 -m crab release` before S2 goes on, and never switch S2 on while something holds a pose.** After an emergency S2-off, end the program first. The program can't see S2, so the servos would all jump at once ("Before switch S2 goes on", above).
 
 - [ ] **2. What is connected:**
   - `python3 -m crab check`. It moves nothing.
@@ -116,8 +122,7 @@ The kit is built, tested and calibrated with Freenove's tutorial. `setup_pi.sh` 
   - Note which connection board the kit has, V1.0 or V2.0 (Freenove's README shows a picture of each). It is the small black board that joins the Pi to the big one: V1.0 has 8 pairs of holes for the Pi's pins, V2.0 has 10, counted on their pictures. Their code treats both the same for the servos, the cells, servo power and the buzzer. Only the LED strip differs, and this program doesn't use it.
 - [ ] **3. Which battery reading is which:**
   - `check` shows both pairs, each 7 to 8.4 V on charged cells.
-  - Switch S2 (LOAD) off and run it again. Pass: "servo cells" now reads "absent", "Pi cells" is unchanged.
-  - If neither changed, the board measures the cells ahead of the switch: take the servo pair's two cells out instead.
+  - Unplug the servo pair's holder, with S2 off, and run it again. Pass: "servo cells" now reads "absent", "Pi cells" is unchanged. **Switching S2 off is no test:** on this board "servo cells" stays the same, because the reader sits ahead of the switch (23 December 2026: 7.9 V throughout, with S2 off for about 15 s and its light out).
   - If the wrong one dropped, swap `servo_adc_channel` and `pi_adc_channel` under `[battery]` in `local.toml`.
   - With a multimeter: if a reading is off by more than 0.2 V, scale `adc_volts_per_count` under `[hardware]`.
 - [ ] **4. Assembly pose:**
@@ -203,10 +208,10 @@ Clear two metres of floor. Start at speed 1.
 | 1e | iPhone: delay (ms), back after another app, Home Screen, does it lock? | |
 | 1f | As a service: does the pad answer? What does the screen say about the cells? Video on a phone? | The pad answers. A stick held forward for at least 9.8 s, with no news from the pad, kept control the whole time. The screen says "servos off" and "Pi: no cells" (0.1 and 4.1 V), and A is refused. The Galaxy shows the real camera, with 11 ms delay; the picture is a quarter turn round, with the camera lying loose, and its dark parts look blue. |
 | 1g | Freenove's client: which way, and does its window open? | With Python through `uv`, on a Mac with an Apple chip: its window opens. Not connected to anything yet. |
-| 1h | Servo cells with S2 on and no cells in; volts at a free servo port (a) after a restart, (b) after `release` | |
+| 1h | Servo cells with S2 on and no cells in; volts at a free servo port (a) after a restart, (b) after `release` | 0.1 V with S2 on and no cells, so USB doesn't reach the servos' side. Volts at a servo port: |
 | 1i | First servo: holds, limp after Ctrl+C, same amount to each side? | |
 | 2 | Connection board V1.0 or V2.0 | |
-| 3 | Battery channels as in the robot file, or swapped? | |
+| 3 | Battery channels as in the robot file, or swapped? | The servo pair is as in the robot file: 0.1 V without its cells, 7.94 V with them, where the multimeter gave 8.11 V before they went in (0.17 V low, inside the 0.2 V limit). S2 makes no difference to it. The Pi's pair: not tried yet. |
 | 6 | Rest height (mm) | |
 | 7 | Head pan and tilt: sign as guessed, or flipped? | |
 | 9 | Legs free or still powered after the program exits? | |
