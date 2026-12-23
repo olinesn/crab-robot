@@ -30,6 +30,13 @@ Today's hobby servos report nothing about themselves. Servos that report positio
 (see ../../../roadmap.md) add a key of their own here, which is what grip force, leg resistance and a
 learned walking policy will all read.
 """
-from .sim import SimHardware
 
-__all__ = ["SimHardware"]
+
+class CannotStart(RuntimeError):
+    """The sensor can't be used, and a second from now won't be different: its pins are held by another
+    program, or a library is missing. It is tried again after the longest rest, for as long as it takes."""
+
+
+from .sim import SimHardware      # noqa: E402  after the class: a driver and sensors.py both import that from here
+
+__all__ = ["CannotStart", "SimHardware"]
