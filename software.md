@@ -48,7 +48,7 @@ cd code
 uv run --no-project --with aiohttp --with pillow python -m crab --sim
 ```
 - Open <http://localhost:8080>. The keyboard works: Space stands, W A S D walks.
-- From a phone on the same Wi-Fi: `http://<this computer's name>.local:8080`.
+- From a phone on the same Wi-Fi: the address the program prints when it starts ("the app is at …"). With a VPN on, that is still the address on the Wi-Fi.
 - `--sim-volts 6.7` shows the low-cells warning, `6.3` the flat-cells stop. `--pin 2468` makes it ask for a PIN.
 
 **On the Pi** (Raspberry Pi OS 64-bit). Steps 1–3 need only the Pi, so do them before the kit is built:
