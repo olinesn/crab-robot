@@ -54,7 +54,7 @@ Nothing below is built. The facts about products come from web research done on 
 | **The kit as it is** | nothing | hobby servos report nothing |
 | **Cheap additions to the kit** | foot on the ground: yes or no | a switch in each foot tip |
 | | something pushing back on a leg | supply current per leg: two INA3221 boards cover six legs (no hexapod test of this was found; lifting a leg also raises its current) |
-| | tilt, bumps | the motion sensor already on the board (MPU6050, unused so far) |
+| | tilt, bumps | the motion sensor already on the board (its code is there, switched off: [sensors.md](sensors.md)) |
 | **Bus servos** | position, speed and load of every joint, 50 times a second | read from the servo bus |
 
 Getting it to the user:

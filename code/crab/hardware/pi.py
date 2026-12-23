@@ -10,6 +10,7 @@ gpiozero, which Raspberry Pi OS already has.
 """
 from __future__ import annotations
 
+import ctypes
 import fcntl
 import logging
 import os
@@ -21,6 +22,8 @@ log = logging.getLogger("crab.hardware")
 
 I2C_SLAVE = 0x0703          # ioctl: choose which device this file handle talks to
 I2C_TIMEOUT = 0x0702        # ioctl: how long a message may take before it fails, in units of 10 ms
+I2C_RDWR = 0x0707           # ioctl: send several messages with nothing in between
+I2C_M_RD = 0x0001           # ...this one of them is a read
 BUS_TIME_OUT = 2            # 20 ms. The longest message takes 1.5 ms at 400 kHz, 6 ms at 100 kHz
 
 # PCA9685 registers and bits (NXP datasheet, sections 7.3.1 and 7.3.5)
@@ -43,8 +46,17 @@ class BoardReset(RuntimeError):
     loop rides out OSErrors as bus glitches, and this must stop the robot instead."""
 
 
+class _Message(ctypes.Structure):       # struct i2c_msg in Linux's i2c.h
+    _fields_ = [("address", ctypes.c_uint16), ("flags", ctypes.c_uint16), ("length", ctypes.c_uint16),
+                ("data", ctypes.POINTER(ctypes.c_uint8))]
+
+
+class _Messages(ctypes.Structure):      # struct i2c_rdwr_ioctl_data in its i2c-dev.h
+    _fields_ = [("messages", ctypes.POINTER(_Message)), ("count", ctypes.c_uint32)]
+
+
 class LinuxI2C:
-    """An I2C bus through /dev/i2c-N: write(address, bytes) and read(address, n).
+    """An I2C bus through /dev/i2c-N: write(address, bytes), read(address, n) and the two in one, write_read.
 
     If the bus hangs (its clock line stuck low), a message waits out the bus's time-out before it fails.
     Linux's own is 1 s, and nothing can interrupt the wait: neither Ctrl+C nor STOP. So every opening of
@@ -69,6 +81,13 @@ class LinuxI2C:
 
     def read(self, address, n):
         return os.read(self._handle(address), n)
+
+    def write_read(self, address, data, n):
+        """Write this, then read n bytes, as one transfer that no other message can come between."""
+        out, sent = (ctypes.c_uint8 * n)(), (ctypes.c_uint8 * len(data))(*data)
+        pair = (_Message * 2)(_Message(address, 0, len(data), sent), _Message(address, I2C_M_RD, n, out))
+        fcntl.ioctl(self._handle(address), I2C_RDWR, _Messages(pair, 2))
+        return bytes(out)
 
     def close(self):
         for fd in self._handles.values():
@@ -119,6 +138,20 @@ class PCA9685:
             self._sent = None
             self.bus.write(self.address, bytes(block))
             self._sent = block
+
+
+def silence(bus, address):
+    """Send a servo board the message that release() sends it: no signal on any channel. For the bench: it
+    sets nothing up."""
+    bus.write(address, bytes((LED0_ON_L,)) + 16 * NO_SIGNAL)
+
+
+def is_driving(bus, address):
+    """True if this servo board gives any servo a signal. Only reads. Where it isn't sure, it says True."""
+    if bus.write_read(address, bytes((MODE1,)), 1)[0] & SLEEP:
+        return False
+    block = bus.write_read(address, bytes((LED0_ON_L,)), 64)
+    return not all(block[i + 3] & NO_SIGNAL[3] for i in range(0, 64, 4))
 
 
 class ADS7830:
@@ -274,7 +307,7 @@ def probe(model):
     bus = LinuxI2C(hw["i2c_bus"])
     wanted = {f"servo board 0x{a:02x}": a for a in hw["pca9685"]}
     wanted[f"battery reader 0x{hw['adc_address']:02x}"] = hw["adc_address"]
-    wanted["motion sensor 0x68 (not used yet)"] = 0x68
+    wanted["motion sensor 0x68 (the robot walks without it)"] = 0x68
     found = {}
     for name, address in wanted.items():
         try:

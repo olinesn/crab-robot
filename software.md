@@ -16,7 +16,8 @@
 | `server.py` | web server: the app's files, the WebSocket, the video, the PIN |
 | `camera.py` | Pi camera → JPEG stream. The camera runs only while someone is watching |
 | `hardware/pi.py` | the kit's board: servo drivers, battery reader, servo power switch, buzzer |
-| `hardware/sensors.py` | a slot for each of the robot's own sensors, and the rule that leaves one in trouble alone. **The motion sensor's slot is empty so far:** its own code comes next ([sensors.md](sensors.md)) |
+| `hardware/sensors.py` | a slot for each of the robot's own sensors, and the rule that leaves one in trouble alone ([sensors.md](sensors.md)) |
+| `hardware/mpu.py` | the motion sensor: asks the chip whether it is an MPU-6500 or an MPU-6050, sets it up, reads it once per update, and turns its axes into the body's. **So far run only against stand-ins,** and on one reading from this robot's chip |
 | `hardware/ranger.py` | the ultrasonic sensor on the head: a ping every fifth update, and the echo's length from the times the kernel noted. It never waits for an echo. Not yet tried on the real sensor |
 | `hardware/sim.py` | a pretend body, for running everything with no robot |
 | `watchdog.py` | tells systemd the loop is alive |
@@ -94,6 +95,7 @@ sudo systemctl stop crab-robot
 |---|---|
 | `python3 -m crab check` | looks for the chips, cells, camera and pad, tries each sensor that is switched on, and asks a Bluetooth pad whether it answers. Moves nothing |
 | `python3 -m crab sense` | prints what the switched-on sensors say, twice a second. `--seconds 60` ends it by itself. `--record` keeps every reading in a file, with the notes you type while it runs. Moves nothing |
+| `python3 -m crab sense --board-traffic --seconds 120` | for the bench, with the robot program stopped and switch S2 off: also sends both servo boards "no signal" in every update, and counts what fails. It won't start while a board gives any servo a position |
 | `python3 -m crab release` | servos limp and unpowered, now |
 | `python3 -m crab pose assembly` | holds the pose the servo horns were fitted in |
 | `python3 -m crab pose calibration` | puts every foot on its mark of the kit's calibration sheet |
@@ -120,7 +122,7 @@ sign = -1              # if the head turns the wrong way (bench step 7)
 rest_height_mm = 0     # 0 with a calibration made on the sheet; bench step 6 says when
 
 [sensors.imu]
-enabled = true         # the tilt on the screen. [sensors.range] is the distance ahead. The tilt can't be read yet
+enabled = true         # the tilt on the screen. [sensors.range] is the distance ahead
 
 [control]
 time_loop = true       # the log then says once a minute how long the 50 Hz loop's updates take
@@ -187,6 +189,7 @@ CI runs that script on Debian Bookworm and Trixie too.
 | `test_power_stays_off.py` | that no servo pulls after the program has ended with a board it could not reach, and that a normal end leaves servo power as it was |
 | `test_ranger.py`, `test_ranger_properties.py` | the ultrasonic sensor's driver against a stand-in for the sensor and for the GPIO library: distances, "no echo", a wire off, an echo line that hangs, when it pings, and which pins it never touches |
 | `test_sensors.py`, `test_sensors_properties.py`, `test_sensors_on_a_sick_bus.py`, `test_sense.py` | with stand-in sensors: whatever a sensor does, the servos are sent the same angles; when one is left alone and for how long; that servo power still goes off in time; the `sense` entry; the loop's timing of itself; the `sense` and `check` commands |
+| `test_mpu.py` | the motion sensor's driver against stand-ins for both chips, register by register: ranges, filters, temperature, every way the chip can sit, a chip that resets itself or is stuck; `check` and `sense --board-traffic`; one real reading |
 | `test_bench_hang_bus.py` | the script that hangs the robot's real bus (bench step 1k): that it lets go of the line however it ends |
 | `test_gamepad.py`, `test_padlink.py`, `test_camera.py`, `test_server.py` | the pad reader (with 37 s recorded from a real pad), asking a pad whether it is still there, the camera, and the server over real HTTP and WebSocket on this computer |
 | `test_model.py`, `test_cli.py`, `test_pi_files.py` | the robot file, the command line (including one run of the whole program), the Pi setup files, and the update script: copying to a folder on this computer, and to a pretend Pi whose program it must not restart unasked |

@@ -1,6 +1,6 @@
 # Tilt and distance on the screen: the kit's two sensors
 
-A design, asked for by the owner on 23 December 2026 as the first step of feature 4 in [roadmap.md](roadmap.md) ("Feeling what the robot feels"). **Part 1 of the build is done: pretend readings travel the whole way to the screen.** The ultrasonic sensor's driver (part 3) is written and tested against a stand-in. It has not yet read the real sensor. The owner made its four choices the same day; each is marked where it applies. The build's parts are at the end, each written as the brief for a fresh session.
+A design, asked for by the owner on 23 December 2026 as the first step of feature 4 in [roadmap.md](roadmap.md) ("Feeling what the robot feels"). **Part 1 of the build is done: pretend readings travel the whole way to the screen.** The drivers of the motion sensor (part 2) and the ultrasonic sensor (part 3) are written and tested against stand-ins. Neither has yet run on the real sensor. The owner made its four choices the same day; each is marked where it applies. The build's parts are at the end, each written as the brief for a fresh session.
 
 Other files: [design.md](design.md) (how the robot is driven) · [software.md](software.md) (the code and the messages) · [bench-test.md](bench-test.md) (the bench steps)
 
@@ -270,7 +270,7 @@ The Pi sits on the robot's board; the legs are not on. A loose board can prove t
 | No reading | in the second folder's `local.toml`, set the motion sensor's `address` to 0x69 and the echo pin to an unused one, and start again | both lines read `–`, the log says the sensor rests, and the loop line is as with the sensors off |
 | The loop, with and without | two one-minute runs, sensors off and then on, with a phone connected and the real camera's video playing. Compare the loop lines | mean work time up by less than 1 ms; no more late updates than without |
 | A chip that resets | while the program runs: `i2cset -y 1 0x68 0x6B 0x80`, which tells the chip to reset itself | `tilt –` within a second, then the numbers again; the log says it was set up afresh |
-| Both kinds of bus traffic | `python3 -m crab sense --seconds 120 --board-traffic`, with the robot program stopped and S2 off: 50 times a second it reads the motion sensor and sends both servo boards the "no signal" message that `release` sends. It claims no pin | no failed message and no failed read in 6,000 updates |
+| Both kinds of bus traffic | `python3 -m crab sense --seconds 120 --board-traffic`, with the robot program stopped and S2 off: 50 times a second it reads the motion sensor and sends both servo boards the "no signal" message that `release` sends. It claims no pin, so it first looks whether a board gives any servo a position, and doesn't start if one does | no failed message and no failed read in 6,000 updates |
 
 *With the owner's hands (one visit, led by the bench sitting's session from a short script the build sessions hand it; about fifteen minutes):*
 
