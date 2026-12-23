@@ -45,6 +45,7 @@ The owner adopted this on 22 December 2026. Models and efforts follow the owner'
 - **Start fresh at each phase, and at each bench sitting.** A sitting ends by committing the filled rows of the "Numbers to bring back" table, so the next session starts from the repository.
 - **A fix that needs something only another open pull request has** (its CI, for example) starts from that pull request's branch, not from `main`: from `main` it would run without it. Say the same in a brief for another session.
 - **"Done" must be checkable:** the tests pass, the bench table has its numbers, and a review ran at plan time and before done.
+- **A check at the bench is tried against its fault first:** before its pass limit is written down, put the fault it is meant to catch into the leg maths and see that the check would fail. On 23 December 2026 a ruler check in [calibration.md](calibration.md) was said to show servos that turn too far, and at its pose a 10 % fault moved a foot by under 2 mm.
 
 ## History
 

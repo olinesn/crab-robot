@@ -122,11 +122,12 @@ The kit is built, tested and calibrated with Freenove's tutorial. `setup_pi.sh` 
   - "Not moving: can't read the cells' voltage": step 3 has to pass first. "Can't read the cells' voltage any more" or "The servo cells are flat" while it holds: support the robot and press Ctrl+C, then find out why, or charge them.
   - A leg that points elsewhere: its horn is on a different notch than Freenove's `servo.py` pose, or a servo is on the wrong channel.
 - [ ] **5. Calibration:**
+  - **Do the measuring of step 6 first.** It needs no power, and reading this step's result needs that number ([calibration.md](calibration.md), finding 1).
   - `python3 -m crab import-calibration <Freenove's folder>/Code/Server/point.txt`
   - Stand the robot on the kit's printed calibration sheet, then `python3 -m crab pose calibration`.
-  - Pass: every foot tip sits on its mark, as it did in Freenove's client.
+  - Pass: every foot tip sits on its mark, as it did in Freenove's client. A foot up to about 3 mm beside its mark can come from rounding alone: their server rounds every joint to a whole degree and this program doesn't. Write down how far each tip is from the middle of its mark.
 - [ ] **6. Rest height:**
-  - Lay the robot on the floor on its belly, servos limp. Measure from the floor up to the axis of a leg's lift servo (the second servo out from the body).
+  - Lay the robot on the floor on its belly, servos limp. Measure from the floor up to the axis of a leg's lift servo (the second servo out from the body). Measure both middle legs and one front leg: they should agree within 1 mm. Write the average down.
   - Put the number in `local.toml` as `rest_height_mm` under `[stance]`. The robot file's 20 mm is a guess.
 - [ ] **7. Head directions:**
   - `python3 -m crab joint head.pan 30`. Pass: the head looks to the robot's own left.
