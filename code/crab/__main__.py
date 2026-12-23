@@ -454,8 +454,9 @@ class BoardTraffic:
             driving = any([is_driving(self.bus, board) for board in self.boards])
         except OSError as e:
             return f"a servo board doesn't answer ({type(e).__name__}: {e})."
-        return ("a servo board is giving a servo its position, so something may be holding the robot up. Let it sit "
-                "down and stop the program that does it, or run  python3 -m crab release .") if driving else None
+        return ("a servo board is giving a servo its position, so the robot may be standing. Let it sit down, then stop "
+                "the program that holds it. If none is running any more: python3 -m crab release lets go of the servos "
+                "AT ONCE, and a robot that stands then drops. Put it on a box first.") if driving else None
 
     def read(self):
         from .hardware.pi import silence

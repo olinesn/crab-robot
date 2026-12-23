@@ -486,6 +486,7 @@ def test_board_traffic_will_not_start_while_a_board_drives_a_servo(capsys, board
     board.writes.clear()
     code, out, err = traffic(capsys)
     assert code == 1 and "giving a servo its position" in err and "Nothing was sent" in err
+    assert "release lets go of the servos AT ONCE" in err and "drops" in err, "the way out it names can drop a robot too"
     assert board.writes == [] and board.chips[address].pulse_us(15) is not None and board.closed
 
 
