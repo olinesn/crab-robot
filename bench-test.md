@@ -173,8 +173,8 @@ The kit is built, tested and calibrated with Freenove's tutorial. `setup_pi.sh` 
 - [ ] **6. Rest height:**
   - Lay the robot on the floor on its belly, servos limp. Measure from the floor up to the axis of a leg's lift servo (the second servo out from the body). Measure both middle legs and one front leg: they should agree within 1 mm. Write the average down.
   - **What goes in `local.toml` depends on step 5** ([calibration.md](calibration.md), finding 1). Look at the six lines of Freenove's `point.txt`:
-    - **All six read 140, 0, 0:** that is the file as it ships. The calibration was not saved, or this is the wrong copy (their server and their client each keep one). Stop, and find the saved one.
-    - **Otherwise, take the average of the six third numbers.** They differ from leg to leg by 10 or 15 mm on a good calibration, so go by the average.
+    - **All six read 140, 0, 0:** that is the file as it ships. The calibration was not saved, or this is the wrong copy (their server and their client each keep one). Stop, find the saved one, and do step 5 again with it: until then `calibration.json` holds the unsaved one.
+    - **Otherwise, take the average of the six third numbers.** They can differ from leg to leg by 15 mm (the one example in Freenove's tutorial does), so go by the average.
     - **The average is nearer to minus the height you measured than to 0:** the hips' height is already inside the calibration. Set `rest_height_mm = 0` under `[stance]`. With the measured height there it would be counted twice, and the legs would push the body up by that much as they wake.
     - **The average is nearer to 0:** the feet were left level with the hips, not lowered onto the paper. Set `rest_height_mm` to the measured height, and tell the session before step 10: finding 1 then doesn't hold for this robot.
   - Set one or the other: the robot file's 20 mm is a guess, and fits neither.
