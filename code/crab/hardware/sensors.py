@@ -23,21 +23,18 @@ from __future__ import annotations
 import logging
 import time
 
+from . import CannotStart
 from ..intent import is_number
+from .mpu import Mpu
 
 log = logging.getLogger("crab.sensors")
 
-SLOTS = {"imu": None, "range": None}        # name in the messages and under [sensors] -> its driver. None: not built yet
+SLOTS = {"imu": Mpu, "range": None}        # name in the messages and under [sensors] -> its driver. None: not built yet
 TITLES = {"imu": "motion sensor", "range": "ultrasonic sensor"}
 
 FIRST_REST_S = 1.0          # after one failed read; twice as long after each further one
 LONGEST_REST_S = 30.0       # ...up to this. A time-out rests a sensor this long at once
 MOST_TIME_OUTS = 3          # after this many time-outs a sensor is left off until the program restarts
-
-
-class CannotStart(RuntimeError):
-    """The sensor can't be used, and a second from now won't be different: its pins are held by another
-    program, or a library is missing. It is tried again after the longest rest, for as long as it takes."""
 
 
 class _Seat:

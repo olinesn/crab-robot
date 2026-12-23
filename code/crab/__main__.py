@@ -81,6 +81,9 @@ def parser():
     p.add_argument("--seconds", type=_distance, metavar="S", help="with sense: end after this long (default: Ctrl+C)")
     p.add_argument("--record", nargs="?", const="", metavar="FILE",
                    help="with sense: keep every reading in a file, with the notes you type as it goes")
+    p.add_argument("--board-traffic", action="store_true",
+                   help="with sense: also send both servo boards \"no signal\" in every update, and count what fails. "
+                        "For the bench, with the robot program stopped and switch S2 off")
     p.add_argument("-v", "--verbose", action="store_true")
     return p
 
@@ -111,6 +114,8 @@ def _check_flags(a):
     real = [flag for flag, given in (("--real-sensors", a.real_sensors), ("--real-camera", a.real_camera)) if given]
     if (pretend or real) and not a.sim:
         raise ValueError(f"{(pretend + real)[0]} only goes with --sim. Nothing was started.")
+    if a.board_traffic and (a.command != "sense" or a.sim):
+        raise ValueError("--board-traffic only goes with sense on the robot itself. Nothing was started.")
     if pretend and a.real_sensors:
         raise ValueError(f"{pretend[0]} is a pretend reading, so it can't go with --real-sensors. Nothing was started.")
 
@@ -328,7 +333,7 @@ def check(a, model):
         return 1
     for name, there in found.items():
         print(f"  {'found  ' if there else 'MISSING'}  {name}")
-    boards_ok = all(there for name, there in found.items() if "not used" not in name)
+    boards_ok = all(there for name, there in found.items() if "walks without" not in name)
     try:
         speed = int.from_bytes(Path(f"/sys/class/i2c-adapter/i2c-{hw['i2c_bus']}/of_node/clock-frequency")
                                .read_bytes(), "big")
@@ -381,7 +386,9 @@ def _check_pads(evdev):
 
 def sense(a, model):
     """Show what the sensors say, twice a second, and with --record keep every reading. It reads them as the
-    control loop does, 50 times a second, and touches nothing else: no servo board, no other pin."""
+    control loop does, 50 times a second, and touches nothing else: no servo board, no other pin. (With
+    --board-traffic, both servo boards are told "no signal" as often.)"""
+    traffic = None
     if a.sim and not a.real_sensors:
         body = _pretend_body(a, model)
         read, on = body.read_feedback, sorted(body.read_feedback() or ())
@@ -396,6 +403,14 @@ def sense(a, model):
         def close():
             sensors.close()
             bus.close()
+        if a.board_traffic:
+            traffic = BoardTraffic(bus, model.hardware["pca9685"], sensors)
+            read = traffic.read
+            why_not = traffic.why_not()
+            if why_not:
+                close()
+                print(f"crab: {why_not} Nothing was sent.", file=sys.stderr)
+                return 1
     if not on:
         close()
         print(f"Nothing to show: {nothing}.")
@@ -415,7 +430,53 @@ def sense(a, model):
             close()
             if record:
                 print(record.save())
-    return 0
+            if traffic:
+                print(traffic.result())
+    return 0 if traffic is None or traffic.clean else 1
+
+
+class BoardTraffic:
+    """Both kinds of messages on the I2C bus, as in a walk: the servo boards' and then the sensors', in every
+    update. The boards only ever hear "no signal", and no pin is claimed. So nothing would keep this from
+    making a robot that stands go limp: hence why_not()."""
+
+    def __init__(self, bus, boards, sensors):
+        self.bus, self.boards, self.sensors = bus, boards, sensors
+        self.updates = self.readings = self.lost = 0
+        self.last = None
+
+    def why_not(self):
+        """The reason not to start, or None."""
+        from .hardware.pi import is_driving
+        if "imu" not in self.sensors.on:
+            return "--board-traffic is a test of the motion sensor, which is switched off ([sensors.imu] in local.toml)."
+        try:
+            driving = any([is_driving(self.bus, board) for board in self.boards])
+        except OSError as e:
+            return f"a servo board doesn't answer ({type(e).__name__}: {e})."
+        return ("a servo board is giving a servo its position, so something may be holding the robot up. Let it sit "
+                "down and stop the program that does it, or run  python3 -m crab release .") if driving else None
+
+    def read(self):
+        from .hardware.pi import silence
+        self.updates += 1
+        for board in self.boards:
+            try:
+                silence(self.bus, board)
+            except OSError as e:
+                self.lost, self.last = self.lost + 1, e
+        felt = self.sensors.read()
+        self.readings += felt["imu"] is not None
+        return felt
+
+    @property
+    def clean(self):
+        return self.updates > 0 and self.readings > 0 and self.lost == self.sensors.rests == 0
+
+    def result(self):
+        why = f" (the last: {type(self.last).__name__}: {self.last})" if self.last else ""
+        return (f"{self.updates} updates: {self.lost} of {len(self.boards) * self.updates} messages to the servo boards "
+                f"failed{why}; {self.readings} readings of the motion sensor, {self.sensors.rests} failed reads.")
 
 
 def _sense_until_told(read, on, say, trouble, rate, seconds, record, clock=time.monotonic, sleep=time.sleep):
