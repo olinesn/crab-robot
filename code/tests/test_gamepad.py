@@ -464,8 +464,8 @@ def test_a_position_the_pad_has_not_reported_is_not_taken_for_let_go(model, monk
 
 
 def test_a_held_stick_rolled_through_its_middle_is_not_let_go(model, monkeypatch):
-    """Rolled in circles by hand, a real stick was in its middle for up to 0.03 s at a time. Really let go,
-    it stayed there for 1.6 s or more (22 December 2026)."""
+    """Rolled in circles by hand, a real stick was in its middle for up to 0.12 s at a time
+    (22 December 2026)."""
     through = [LET_GO, None, FORWARD_PUSH, None]                    # in its middle for 0.125 s each time
     rig = ReaderRig(model, monkeypatch, [None] + through * 5 + [LET_GO] + A_MOMENT + [FORWARD_PUSH, None])
     rig.pads[0].held = {ABS_Y: 0}
