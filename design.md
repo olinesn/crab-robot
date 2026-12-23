@@ -111,7 +111,7 @@ Top speeds follow from the settings in the robot file (longest step 70 mm). They
 
 ## Tilt and distance on the screen
 
-Two short lines in the lower left corner of the video, always the same size, so that no button moves while you drive:
+Two lines in the lower left corner of the video, and each reading as a picture too. All of it has a fixed place and size, so that no button moves while you drive:
 
 | Line | Means |
 |---|---|
@@ -122,7 +122,10 @@ Two short lines in the lower left corner of the video, always the same size, so 
 | `head sees 43 cm` | the same, with the head turned or tilted more than 15°, so it isn't ahead of the robot |
 | `tilt –`, `ahead –` | the sensor is switched on but gives no usable reading |
 
-A line is hidden while its sensor is switched off, as both are in the robot file. **Nothing stops, slows or refuses because of these readings.** [sensors.md](sensors.md) says why, and what would have to be true first.
+- **The round dial is an artificial horizon,** for the tilt. Its line moves as the camera's picture does: nose down and it climbs, right side down and it tips to the left. The rungs are 10° apart. An empty ring means no usable reading.
+- **The sight in the middle of the video** is for the distance, because the sensor points where the camera looks. Two brackets close in as the thing there gets nearer. The small marks are 1 m and 3 m. **No brackets means no echo, which is not "clear".** Without a reading, or without a picture, there is no sight.
+
+A line and its picture are hidden while the sensor is switched off, as both are in the robot file. **Nothing stops, slows or refuses because of these readings.** [sensors.md](sensors.md) says why, and what would have to be true first.
 
 ## What stops the robot
 
