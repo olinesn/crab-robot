@@ -71,7 +71,7 @@ Hardware numbers come from Freenove's server code (`control.py`, `servo.py`, `ad
 | Servo power | GPIO4: low = on, high = off |
 | Buzzer | GPIO17 |
 | Battery reader | ADS7830 at 0x48: channel 0 = servo cells, channel 4 = Pi cells (to be confirmed, bench step 3) |
-| Motion sensor | MPU6050 at 0x68 by Freenove's papers. On this robot the chip gives 0x70 as its identity, where an MPU6050 gives 0x68: probably an MPU6500, not checked against its datasheet (read on 23 December 2026). Not used yet |
+| Motion sensor | An MPU-6500 at I2C address 0x68, where Freenove's papers say MPU6050. It gives 0x70 as its identity (read on 23 December 2026), which its register map lists for the MPU-6500; an MPU6050 gives 0x68. Not used yet |
 | Ultrasonic sensor | HC-SR04: trigger on GPIO27, echo on GPIO22 (`ultrasonic.py`). Not used yet |
 | Cells | four 18650, unprotected, flat-top: two for the Pi (switch S1, "CTRL") and two for the servos (S2, "LOAD"); 7–8.4 V per pair |
 | Not published | servo model, torque and speed; camera field of view; weight |
@@ -170,6 +170,8 @@ The cells are **unprotected**, so nothing but this software stops them being run
 - One low reading never sits the robot down by itself, however low. It is averaged with the ones before it, also after a gap in the readings. How far the voltage really dips under load has not been measured yet (bench step 11).
 - The Pi's pair is shown and warned about, but never stops the walk: the Pi can't switch itself off.
 - If the cells can't be read at all, nothing would notice them running flat. So the robot warns, then sits down, and stands again only once a reading is back. One missed reading is no alarm: the last one counts for about 2 s.
+- **The readings are only as good as the board's 5 V, and they err the wrong way.** The reader measures the cells against that supply. On 23 December 2026 it sagged to 4.43 V with the Pi on S1, and both pairs read 9.1 V, more than two full cells can have. At that supply the 6.4 V stop would come only at about 5.7 V (2.8 V a cell). Nothing corrects for this yet.
+- **The reader sits ahead of switch S2,** so the program can't see whether S2 is on (measured the same day).
 - All thresholds and times are in `[battery]` in the robot file. `enforce = false` shows the readings, and warns when there are none, but never refuses to move.
 - Charge the cells in a proper 18650 charger: the robot's USB port doesn't charge them. Don't leave cells in a robot you aren't using: the Pi's pair drains with S1 on.
 
