@@ -92,6 +92,14 @@ async def connect(port):
     raise AssertionError("the server did not come up")
 
 
+async def an_open_page(ws):
+    """Do what the app's page does all the time: read what the robot sends, and ping it. The server hangs up on a
+    screen it hasn't heard from for 7.5 s, which on this clock is under 0.4 s of real time."""
+    async for message in ws:
+        if message.json()["t"] == "state":
+            await ws.send_json({"t": "ping", "id": 1})
+
+
 async def until(done, what, limit_s=60.0):
     """-> the seconds it took."""
     loop = asyncio.get_running_loop()
@@ -251,7 +259,9 @@ class SlowToSwitch(Pictures):
     def _slowly(self, what):
         if what == self.slow_to:
             self.busy.set()
-            self.in_time = self.go_on.wait(3)
+            in_time = self.go_on.wait(3)
+            if self.in_time is None:                 # the first switch is the one that counts: a later one, when
+                self.in_time = in_time               # everything ends, finds go_on set
 
     def _start(self):
         self._slowly("start")
@@ -275,6 +285,7 @@ def test_stop_works_while_the_camera_is_busy_with_someone_else(running, slow_to)
         server.controller.command = lambda name, value=None: name == "stop" and camera.go_on.set()
         async with aiohttp.ClientSession() as session:
             ws = await session.ws_connect(f"http://127.0.0.1:{port}/ws")
+            page = asyncio.ensure_future(an_open_page(ws))
             _, phone = await ask_for_video(port)
             if slow_to == "stop":
                 await until(lambda: camera.viewers, "the video request")
@@ -282,10 +293,11 @@ def test_stop_works_while_the_camera_is_busy_with_someone_else(running, slow_to)
             await until(camera.busy.is_set, "the camera")
             if slow_to == "stop":
                 _, phone = await ask_for_video(port)     # ...and someone wants it back just then
-                await asyncio.sleep(1.0)
+                await asyncio.sleep(8.0)                 # by now the server has hung up on a silent screen
             await ws.send_json({"t": "cmd", "name": "stop"})
             await until(lambda: camera.in_time is not None, "the camera to be done")
             phone.close()
+            page.cancel()
     running(scenario, camera)
     assert camera.in_time, "STOP was not even read until the camera was done"
 
