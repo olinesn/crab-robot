@@ -33,6 +33,9 @@ Nothing below is built. The facts about products come from web research done on 
 - **The robot today** has the first two and the knee: turn, lift, knee.
 - **A crab-style leg adds one or two hinges past the knee.** The leg can then fold into a crab's "Z", keep its tip pointing straight down as the body moves, and reach up onto a step.
 - A crab walks sideways because its big hinges bend in the plane pointing out from its body. This robot's walk already treats every direction alike, so it goes sideways as fast as forwards.
+- **Open design question: a third axis at the hip.** Asked for on 23 December 2026, in the owner's words: "in future versions, I'd like the hip joints to function more like a ball joint (so that the legs can rotate along a third axis, for movements that are currently restricted with the existing design), and would likely need a third servo at the hip joint for each leg. I have access to a laser cutter and 1/4" acrylic, if parts need to be remade. I would need help with this design, I'm not sure if three servos per leg at each hip joint makes sense, or if there's a better way to design a ball joint."
+  - Nothing is decided. It needs a design session of its own, together with the extra joints above.
+  - To work with: a laser cutter, and 1/4" acrylic for parts that have to be remade.
 - **In the software:**
   - `kinematics.py` solves a three-joint leg exactly. A leg with more joints than a foot position needs must be given a rule for the spare ones, such as "keep the last segment upright". With a rule it can be solved exactly again.
   - The robot file gets a list of joints per leg, and the fixed joint order grows. Decide that order once: a learned policy depends on it.
