@@ -85,10 +85,28 @@ def test_everything_the_page_refers_to_is_there(model):
     with_server(scenario, model)
 
 
+def test_every_file_goes_out_behind_its_headers(model, monkeypatch):
+    """Sent by the system (sendfile), a file overtook its headers on a Mac with a network filter, and no
+    page loaded on a phone. No test computer has such a filter, so here any use of sendfile breaks the connection."""
+    async def overtaken(loop, transport, file, offset=0, count=None, *, fallback=True):
+        transport.abort()
+        raise ConnectionResetError("sent with sendfile")
+    monkeypatch.setattr(asyncio.base_events.BaseEventLoop, "sendfile", overtaken)
+
+    async def scenario(client, server, controller):
+        for path in ["", *sorted(p.name for p in WEB_DIR.iterdir())]:
+            for headers in ({}, {"Range": "bytes=0-99"}):
+                reply = await client.get(f"/{path}", headers=headers)
+                assert reply.status == 200, path
+                assert await reply.read() == (WEB_DIR / (path or "index.html")).read_bytes(), path
+    with_server(scenario, model)
+
+
 def test_files_outside_the_app_folder_are_not_served(model):
     async def scenario(client, server, controller):
         for path in ("/../crab/server.py", "/%2e%2e/crab/server.py", "/..%2fcrab%2fserver.py",
-                     "/../config/freenove_big_hexapod.toml", "/nothing-here.js"):
+                     "/../config/freenove_big_hexapod.toml", "/nothing-here.js", "/%00", "/app.js%00",
+                     "/app.js/", "/" + "a" * 5000):
             reply = await client.get(aiohttp.client.URL(path, encoded=True))
             assert reply.status in (403, 404), path
             assert "import" not in await reply.text()

@@ -23,6 +23,7 @@ import hmac
 import ipaddress
 import json
 import logging
+import mimetypes
 import queue
 import socket
 import threading
@@ -46,6 +47,7 @@ VIEWER_STUCK_S = 10.0       # a video viewer that takes nothing in for this long
 VIDEO_QUEUE_BYTES = 128 * 1024      # what may wait to be sent to one viewer. Linux allows megabytes: seconds of old
                             # pictures for a slow phone, and so long to drain that it would seem stuck
 HANG_UP_S = 2.0             # stopping: connections still open after this are cut. The robot sits down only afterwards
+FILE_TYPES = mimetypes.MimeTypes()       # Python's own list: some computers' own lists call JavaScript plain text
 COOKIE = "crab_session"
 PASS_ROUNDS = 100_000       # work spent turning the PIN into the cookie, so the cookie does not hand out the PIN
 # Names that only a home network can give out: nobody on the internet can own one of these. A single word can't be owned either.
@@ -74,12 +76,11 @@ class Server:
 
     def app(self):
         app = web.Application(middlewares=[_only_by_its_own_name])
-        app.router.add_get("/", self.index)
         app.router.add_get("/ws", self.ws)
         app.router.add_get("/video.mjpg", self.video)
         app.router.add_get("/api/info", self.info)
         app.router.add_post("/api/login", self.login)
-        app.router.add_static("/", WEB_DIR)
+        app.router.add_get("/{name:[^/]*}", self.file)
         app.on_response_prepare.append(_no_store)
         app.on_shutdown.append(self._hang_up)
         return app
@@ -151,8 +152,14 @@ class Server:
 
     # ---------------------------------------------------------------- the app's files
 
-    async def index(self, request):
-        return web.FileResponse(WEB_DIR / "index.html")
+    async def file(self, request):
+        """One of the app's files. Not with aiohttp's own FileResponse: that has the system send the file
+        (sendfile), and on a Mac with a network filter the file then overtakes its own headers."""
+        name = request.match_info["name"] or "index.html"
+        data = await asyncio.get_running_loop().run_in_executor(None, _app_file, name)
+        if data is None:
+            raise web.HTTPNotFound()
+        return web.Response(body=data, content_type=FILE_TYPES.guess_type(name)[0] or "application/octet-stream")
 
     # ---------------------------------------------------------------- commands and state
 
@@ -269,6 +276,13 @@ def _is_own_name(host):
         return True
     except ValueError:
         return False
+
+
+def _app_file(name):
+    """What is in this file of the app. None if the app's folder has no file of that name."""
+    # looked up among the folder's own names, so that no name can lead out of the folder
+    path = next((p for p in WEB_DIR.iterdir() if p.name == name and p.is_file()), None)
+    return path.read_bytes() if path else None
 
 
 def _same(given, secret):

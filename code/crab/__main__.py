@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import contextlib
+import fcntl
 import glob
 import importlib.util
 import logging
@@ -27,6 +28,7 @@ import secrets
 import signal
 import socket
 import ssl
+import struct
 import sys
 import threading
 import time
@@ -208,16 +210,38 @@ def _urls(host, port, tls):
     if host and host not in ("0.0.0.0", "::"):
         names = [host]
     else:
-        names = [socket.gethostname().split(".")[0] + ".local"]
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        try:
-            s.connect(("192.0.2.1", 9))      # sends nothing: only asks which address would be used
-            names.append(s.getsockname()[0])
-        except OSError:
-            pass
-        finally:
-            s.close()
+        # A Mac's name on the Wi-Fi can differ from the one it gives here (it adds -2 when the name is taken).
+        names = [] if sys.platform == "darwin" else [socket.gethostname().split(".")[0] + ".local"]
+        names = names + _network_addresses() or ["localhost"]
     return [f"{scheme}://{name}{tail}" for name in names]
+
+
+# What to ask the system about a network interface, and what its flags mean: Linux, then macOS and the BSDs.
+GET_FLAGS, GET_ADDRESS = (0x8913, 0x8915) if sys.platform == "linux" else (0xC0206911, 0xC0206921)
+UP, LOOPBACK, POINT_TO_POINT = 0x1, 0x8, 0x10
+
+
+def _network_addresses():
+    """This computer's addresses on the networks around it, which a phone there can reach. A VPN's address
+    is not one of them, though with a VPN on it is the one the system itself would use."""
+    found = []
+    for _, name in socket.if_nameindex():
+        try:
+            flags, address = _interface(name)
+        except OSError:                         # no address, or gone since it was listed
+            continue
+        # a VPN is point to point; 169.254.… is what a computer gives itself where no network gave it an address
+        if flags & UP and not flags & (LOOPBACK | POINT_TO_POINT) and not address.startswith("169.254."):
+            found.append(address)
+    return found
+
+
+def _interface(name):
+    """-> the flags and the IPv4 address of one network interface. OSError if it has no such address."""
+    ask = struct.pack("40s", name.encode())
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        flags, = struct.unpack_from("H", fcntl.ioctl(s, GET_FLAGS, ask), 16)
+        return flags, socket.inet_ntoa(fcntl.ioctl(s, GET_ADDRESS, ask)[20:24])
 
 
 def _real_body(model):

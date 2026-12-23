@@ -4,12 +4,14 @@ Everything here runs without a robot. The last test starts the real program as i
 process and drives it over the network, so it is the one test that takes real seconds.
 """
 import asyncio
+import fcntl
 import json
 import os
 import re
 import shutil
 import signal
 import socket
+import struct
 import subprocess
 import sys
 import threading
@@ -221,10 +223,57 @@ def test_urls_name_the_address_to_type_into_the_phone(monkeypatch):
     assert cli._urls("192.168.1.20", 8080, None) == ["http://192.168.1.20:8080"]
     assert cli._urls("192.168.1.20", 80, None) == ["http://192.168.1.20"]
     assert cli._urls("crab.local", 443, object()) == ["https://crab.local"]
+    monkeypatch.setattr(cli.sys, "platform", "linux")
     monkeypatch.setattr(cli.socket, "gethostname", lambda: "crab.lan")
     urls = cli._urls(None, 8080, None)
     assert urls[0] == "http://crab.local:8080"
     assert all(url.startswith("http://") and url.endswith(":8080") for url in urls)
+
+
+UP, LOOPBACK, POINT_TO_POINT, BROADCAST = 0x1, 0x8, 0x10, 0x2
+LOOP, WIFI = (UP | LOOPBACK, "127.0.0.1"), (UP | BROADCAST, "192.168.1.20")
+VPN, UNPLUGGED = (UP | POINT_TO_POINT, "10.9.8.7"), (BROADCAST, "192.168.7.7")
+SELF_ASSIGNED = (UP | BROADCAST, "169.254.3.4")        # a cable to a device that gives out no addresses
+
+
+def has_interfaces(monkeypatch, *interfaces):
+    """The computer has these network interfaces: (flags, address), with None for one without an address."""
+    monkeypatch.setattr(socket, "if_nameindex", lambda: [(n, f"net{n}") for n in range(len(interfaces))])
+
+    def ioctl(_, request, ask):
+        flags, address = interfaces[int(ask.rstrip(b"\0").removeprefix(b"net"))]
+        if request in (0x8913, 0xC0206911):
+            return ask[:16] + struct.pack("H", flags) + ask[18:]
+        assert request in (0x8915, 0xC0206921)
+        if address is None:
+            raise OSError("no address")
+        return ask[:20] + socket.inet_aton(address) + ask[24:]
+    monkeypatch.setattr(fcntl, "ioctl", ioctl)
+
+
+@pytest.mark.parametrize("system, named", [("linux", ["http://crab.local:8080"]), ("darwin", [])])
+def test_with_a_vpn_on_the_address_is_still_one_the_phone_can_use(monkeypatch, system, named):
+    has_interfaces(monkeypatch, LOOP, (UP | BROADCAST, None), SELF_ASSIGNED, VPN, WIFI, UNPLUGGED)
+    monkeypatch.setattr(sys, "platform", system)
+    monkeypatch.setattr(socket, "gethostname", lambda: "crab.lan")
+    assert cli._urls(None, 8080, None) == named + ["http://192.168.1.20:8080"], \
+        "not the VPN's address, and no name on a Mac: there it can be another one on the Wi-Fi"
+
+
+def test_a_mac_without_a_network_still_says_where_the_app_is(monkeypatch):
+    has_interfaces(monkeypatch, LOOP, VPN)
+    monkeypatch.setattr(sys, "platform", "darwin")
+    assert cli._urls(None, 8080, None) == ["http://localhost:8080"]
+
+
+def test_the_system_really_answers_about_its_network_interfaces():
+    loop = next(name for _, name in socket.if_nameindex() if name in ("lo", "lo0"))
+    flags, address = cli._interface(loop)
+    assert address == "127.0.0.1" and flags & UP and flags & LOOPBACK and not flags & POINT_TO_POINT
+    for address in cli._network_addresses():
+        with socket.socket() as s:
+            s.bind((address, 0))                # only an address of this computer can be bound
+        assert not address.startswith("127.")
 
 
 # ---------------------------------------------------------------- systemd's watchdog
